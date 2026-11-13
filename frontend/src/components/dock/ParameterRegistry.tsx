@@ -13,6 +13,7 @@ import { UpscaleScalePill } from './controls/UpscaleScalePill';
 import { UpscaleQualityPill } from './controls/UpscaleQualityPill';
 import { UpscaleFrameRatePill } from './controls/UpscaleFrameRatePill';
 import { FineSettingsPopover } from './controls/FineSettingsPopover';
+import { CameraMotionPill } from './controls/CameraMotionPill';
 
 export interface ParameterRegistryProps {
   mode: string;
@@ -68,7 +69,7 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
   // Si mode LLM / text, aucun contrôle multimédia
   if (mode === 'llm' || mode === 'text') {
     return (
-      <div className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1">
+      <div className="flex items-center flex-wrap gap-1.5 py-0.5">
         <ModelSelectorPopover
           activeModel={model}
           models={models}
@@ -94,7 +95,7 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
     mode === 'upscale';
 
   return (
-    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-1 max-w-full">
+    <div className="flex items-center flex-wrap gap-1.5 py-0.5 max-w-full">
       {/* 1. Sélecteur de modèle */}
       <ModelSelectorPopover
         activeModel={model}
@@ -127,6 +128,14 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
           value={parameters.duration}
           config={caps?.durations}
           onChange={(duration: string) => onParametersChange({ duration })}
+        />
+      )}
+
+      {/* 4b. Mouvement de caméra (mode Vidéo) */}
+      {mode === 'video' && (
+        <CameraMotionPill
+          value={parameters.cameraMotion || 'static'}
+          onChange={(cameraMotion: string) => onParametersChange({ cameraMotion })}
         />
       )}
 

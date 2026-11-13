@@ -9,6 +9,7 @@ export interface PromptEditorWithChipProps {
   onRemoveBrandKit: () => void;
   onOpenBrandKitSelector: () => void;
   onOpenIngredientsPopover?: () => void;
+  extraHeaderActions?: React.ReactNode;
   placeholder?: string;
   disabled?: boolean;
   onSubmit?: () => void;
@@ -22,6 +23,7 @@ export const PromptEditorWithChip: React.FC<PromptEditorWithChipProps> = ({
   onRemoveBrandKit,
   onOpenBrandKitSelector,
   onOpenIngredientsPopover,
+  extraHeaderActions,
   placeholder = 'Describe what you want to create or type @ to select a brand kit...',
   disabled = false,
   onSubmit,
@@ -31,8 +33,13 @@ export const PromptEditorWithChip: React.FC<PromptEditorWithChipProps> = ({
   const [isTallMode, setIsTallMode] = useState(false);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Backspace' && textareaRef.current?.selectionStart === 0 && selectedBrandKit) {
-      // Backspace at the very beginning of the prompt removes the brand kit chip in one block
+    if (
+      e.key === 'Backspace' &&
+      textareaRef.current?.selectionStart === 0 &&
+      textareaRef.current?.selectionEnd === 0 &&
+      selectedBrandKit
+    ) {
+      // Backspace at position 0 (with empty selection) removes the brand kit chip in one block
       e.preventDefault();
       onRemoveBrandKit();
       return;
@@ -77,14 +84,14 @@ export const PromptEditorWithChip: React.FC<PromptEditorWithChipProps> = ({
           {selectedBrandKit && (
             <span
               data-testid="brand-kit-chip"
-              className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 animate-in fade-in zoom-in-95 duration-100"
+              className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accent-focus/15 text-accent-focus border border-accent-focus/30 animate-in fade-in zoom-in-95 duration-100"
             >
               <span>{`[@${selectedBrandKit.name}]`}</span>
               <button
                 type="button"
                 aria-label={`Remove ${selectedBrandKit.name} brand kit`}
                 onClick={onRemoveBrandKit}
-                className="hover:bg-indigo-200 dark:hover:bg-indigo-800 rounded-full p-0.5 text-indigo-600 dark:text-indigo-300 transition-colors"
+                className="hover:bg-accent-focus/20 rounded-full p-0.5 text-accent-focus transition-colors"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -92,36 +99,16 @@ export const PromptEditorWithChip: React.FC<PromptEditorWithChipProps> = ({
           )}
         </div>
 
-        <div className="flex items-center space-x-1.5">
-          <button
-            type="button"
-            onClick={() => setIsTallMode(!isTallMode)}
-            aria-label={isTallMode ? 'Hauteur standard' : 'Grand format'}
-            title={isTallMode ? 'Réduire à la hauteur normale' : 'Agrandir la hauteur de saisie'}
-            className="inline-flex items-center space-x-1 text-xs font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors py-0.5 px-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
-          >
-            {isTallMode ? (
-              <>
-                <Minimize2 className="w-3 h-3 text-gray-500" />
-                <span className="hidden sm:inline">Hauteur standard</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3 h-3 text-gray-500" />
-                <span className="hidden sm:inline">Grand format</span>
-              </>
-            )}
-          </button>
-
+        <div className="flex items-center space-x-1">
           {onOpenIngredientsPopover && (
             <button
               type="button"
               onClick={onOpenIngredientsPopover}
               aria-label="@ Ingrédients"
               title="Insérer des personnages, images, voix ou actifs"
-              className="inline-flex items-center space-x-1 text-xs font-medium text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 transition-colors py-0.5 px-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="inline-flex items-center space-x-1 text-xs font-medium text-content-secondary hover:text-content-primary transition-colors py-0.5 px-2 rounded-lg hover:bg-surface-hover"
             >
-              <AtSign className="w-3.5 h-3.5" />
+              <AtSign className="w-3 h-3" />
               <span>Ingrédients</span>
             </button>
           )}
@@ -131,25 +118,48 @@ export const PromptEditorWithChip: React.FC<PromptEditorWithChipProps> = ({
             onClick={onOpenBrandKitSelector}
             aria-label="@ Brand Kit"
             title="Attach or change Brand Kit"
-            className="inline-flex items-center space-x-1 text-xs font-medium text-gray-500 hover:text-indigo-600 dark:text-gray-400 dark:hover:text-indigo-400 transition-colors py-0.5 px-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"
+            className="inline-flex items-center space-x-1 text-xs font-medium text-content-secondary hover:text-content-primary transition-colors py-0.5 px-2 rounded-lg hover:bg-surface-hover"
           >
-            <AtSign className="w-3.5 h-3.5" />
+            <AtSign className="w-3 h-3" />
             <span>Brand Kit</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsTallMode(!isTallMode)}
+            aria-label={isTallMode ? 'Hauteur standard' : 'Grand format'}
+            title={isTallMode ? 'Réduire à la hauteur normale' : 'Agrandir la hauteur de saisie'}
+            className="inline-flex items-center space-x-1 text-xs font-medium text-content-secondary hover:text-content-primary transition-colors py-0.5 px-2 rounded-lg hover:bg-surface-hover"
+          >
+            {isTallMode ? (
+              <>
+                <Minimize2 className="w-3 h-3" />
+                <span className="hidden sm:inline">Hauteur standard</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-3 h-3" />
+                <span className="hidden sm:inline">Grand format</span>
+              </>
+            )}
+          </button>
+
+          {extraHeaderActions}
         </div>
       </div>
 
       <textarea
         ref={textareaRef}
+        aria-label="Prompt de création"
         value={prompt}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         disabled={disabled}
         placeholder={placeholder}
-        rows={isTallMode ? 9 : 4}
+        rows={isTallMode ? 9 : 3}
         className={`w-full resize-y ${
-          isTallMode ? 'min-h-[210px]' : 'min-h-[115px]'
-        } max-h-[480px] bg-transparent text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-0 border-0 p-0 leading-relaxed overflow-y-auto scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600`}
+          isTallMode ? 'min-h-[200px]' : 'min-h-[76px]'
+        } max-h-[480px] bg-transparent text-[15px] text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-0 border-0 p-0 leading-relaxed overflow-y-auto`}
       />
     </div>
   );
