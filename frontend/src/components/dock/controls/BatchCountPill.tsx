@@ -1,4 +1,5 @@
 import React from 'react';
+import { Layers } from 'lucide-react';
 
 interface BatchCountPillProps {
   count: number;
@@ -16,9 +17,9 @@ export const BatchCountPill: React.FC<BatchCountPillProps> = ({ count, onChange 
       type="button"
       onClick={handleClick}
       aria-label={`Batch count: ${count}`}
-      className="h-8 px-2.5 rounded-pill text-xs font-medium border border-studio-border bg-white hover:bg-gray-50 text-gray-700 flex items-center gap-1.5 transition-colors shadow-sm select-none"
+      className="h-8 px-2.5 rounded-pill text-xs font-medium border border-border-subtle bg-surface-card hover:bg-surface-hover text-content-secondary hover:text-content-primary flex items-center gap-1.5 transition-colors select-none"
     >
-      <span className="text-gray-400">⚏ </span>
+      <Layers className="w-3.5 h-3.5 text-content-muted" />
       <span>{count}</span>
     </button>
   );

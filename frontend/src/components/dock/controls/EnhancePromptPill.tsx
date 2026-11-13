@@ -1,4 +1,5 @@
 import React from 'react';
+import { WandSparkles } from 'lucide-react';
 
 interface EnhancePromptPillProps {
   enabled: boolean;
@@ -12,13 +13,13 @@ export const EnhancePromptPill: React.FC<EnhancePromptPillProps> = ({ enabled, o
       onClick={() => onChange(!enabled)}
       aria-label="Enhance prompt"
       aria-pressed={enabled}
-      className={`h-8 px-2.5 rounded-pill text-xs font-medium border transition-colors flex items-center gap-1.5 shadow-sm select-none ${
+      className={`h-8 px-2.5 rounded-pill text-xs font-medium border transition-colors flex items-center gap-1.5 select-none ${
         enabled
-          ? 'border-indigo-300 bg-indigo-50/70 text-indigo-700'
-          : 'border-studio-border bg-white hover:bg-gray-50 text-gray-700'
+          ? 'border-accent-focus/40 bg-accent-focus/15 text-accent-focus'
+          : 'border-border-subtle bg-surface-card hover:bg-surface-hover text-content-secondary hover:text-content-primary'
       }`}
     >
-      <span>🪄 </span>
+      <WandSparkles className="w-3.5 h-3.5" />
       <span>{enabled ? 'On' : 'Off'}</span>
     </button>
   );

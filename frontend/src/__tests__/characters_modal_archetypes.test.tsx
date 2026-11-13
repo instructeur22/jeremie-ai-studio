@@ -146,4 +146,30 @@ describe('CharactersModal - Google Flow Pro Alignment', () => {
       expect(apiClient.generateCharacterSheet).toHaveBeenCalledWith('char-1');
     });
   });
+
+  it('renders clean SVG fallback when reference sheet image fails to load and keeps Planche Réf single-line', async () => {
+    vi.spyOn(apiClient, 'listCharacters').mockResolvedValue([
+      {
+        ...mockCharacters[0],
+        id: 'char-astrid',
+        name: 'Astrid',
+        triggerToken: '@Astrid',
+        referenceImagePath: '/missing/astrid_sheet.png',
+      },
+    ]);
+
+    render(<CharactersModal isOpen={true} onClose={vi.fn()} />);
+
+    const img = await screen.findByAltText('Astrid');
+    // First error switches src to /api/uploads/ fallback, second error triggers SVG fallback
+    fireEvent.error(img);
+    fireEvent.error(img);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('character-sheet-fallback-char-astrid')).toBeInTheDocument();
+    });
+
+    const sheetBtn = screen.getByRole('button', { name: /Regénérer|Planche Réf/i });
+    expect(sheetBtn.className).toContain('whitespace-nowrap');
+  });
 });

@@ -8,21 +8,21 @@ interface FavoriteFilterToggleProps {
 
 export const FavoriteFilterToggle: React.FC<FavoriteFilterToggleProps> = ({ active, onToggle }) => {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
       <button
         type="button"
         aria-label="Filtrer par favoris"
         aria-pressed={active}
         onClick={onToggle}
-        className={`p-2 rounded-full border transition-colors flex items-center justify-center ${
+        className={`w-9 h-9 rounded-full border transition-colors flex items-center justify-center shrink-0 ${
           active
-            ? 'bg-amber-50 border-amber-300 text-amber-500 shadow-sm'
-            : 'bg-white border-studio-border text-gray-500 hover:text-gray-700 hover:bg-studio-subtle'
+            ? 'bg-amber-500/15 border-amber-400/50 text-amber-500 shadow-sm'
+            : 'bg-surface-card border-border-subtle text-content-secondary hover:text-content-primary hover:bg-surface-hover'
         }`}
       >
-        <Star className={`w-5 h-5 ${active ? 'fill-amber-500 text-amber-500' : ''}`} />
+        <Star className={`w-4 h-4 ${active ? 'fill-amber-500 text-amber-500' : ''}`} />
       </button>
-      <h1 className="text-2xl font-semibold leading-8 text-gray-900 tracking-tight">
+      <h1 className="text-base sm:text-xl font-semibold text-content-primary tracking-tight whitespace-nowrap">
         Image & Video
       </h1>
     </div>

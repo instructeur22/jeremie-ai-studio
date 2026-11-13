@@ -19,7 +19,7 @@ describe('Atomic Dock Controls', () => {
     const onChange = vi.fn();
     render(<BatchCountPill count={1} onChange={onChange} />);
     const btn = screen.getByRole('button', { name: /batch/i });
-    expect(btn).toHaveTextContent('⚏ 1');
+    expect(btn).toHaveTextContent('1');
     fireEvent.click(btn);
     expect(onChange).toHaveBeenCalledWith(2);
   });
@@ -28,11 +28,13 @@ describe('Atomic Dock Controls', () => {
     const onChange = vi.fn();
     const { rerender } = render(<EnhancePromptPill enabled={false} onChange={onChange} />);
     const btn = screen.getByRole('button', { name: /enhance/i });
-    expect(btn).toHaveTextContent('🪄 Off');
+    expect(btn).toHaveTextContent('Off');
+    expect(btn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(btn);
     expect(onChange).toHaveBeenCalledWith(true);
     rerender(<EnhancePromptPill enabled={true} onChange={onChange} />);
-    expect(screen.getByRole('button', { name: /enhance/i })).toHaveTextContent('🪄 On');
+    expect(screen.getByRole('button', { name: /enhance/i })).toHaveTextContent('On');
+    expect(screen.getByRole('button', { name: /enhance/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('SeedControlPill displays seed and random state', () => {
@@ -40,7 +42,7 @@ describe('Atomic Dock Controls', () => {
     const { rerender } = render(<SeedControlPill seed={42} onChange={onChange} />);
     expect(screen.getByText('42')).toBeInTheDocument();
     rerender(<SeedControlPill seed={-1} onChange={onChange} />);
-    expect(screen.getByText(/aléatoire|random|🎲/i)).toBeInTheDocument();
+    expect(screen.getByText(/aléatoire|random/i)).toBeInTheDocument();
   });
 
   it('DurationControlPill renders discrete pills when type is discrete or string array', async () => {
@@ -67,7 +69,8 @@ describe('Atomic Dock Controls', () => {
     const onChange = vi.fn();
     render(<NativeAudioPill enabled={true} onChange={onChange} />);
     const btn = screen.getByRole('button', { name: /audio/i });
-    expect(btn).toHaveTextContent('🔊 On');
+    expect(btn).toHaveTextContent('On');
+    expect(btn).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(btn);
     expect(onChange).toHaveBeenCalledWith(false);
   });
