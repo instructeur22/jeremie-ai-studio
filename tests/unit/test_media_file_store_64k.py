@@ -31,7 +31,7 @@ def stores(tmp_path: Path):
 @pytest.mark.asyncio
 async def test_stream_write_temp_nominal(stores):
     store64k, _, _ = stores
-    data = b"Omniforge V3 Streaming Chunks Test" * 2000  # ~70 Ko (> 64 Ko)
+    data = b"Jeremie AI Studio V3 Streaming Chunks Test" * 2000  # ~70 Ko (> 64 Ko)
     chunks = [data[:65536], data[65536:]]
 
     expected_digest = hashlib.sha256(data).hexdigest()

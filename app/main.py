@@ -1,4 +1,4 @@
-"""Point d'entrée de l'application FastAPI Colab AI Studio (app/main.py).
+"""Point d'entrée de l'application FastAPI Jeremie AI Studio (app/main.py).
 
 Serveur léger orchestrant l'API, les websockets/SSE, les contrôleurs REST
 et la distribution des fichiers statiques de la SPA React.
@@ -22,6 +22,7 @@ from app.api.routes_crud import router as crud_router
 from app.api.routes_generation import get_task_orchestrator
 from app.api.routes_generation import router as generation_router
 from app.api.routes_llm_proxy import router as llm_proxy_router
+from app.api.routes_mcp import mcp_stop
 from app.api.routes_mcp import router as mcp_router
 from app.api.routes_models import get_worker_gateway
 from app.api.routes_models import router as models_router
@@ -58,6 +59,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         with suppress(Exception):
+            await mcp_stop()
+        with suppress(Exception):
             await get_hilo_sqlite_repo().close()
         with suppress(Exception):
             await get_task_orchestrator().aclose()
@@ -66,7 +69,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Colab AI Studio",
+    title="Jeremie AI Studio",
     description="Backend local ultra-léger et tour de contrôle de génération multimédia hybride",
     version="1.0.0",
     lifespan=lifespan,
@@ -111,7 +114,7 @@ async def health_check(
     worker_health = await gateway.health()
     return {
         "status": "healthy",
-        "service": "Colab AI Studio Local Backend",
+        "service": "Jeremie AI Studio Local Backend",
         "version": "1.0.0",
         "host": get_host_system_metrics(),
         **worker_health,
@@ -132,4 +135,4 @@ async def serve_spa_index() -> Any:
     index_file = _FRONTEND_DIST / "index.html"
     if index_file.is_file():
         return FileResponse(index_file, media_type="text/html")
-    return JSONResponse({"service": "Colab AI Studio Local Backend", "status": "healthy"})
+    return JSONResponse({"service": "Jeremie AI Studio Local Backend", "status": "healthy"})

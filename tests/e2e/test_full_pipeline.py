@@ -1,4 +1,4 @@
-"""Tests de bout en bout (E2E) couvrant UC-01 à UC-08 de Colab AI Studio."""
+"""Tests de bout en bout (E2E) couvrant UC-01 à UC-08 de Jeremie AI Studio."""
 
 from __future__ import annotations
 

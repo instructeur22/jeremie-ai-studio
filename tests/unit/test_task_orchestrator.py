@@ -283,3 +283,73 @@ async def test_update_generation_serializes_pydantic_parameters(stores):
     # Vérification que le fichier JSON sur disque est valide et lisible
     raw_list = await js.read_list("generations.json")
     assert raw_list[0]["parameters"]["characterAnchors"]["char_1"]["label"] == "Man"
+
+
+@pytest.mark.asyncio
+async def test_submit_generation_compiles_camera_motion_for_video(stores):
+    js, ms = stores
+    await js.write_list("generations.json", [])
+    await js.write_list("characters.json", [])
+
+    worker = MockWorkerGateway()
+    orch = TaskOrchestrator(js, ms, worker, BrandContextCompiler(), poll_interval=0.01)
+
+    req = GenerationCreateRequest(
+        prompt="Cyberpunk street in the rain",
+        modelId="wan2.1-t2v-14b",
+        type="video",
+        parameters=GenerationParameters(seed=7, cameraMotion="orbit"),
+    )
+
+    gen = await orch.submit_generation(req)
+    await orch.wait_task(gen.id, timeout=2.0)
+
+    assert gen.parameters.cameraMotion == "orbit"
+    expected_motion = "[Camera Motion: orbital tracking shot around subject]"
+    assert expected_motion in gen.compiledPrompt
+    assert len(worker.inferred_specs) == 1
+    assert expected_motion in worker.inferred_specs[0]["prompt"]
+    assert worker.inferred_specs[0]["parameters"]["cameraMotion"] == "orbit"
+
+
+@pytest.mark.asyncio
+async def test_submit_generation_preserves_camera_motion_and_brand_on_auto_chaining(stores):
+    js, ms = stores
+    await js.write_list("generations.json", [])
+    await js.write_list("characters.json", [])
+    kit = BrandKit(
+        id="bk-motion",
+        name="Motion Brand",
+        overview="Minimalist futuristic",
+        colors=[Color(hex="#00FFAA", label="Neon")],
+    )
+    await js.write_list("brand_kits.json", [kit.model_dump()])
+
+    worker = MockWorkerGateway()
+    orch = TaskOrchestrator(js, ms, worker, BrandContextCompiler(), poll_interval=0.01)
+
+    orig_params = GenerationParameters(
+        seed=0,
+        duration="auto",
+        cameraMotion="Dolly-In",
+    )
+    req = GenerationCreateRequest(
+        prompt="Plan 1: A hero walks into the neon alley. Plan 2: He looks up at the skyline.",
+        modelId="wan2.1-t2v-14b",
+        type="video",
+        brandKitId="bk-motion",
+        parameters=orig_params,
+    )
+
+    gen = await orch.submit_generation(req)
+    await orch.wait_task(gen.id, timeout=2.0)
+
+    # Ne mute pas req.parameters appelant
+    assert orig_params.duration == "auto"
+    assert gen.sequenceTotal is not None and gen.sequenceTotal >= 2
+    assert "[Brand Identity: Motion Brand]" in gen.compiledPrompt
+    assert "[Camera Motion: smooth dolly-in camera movement]" in gen.compiledPrompt
+    assert all(
+        "[Camera Motion: smooth dolly-in camera movement]" in seg["action_prompt"]
+        for seg in (gen.parameters.scriptPlan or {}).get("segments", [])
+    )

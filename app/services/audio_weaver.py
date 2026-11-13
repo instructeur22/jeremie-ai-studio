@@ -11,15 +11,49 @@ import asyncio
 import contextlib
 import logging
 import math
+import os
 import re
 import shutil
 import struct
 import tempfile
+import uuid
 import wave
 from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger("audio_weaver")
+
+
+def _resolve_comfy_dir() -> Path:
+    return Path(os.environ.get("COMFYUI_DIR") or (Path.home() / "ComfyUI"))
+
+
+def _resolve_ffmpeg_bin() -> str:
+    env_ffmpeg = os.environ.get("FFMPEG_PATH")
+    if env_ffmpeg and Path(env_ffmpeg).is_file():
+        return env_ffmpeg
+    local_bin = Path.home() / ".local" / "bin" / "ffmpeg"
+    if local_bin.is_file():
+        return str(local_bin)
+    return shutil.which("ffmpeg") or "ffmpeg"
+
+
+async def _terminate_timed_out_proc(proc: asyncio.subprocess.Process) -> None:
+    with contextlib.suppress(ProcessLookupError):
+        proc.kill()
+    with contextlib.suppress(Exception):
+        await proc.wait()
+
+
+async def _atomic_copy_replace(src: Path, dst: Path) -> None:
+    await asyncio.to_thread(dst.parent.mkdir, parents=True, exist_ok=True)
+    tmp_dst = dst.parent / f".{dst.name}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        await asyncio.to_thread(shutil.copy2, src, tmp_dst)
+        await asyncio.to_thread(os.replace, tmp_dst, dst)
+    except Exception:
+        await asyncio.to_thread(tmp_dst.unlink, missing_ok=True)
+        raise
 
 DIALOGUE_RE = re.compile(
     r"(?:(?P<context>[a-zA-ZÀ-ÿ\s,\-]{0,45}?)\s*)?"
@@ -132,20 +166,116 @@ def synthesize_ambient_and_voice_wav(
     return output_wav
 
 
-async def _try_external_tts(text: str, voice_style: str, out_wav: Path) -> bool:
-    """Tente d'utiliser espeak-ng si installé sur le système Linux pour articuler le texte."""
+def _detect_voice_lang(text: str) -> str:
+    """Détecte si la réplique est en français ou en anglais pour sélectionner la voix TTS."""
+    low = text.lower()
+    fr_words = (
+        "je",
+        "tu",
+        "il",
+        "elle",
+        "nous",
+        "vous",
+        "est",
+        "dans",
+        "pour",
+        "avec",
+        "une",
+        "les",
+        "des",
+    )
+    if any(ch in low for ch in ("é", "è", "ê", "à", "ù", "ç", "œ", "î", "ô")) or any(
+        w in low.split() for w in fr_words
+    ):
+        return "fr"
+    return "en"
+
+
+async def _try_external_tts(
+    text: str,
+    voice_style: str,
+    out_wav: Path,
+    voice_sample_path: Path | None = None,
+) -> bool:
+    """Synthétise la réplique via les modèles neuronaux locaux (Chatterbox / Kokoro-82M)."""
+    if not text.strip():
+        return False
+
+    lang = _detect_voice_lang(text)
+    comfy_dir = _resolve_comfy_dir()
+    comfy_py = comfy_dir / ".venv" / "bin" / "python"
+    tts_script = comfy_dir / "_setup" / "tts_infer.py"
+    kokoro_weights = comfy_dir / "models" / "tts" / "kokoro" / "kokoro-v1_0.pth"
+    chatterbox_weights = (
+        comfy_dir / "models" / "tts" / "chatterbox" / "t3_mtl23ls_v2.safetensors"
+    )
+
+    has_neural = await asyncio.to_thread(
+        lambda: comfy_py.is_file()
+        and tts_script.is_file()
+        and (kokoro_weights.is_file() or chatterbox_weights.is_file())
+    )
+    if has_neural:
+        cmd_neural = [
+            str(comfy_py),
+            str(tts_script),
+            "--text",
+            text.strip(),
+            "--lang",
+            lang,
+            "--style",
+            voice_style,
+            "--out",
+            str(out_wav),
+        ]
+        if voice_sample_path and await asyncio.to_thread(voice_sample_path.is_file):
+            cmd_neural.extend(["--ref-audio", str(voice_sample_path)])
+        with contextlib.suppress(Exception):
+            proc = await asyncio.create_subprocess_exec(
+                *cmd_neural,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                await asyncio.wait_for(proc.communicate(), timeout=25.0)
+            except asyncio.TimeoutError:
+                await _terminate_timed_out_proc(proc)
+                raise
+            out_ok = await asyncio.to_thread(
+                lambda: out_wav.is_file() and out_wav.stat().st_size > 400
+            )
+            if proc.returncode == 0 and out_ok:
+                return True
+
     espeak_bin = shutil.which("espeak-ng") or shutil.which("espeak")
-    if not espeak_bin or not text.strip():
+    if not espeak_bin:
         return False
 
     pitch = "65" if "feminine" in voice_style or "whisper" in voice_style else "35"
     speed = "135" if "whisper" in voice_style else "155"
-    cmd = [espeak_bin, "-p", pitch, "-s", speed, "-w", str(out_wav), text.strip()]
+    voice_arg = "fr" if lang == "fr" else "en-us"
+    cmd = [
+        espeak_bin,
+        "-v",
+        voice_arg,
+        "-p",
+        pitch,
+        "-s",
+        speed,
+        "-w",
+        str(out_wav),
+        "--",
+        text.strip(),
+    ]
     with contextlib.suppress(Exception):
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
-        await asyncio.wait_for(proc.communicate(), timeout=8.0)
+        try:
+            await asyncio.wait_for(proc.communicate(), timeout=8.0)
+        except asyncio.TimeoutError:
+            await _terminate_timed_out_proc(proc)
+            raise
         out_wav_ok = await asyncio.to_thread(
             lambda: out_wav.is_file() and out_wav.stat().st_size > 200
         )
@@ -161,9 +291,7 @@ async def weave_audio_into_video_segment(
 ) -> dict[str, Any]:
     """Génère la bande sonore du plan (dialogues + ambiance) et l'incorpore dans le MP4."""
     dialogues = extract_dialogues(prompt_text)
-    ffmpeg_path = Path("/home/instructeur/.local/bin/ffmpeg")
-    has_ffmpeg = await asyncio.to_thread(ffmpeg_path.exists)
-    ffmpeg_bin = str(ffmpeg_path) if has_ffmpeg else (shutil.which("ffmpeg") or "ffmpeg")
+    ffmpeg_bin = await asyncio.to_thread(_resolve_ffmpeg_bin)
 
     with tempfile.TemporaryDirectory(prefix="audio_weaver_") as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -210,9 +338,21 @@ async def weave_audio_into_video_segment(
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        _, stderr = await proc.communicate()
-        if proc.returncode == 0 and muxed_mp4.is_file() and muxed_mp4.stat().st_size > 500:
-            await asyncio.to_thread(shutil.copy2, muxed_mp4, video_path)
+        try:
+            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
+        except asyncio.TimeoutError:
+            await _terminate_timed_out_proc(proc)
+            logger.warning("Timeout FFmpeg audio_weaver sur %s", video_path)
+            return {
+                "muxed": False,
+                "dialoguesCount": len(dialogues),
+                "dialogues": dialogues,
+            }
+        muxed_ok = await asyncio.to_thread(
+            lambda: muxed_mp4.is_file() and muxed_mp4.stat().st_size > 500
+        )
+        if proc.returncode == 0 and muxed_ok:
+            await _atomic_copy_replace(muxed_mp4, video_path)
             return {
                 "muxed": True,
                 "dialoguesCount": len(dialogues),
