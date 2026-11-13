@@ -1,31 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
   User, Plus, Trash2, X, Upload, Sparkles, Check, Mic, Cpu, Cloud, Shuffle, Tag, Loader2,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import type { Character, CharacterArchetype, EnginePreference } from '../../types/studio';
+import {
+  CHARACTER_ARCHETYPES,
+  VOICE_STYLE_OPTIONS,
+  isSafeMediaUrl,
+  resolveCharacterSheetSrc,
+} from './characterArchetypes';
 
 export interface CharactersModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectCharacterToken?: (token: string) => void;
 }
-
-const CHARACTER_ARCHETYPES: Array<{
-  id: CharacterArchetype;
-  label: string;
-  subtitle: string;
-  emoji: string;
-  badgeColor: string;
-}> = [
-  { id: 'The Eccentric', label: 'The Eccentric', subtitle: 'Exubérant & créatif décalé', emoji: '🎨', badgeColor: 'bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/30' },
-  { id: 'The Professional', label: 'The Professional', subtitle: 'Corporate & formel', emoji: '👔', badgeColor: 'bg-blue-500/10 text-blue-400 border-blue-500/30' },
-  { id: 'The Wildcard', label: 'The Wildcard', subtitle: 'Spontané & imprévisible', emoji: '⚡', badgeColor: 'bg-amber-500/10 text-amber-400 border-amber-500/30' },
-  { id: 'The Familiar', label: 'The Familiar', subtitle: 'Accessible & chaleureux', emoji: '🤝', badgeColor: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' },
-  { id: 'The Wicked', label: 'The Wicked', subtitle: 'Sombre, énigmatique & intense', emoji: '🌑', badgeColor: 'bg-rose-500/10 text-rose-400 border-rose-500/30' },
-  { id: 'The Fantastical', label: 'The Fantastical', subtitle: 'Mythique, féérique & onirique', emoji: '✨', badgeColor: 'bg-purple-500/10 text-purple-400 border-purple-500/30' },
-];
 
 export const CharactersModal: React.FC<CharactersModalProps> = ({
   isOpen,
@@ -47,59 +38,106 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
   const [newVoiceStyle, setNewVoiceStyle] = useState('feminine_soft');
   const [uploadedImage, setUploadedImage] = useState<{ path: string; url: string } | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [brokenSheetIds, setBrokenSheetIds] = useState<Record<string, boolean>>({});
+  const unsubsRef = useRef<Set<() => void>>(new Set());
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const loadSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
 
-  const fetchCharacters = async (archetypeFilter?: string | null) => {
+  useEffect(() => {
+    isMountedRef.current = true;
+    const unsubs = unsubsRef.current;
+    const timers = timersRef.current;
+    return () => {
+      isMountedRef.current = false;
+      unsubs.forEach((fn) => fn());
+      unsubs.clear();
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  const fetchCharacters = useCallback(async (archetypeFilter?: string | null) => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const list = await apiClient.listCharacters(archetypeFilter || undefined);
+      if (!isMountedRef.current || seq !== loadSeqRef.current) return;
       setCharacters(list);
+      setBrokenSheetIds({});
     } catch (err) {
-      console.error('Failed to load characters:', err);
+      if (isMountedRef.current && seq === loadSeqRef.current) {
+        console.error('Failed to load characters:', err);
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
-      fetchCharacters(selectedArchetypeFilter);
+      void fetchCharacters(selectedArchetypeFilter);
       setIsCreating(false);
     }
-  }, [isOpen, selectedArchetypeFilter]);
+  }, [isOpen, selectedArchetypeFilter, fetchCharacters]);
 
   const [generatingSheetId, setGeneratingSheetId] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const handleGenerateSheet = async (characterId: string) => {
     try {
       setGeneratingSheetId(characterId);
+      setFormError(null);
       const res = await apiClient.generateCharacterSheet(characterId);
-      if (res.taskId) {
-        const unsub = apiClient.subscribeTaskStatus(
+      if (!isMountedRef.current) return;
+      if (res?.taskId) {
+        let unsub: (() => void) | null = null;
+        const cleanup = () => {
+          if (unsub) {
+            unsub();
+            unsubsRef.current.delete(unsub);
+            unsub = null;
+          }
+          if (isMountedRef.current) {
+            setGeneratingSheetId((curr) => (curr === characterId ? null : curr));
+          }
+        };
+        unsub = apiClient.subscribeTaskStatus(
           res.taskId,
           (evt) => {
             if (evt.status === 'completed' || evt.status === 'failed' || evt.status === 'cancelled') {
-              unsub();
-              setGeneratingSheetId(null);
-              fetchCharacters(selectedArchetypeFilter);
+              cleanup();
+              if (isMountedRef.current && evt.status === 'completed') {
+                void fetchCharacters(selectedArchetypeFilter);
+              }
             }
           },
           () => {
-            unsub();
-            setGeneratingSheetId(null);
+            cleanup();
           }
         );
+        if (!isMountedRef.current) {
+          cleanup();
+          return;
+        }
+        unsubsRef.current.add(unsub);
       } else {
         setGeneratingSheetId(null);
       }
     } catch (err) {
       console.error('Erreur génération planche:', err);
-      setGeneratingSheetId(null);
+      if (isMountedRef.current) {
+        setGeneratingSheetId(null);
+        setFormError('Échec du lancement de la génération de planche.');
+      }
     }
   };
 
   const handleFilterClick = (archetypeId: string | null) => {
     setSelectedArchetypeFilter(archetypeId);
-    fetchCharacters(archetypeId);
   };
 
   const handleAddAnchor = () => {
@@ -117,18 +155,28 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setFormError(null);
     try {
       const res = await apiClient.uploadFile(file);
-      setUploadedImage({ path: res.filePath, url: res.url });
+      if (isMountedRef.current) {
+        setUploadedImage({ path: res.filePath, url: res.url });
+      }
     } catch (err) {
       console.error('Upload failed:', err);
+      if (isMountedRef.current) {
+        setFormError("Échec du téléversement de l'image de référence.");
+      }
+    } finally {
+      e.target.value = '';
     }
   };
 
   const handleCreateCharacter = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || !newPhysicalPrompt.trim()) return;
+    if (isSubmitting || !newName.trim() || !newPhysicalPrompt.trim()) return;
 
+    setIsSubmitting(true);
+    setFormError(null);
     try {
       await apiClient.createCharacter({
         name: newName.trim(),
@@ -139,6 +187,7 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
         referenceImagePath: uploadedImage?.path || null,
         voiceStyle: newVoiceStyle,
       });
+      if (!isMountedRef.current) return;
       setNewName('');
       setNewPhysicalPrompt('');
       setVisualAnchors([]);
@@ -148,6 +197,13 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
       fetchCharacters(selectedArchetypeFilter);
     } catch (err) {
       console.error('Failed to create character:', err);
+      if (isMountedRef.current) {
+        setFormError('Échec de création de la fiche personnage.');
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -164,31 +220,35 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
   const handleInsertToken = (token: string) => {
     onSelectCharacterToken?.(token);
     setCopiedToken(token);
-    setTimeout(() => {
-      setCopiedToken(null);
-      onClose();
+    const timer = setTimeout(() => {
+      timersRef.current.delete(timer);
+      if (isMountedRef.current) {
+        setCopiedToken(null);
+        onClose();
+      }
     }, 400);
+    timersRef.current.add(timer);
   };
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 animate-fade-in" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[90vh] z-50 bg-[#121316] text-white rounded-3xl shadow-2xl border border-white/10 p-6 flex flex-col overflow-hidden outline-none">
+        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl max-h-[90vh] z-50 bg-surface-raised text-content-primary rounded-3xl shadow-raised border border-border-strong p-6 flex flex-col overflow-hidden outline-none">
           {/* Header */}
-          <div className="flex items-center justify-between pb-4 border-b border-white/10">
+          <div className="flex items-center justify-between pb-4 border-b border-border-subtle">
             <div className="flex items-center space-x-3">
               <div className="w-9 h-9 rounded-full bg-indigo-500/20 flex items-center justify-center text-indigo-400 border border-indigo-500/30">
                 <User className="w-5 h-5" />
               </div>
               <div>
-                <Dialog.Title className="text-sm font-bold text-white flex items-center gap-2">
+                <Dialog.Title className="text-sm font-bold text-content-primary flex items-center gap-2">
                   <span>Fiches Personnages Google Flow Pro</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
                     6 Archétypes
                   </span>
                 </Dialog.Title>
-                <Dialog.Description className="text-xs text-neutral-400">
+                <Dialog.Description className="text-xs text-content-secondary">
                   Archétypes dramatiques, ancres visuelles multi-angles et ancrage vocal persistant (@Nom)
                 </Dialog.Description>
               </div>
@@ -197,12 +257,17 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
               <button
                 type="button"
                 aria-label="Fermer"
-                className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-content-muted hover:text-content-primary hover:bg-surface-hover transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </Dialog.Close>
           </div>
+          {formError && (
+            <div role="alert" className="mt-2 px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-400">
+              {formError}
+            </div>
+          )}
 
           {/* Subheader & Archetype Filters */}
           {!isCreating && (
@@ -234,22 +299,25 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                 >
                   Tous
                 </button>
-                {CHARACTER_ARCHETYPES.map((arch) => (
-                  <button
-                    key={arch.id}
-                    type="button"
-                    aria-label={`Filtre: ${arch.id}`}
-                    onClick={() => handleFilterClick(arch.id)}
-                    className={`px-2.5 py-1 rounded-full whitespace-nowrap transition-colors flex items-center gap-1 border ${
-                      selectedArchetypeFilter === arch.id
-                        ? 'bg-indigo-600 text-white border-indigo-400 font-semibold'
-                        : 'bg-white/5 text-neutral-400 border-white/10 hover:bg-white/10'
-                    }`}
-                  >
-                    <span>{arch.emoji}</span>
-                    <span>{arch.label}</span>
-                  </button>
-                ))}
+                {CHARACTER_ARCHETYPES.map((arch) => {
+                  const ArchIcon = arch.icon;
+                  return (
+                    <button
+                      key={arch.id}
+                      type="button"
+                      aria-label={`Filtre: ${arch.id}`}
+                      onClick={() => handleFilterClick(arch.id)}
+                      className={`px-2.5 py-1 rounded-full whitespace-nowrap transition-colors flex items-center gap-1 border ${
+                        selectedArchetypeFilter === arch.id
+                          ? 'bg-indigo-600 text-white border-indigo-400 font-semibold'
+                          : 'bg-white/5 text-neutral-400 border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      <ArchIcon className="w-3 h-3" />
+                      <span>{arch.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -280,6 +348,7 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {CHARACTER_ARCHETYPES.map((arch) => {
                       const isSelected = selectedArchetype === arch.id;
+                      const ArchIcon = arch.icon;
                       return (
                         <button
                           key={arch.id}
@@ -292,7 +361,7 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                           }`}
                         >
                           <div className="flex items-center justify-between mb-1">
-                            <span className="text-base">{arch.emoji}</span>
+                            <ArchIcon className="w-4 h-4 text-indigo-300" />
                             {isSelected && <Check className="w-3.5 h-3.5 text-indigo-400" />}
                           </div>
                           <div className="text-xs font-bold text-white">{arch.label}</div>
@@ -307,42 +376,45 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
 
                 {/* Character Name */}
                 <div>
-                  <label className="text-[11px] font-semibold text-neutral-300 block mb-1">
+                  <label htmlFor="char-modal-name" className="text-[11px] font-semibold text-content-secondary block mb-1">
                     Nom du Personnage (ex: Tomate, Elena, Marcus)
                   </label>
                   <input
+                    id="char-modal-name"
                     type="text"
                     required
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="Tomate"
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-white/10 bg-black/40 text-white placeholder-neutral-500 focus:outline-none focus:border-indigo-500"
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-border-subtle bg-surface-sunken text-content-primary placeholder:text-content-muted focus:outline-none focus:border-accent-focus"
                   />
                 </div>
 
                 {/* Physical Prompt */}
                 <div>
-                  <label className="text-[11px] font-semibold text-neutral-300 block mb-1">
+                  <label htmlFor="char-modal-physical" className="text-[11px] font-semibold text-content-secondary block mb-1">
                     Description physique immuable (Injectée automatiquement dès que @Nom est écrit)
                   </label>
                   <textarea
+                    id="char-modal-physical"
                     required
                     rows={3}
                     value={newPhysicalPrompt}
                     onChange={(e) => setNewPhysicalPrompt(e.target.value)}
                     placeholder="Anthropomorphic ripe red tomato character, glossy expressive eyes, fine organic skin pores..."
-                    className="w-full text-xs px-3 py-2 rounded-xl border border-white/10 bg-black/40 text-white placeholder-neutral-500 focus:outline-none focus:border-indigo-500 leading-relaxed"
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-border-subtle bg-surface-sunken text-content-primary placeholder:text-content-muted focus:outline-none focus:border-accent-focus leading-relaxed"
                   />
                 </div>
 
                 {/* Visual Anchors Tag Manager */}
                 <div>
-                  <label className="text-[11px] font-semibold text-neutral-300 block mb-1 flex items-center gap-1.5">
+                  <label htmlFor="char-modal-anchor" className="text-[11px] font-semibold text-content-secondary block mb-1 flex items-center gap-1.5">
                     <Tag className="w-3.5 h-3.5 text-indigo-400" />
                     <span>Ancres Visuelles Multi-Angles (Visual Anchors)</span>
                   </label>
                   <div className="flex gap-2 mb-2">
                     <input
+                      id="char-modal-anchor"
                       type="text"
                       value={anchorInputText}
                       onChange={(e) => setAnchorInputText(e.target.value)}
@@ -353,13 +425,13 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                         }
                       }}
                       placeholder="Ajouter une ancre visuelle (ex: lunettes rondes, cicatrice front)..."
-                      className="flex-1 text-xs px-3 py-2 rounded-xl border border-white/10 bg-black/40 text-white placeholder-neutral-500 focus:outline-none focus:border-indigo-500"
+                      className="flex-1 text-xs px-3 py-2 rounded-xl border border-border-subtle bg-surface-sunken text-content-primary placeholder:text-content-muted focus:outline-none focus:border-accent-focus"
                     />
                     <button
                       type="button"
                       aria-label="Ajouter ancre"
                       onClick={handleAddAnchor}
-                      className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors flex items-center gap-1"
+                      className="px-3 py-2 rounded-xl bg-surface-slot hover:bg-surface-hover text-content-primary border border-border-subtle text-xs font-semibold transition-colors flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Ajouter</span>
@@ -376,8 +448,9 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                           <span>{tag}</span>
                           <button
                             type="button"
+                            aria-label={`Retirer ${tag}`}
                             onClick={() => handleRemoveAnchor(tag)}
-                            className="hover:text-white transition-colors"
+                            className="hover:text-content-primary transition-colors"
                           >
                             <X className="w-3 h-3" />
                           </button>
@@ -443,12 +516,14 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                     <select
                       value={newVoiceStyle}
                       onChange={(e) => setNewVoiceStyle(e.target.value)}
+                      aria-label="Profil vocal"
                       className="w-full text-xs px-3 py-2.5 rounded-xl border border-white/10 bg-black/40 text-white focus:outline-none focus:border-indigo-500"
                     >
-                      <option value="feminine_soft">Féminine douce</option>
-                      <option value="whisper_intimate">Murmure intime</option>
-                      <option value="masculine_deep">Masculine grave</option>
-                      <option value="energetic">Énergique / TikTok</option>
+                      {VOICE_STYLE_OPTIONS.map((v) => (
+                        <option key={v.value} value={v.value}>
+                          {v.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -459,17 +534,25 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                     <Upload className="w-3.5 h-3.5 text-indigo-400" />
                     Image de référence (visage/corps)
                   </label>
-                  <label className="flex items-center justify-center px-3 py-2 rounded-xl border border-dashed border-white/20 cursor-pointer hover:bg-white/5 text-xs text-neutral-300 transition-colors">
-                    <span>{uploadedImage ? '✓ Réf chargée' : 'Choisir une photo...'}</span>
+                  <label className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-white/20 cursor-pointer hover:bg-white/5 text-xs text-neutral-300 transition-colors">
+                    {uploadedImage ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Réf chargée</span>
+                      </>
+                    ) : (
+                      <span>Choisir une photo...</span>
+                    )}
                     <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
                   </label>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md transition-colors mt-2"
+                  disabled={isSubmitting}
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow-md transition-colors mt-2"
                 >
-                  Enregistrer la fiche personnage
+                  {isSubmitting ? 'Enregistrement...' : 'Enregistrer la fiche personnage'}
                 </button>
               </form>
             ) : loading ? (
@@ -501,13 +584,14 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                                   archetypeObj?.badgeColor || 'bg-white/5 text-neutral-300 border-white/10'
                                 }`}
                               >
-                                <span>{archetypeObj?.emoji}</span>
+                                {archetypeObj && <archetypeObj.icon className="w-3 h-3" />}
                                 <span>{c.archetype}</span>
                               </span>
                             )}
                           </div>
                           <button
                             type="button"
+                            aria-label={`Supprimer ${c.name}`}
                             onClick={() => handleDelete(c.id)}
                             className="text-neutral-400 hover:text-rose-400 p-1 rounded-full transition-colors"
                             title="Supprimer"
@@ -517,30 +601,49 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                         </div>
 
                         {/* Reference Image Preview */}
-                        {c.referenceImagePath && (
-                          <div className="relative mb-2.5 rounded-xl overflow-hidden border border-white/10 group bg-black/40">
-                            <img
-                              src={
-                                c.referenceImagePath.startsWith('http') || c.referenceImagePath.startsWith('/')
-                                  ? c.referenceImagePath
-                                  : `/files/${c.referenceImagePath.split('/').pop()}`
-                              }
-                              alt={c.name}
-                              className="w-full h-28 object-cover object-top transition-transform group-hover:scale-105"
-                              onError={(e) => {
-                                const target = e.currentTarget;
-                                const fname = c.referenceImagePath?.split('/').pop() || '';
-                                if (!target.src.includes('/api/uploads/')) {
-                                  target.src = `/api/uploads/${fname}`;
-                                }
-                              }}
-                            />
-                            <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-xs text-[9px] text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
-                              <Check className="w-2.5 h-2.5 text-emerald-400" />
-                              <span>Planche Active</span>
+                        {c.referenceImagePath && (() => {
+                          const sheetSrc = resolveCharacterSheetSrc(c.referenceImagePath);
+                          const isSheetHidden = !sheetSrc || brokenSheetIds[c.id];
+                          return (
+                            <div className="relative mb-2.5 rounded-xl overflow-hidden border border-white/10 group bg-black/40">
+                              {isSheetHidden ? (
+                                <div
+                                  data-testid={`character-sheet-fallback-${c.id}`}
+                                  className="w-full h-28 flex flex-col items-center justify-center gap-1 bg-surface-sunken text-content-muted text-[11px]"
+                                >
+                                  <User className="w-5 h-5" />
+                                  <span>Aperçu indisponible</span>
+                                </div>
+                              ) : (
+                                <img
+                                  src={sheetSrc}
+                                  alt={c.name}
+                                  className="w-full h-28 object-cover object-top transition-transform group-hover:scale-105"
+                                  onError={(e) => {
+                                    const target = e.currentTarget;
+                                    const fname = c.referenceImagePath?.split(/[/\\]/).pop() || '';
+                                    const fallbackSrc = fname ? `/api/uploads/${encodeURIComponent(fname)}` : '';
+                                    if (
+                                      target.dataset.retried !== '1' &&
+                                      !target.src.includes('/api/uploads/') &&
+                                      fallbackSrc &&
+                                      isSafeMediaUrl(fallbackSrc)
+                                    ) {
+                                      target.dataset.retried = '1';
+                                      target.src = fallbackSrc;
+                                    } else {
+                                      setBrokenSheetIds((prev) => ({ ...prev, [c.id]: true }));
+                                    }
+                                  }}
+                                />
+                              )}
+                              <div className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-black/70 backdrop-blur-xs text-[9px] text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                                <Check className="w-2.5 h-2.5 text-emerald-400" />
+                                <span>Planche Active</span>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          );
+                        })()}
 
                         {/* Physical Prompt */}
                         <p className="text-[11px] text-neutral-300 line-clamp-2 leading-relaxed">
@@ -563,33 +666,33 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                       </div>
 
                       {/* Card Footer */}
-                      <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[10px] text-neutral-400 uppercase font-mono">
+                      <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[10px] text-neutral-400 uppercase font-mono truncate">
                             {c.voiceStyle || 'voix douce'}
                           </span>
                           {c.enginePreference && (
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 border border-white/5 uppercase font-mono">
+                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-white/5 text-neutral-400 border border-white/5 uppercase font-mono shrink-0">
                               {c.enginePreference}
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             disabled={generatingSheetId === c.id}
                             onClick={() => handleGenerateSheet(c.id)}
-                            className="px-2.5 py-1 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                            className="px-2.5 py-1 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                             title="Générer une planche de référence multi-angles avec NoctQ V4 pour figer l'apparence"
                           >
                             {generatingSheetId === c.id ? (
                               <>
-                                <Loader2 className="w-3 h-3 animate-spin text-indigo-400" />
+                                <Loader2 className="w-3 h-3 animate-spin text-indigo-400 shrink-0" />
                                 <span>Génération...</span>
                               </>
                             ) : (
                               <>
-                                <Sparkles className="w-3 h-3 text-indigo-400" />
+                                <Sparkles className="w-3 h-3 text-indigo-400 shrink-0" />
                                 <span>{c.referenceImagePath ? 'Regénérer' : 'Planche Réf'}</span>
                               </>
                             )}
@@ -597,7 +700,7 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleInsertToken(c.triggerToken)}
-                            className="px-2.5 py-1 rounded-full bg-white/10 text-white hover:bg-white/20 border border-white/10 text-[11px] font-semibold flex items-center space-x-1 transition-colors"
+                            className="px-2.5 py-1 rounded-full bg-white/10 text-white hover:bg-white/20 border border-white/10 text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
                           >
                             {copiedToken === c.triggerToken ? (
                               <>

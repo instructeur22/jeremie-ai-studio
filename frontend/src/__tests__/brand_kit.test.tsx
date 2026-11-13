@@ -153,7 +153,7 @@ describe('Brand Kit System (TDD)', () => {
     it('toggles prompt textarea height between standard and tall format', () => {
       render(<ControlledPromptEditor />);
       const textarea = screen.getByPlaceholderText(/Describe what you want to create/i);
-      expect(textarea).toHaveAttribute('rows', '4');
+      expect(textarea).toHaveAttribute('rows', '3');
 
       const tallToggle = screen.getByRole('button', { name: /Grand format/i });
       fireEvent.click(tallToggle);
@@ -162,7 +162,7 @@ describe('Brand Kit System (TDD)', () => {
       expect(screen.getByRole('button', { name: /Hauteur standard/i })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /Hauteur standard/i }));
-      expect(textarea).toHaveAttribute('rows', '4');
+      expect(textarea).toHaveAttribute('rows', '3');
     });
   });
 

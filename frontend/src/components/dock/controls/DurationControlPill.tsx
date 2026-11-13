@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import * as Popover from '@radix-ui/react-popover';
+import { Clock, Sparkles } from 'lucide-react';
 
 export type DurationConfig =
   | string[]
@@ -57,13 +58,13 @@ export const DurationControlPill: React.FC<DurationControlPillProps> = ({
         <button
           type="button"
           aria-label={`Durée ${displayLabel}`}
-          className={`h-8 px-2.5 rounded-pill text-xs font-medium border flex items-center gap-1.5 transition-colors shadow-sm select-none ${
+          className={`h-8 px-2.5 rounded-pill text-xs font-medium border flex items-center gap-1.5 transition-colors select-none ${
             isAuto
-              ? 'bg-indigo-50 border-indigo-300 text-indigo-700 font-semibold hover:bg-indigo-100'
-              : 'border-studio-border bg-white hover:bg-gray-50 text-gray-700'
+              ? 'bg-accent-focus/15 border-accent-focus/40 text-accent-focus font-semibold'
+              : 'border-border-subtle bg-surface-card hover:bg-surface-hover text-content-secondary hover:text-content-primary'
           }`}
         >
-          <span className={isAuto ? 'text-indigo-500' : 'text-gray-400'}>⏱ </span>
+          <Clock className={`w-3.5 h-3.5 ${isAuto ? 'text-accent-focus' : 'text-content-muted'}`} />
           <span>{displayLabel}</span>
         </button>
       </Popover.Trigger>
@@ -72,11 +73,11 @@ export const DurationControlPill: React.FC<DurationControlPillProps> = ({
           side="top"
           align="center"
           sideOffset={8}
-          className="z-50 min-w-[150px] p-2.5 rounded-2xl bg-white border border-studio-border shadow-float text-gray-800 text-xs flex flex-col gap-2 focus:outline-none"
+          className="z-50 min-w-[160px] p-2.5 rounded-2xl bg-surface-raised border border-border-strong shadow-raised text-content-primary text-xs flex flex-col gap-2 focus:outline-none"
         >
-          <div className="flex items-center justify-between text-[10px] font-semibold text-gray-400 uppercase tracking-wider">
+          <div className="flex items-center justify-between text-[10px] font-semibold text-content-muted uppercase tracking-wider">
             <span>Durée</span>
-            <span className="text-gray-700">{displayLabel}</span>
+            <span className="text-content-primary">{displayLabel}</span>
           </div>
 
           {isRange ? (
@@ -89,9 +90,9 @@ export const DurationControlPill: React.FC<DurationControlPillProps> = ({
                 max={rangeMax}
                 value={numericValue}
                 onChange={(e) => onChange(`${e.target.value}s`)}
-                className="w-full accent-gray-900 cursor-pointer"
+                className="w-full accent-accent-focus cursor-pointer"
               />
-              <div className="flex justify-between text-[10px] text-gray-400">
+              <div className="flex justify-between text-[10px] text-content-muted">
                 <span>{rangeMin}s</span>
                 <span>{rangeMax}s</span>
               </div>
@@ -105,19 +106,25 @@ export const DurationControlPill: React.FC<DurationControlPillProps> = ({
                   <button
                     key={opt}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => {
                       onChange(isOptionAuto ? 'auto' : opt);
                       setOpen(false);
                     }}
-                    className={`px-2 py-1 rounded-md text-xs font-medium transition-colors ${
+                    className={`px-2 py-1 rounded-md text-xs font-medium transition-colors inline-flex items-center gap-1 ${
                       isSelected
-                        ? 'bg-gray-900 text-white font-bold'
+                        ? 'bg-accent text-content-on-accent font-bold'
                         : isOptionAuto
-                        ? 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold border border-indigo-200'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        ? 'bg-accent-focus/15 text-accent-focus hover:bg-accent-focus/25 font-semibold border border-accent-focus/30'
+                        : 'bg-surface-sunken text-content-secondary hover:bg-surface-hover hover:text-content-primary'
                     }`}
                   >
-                    {isOptionAuto ? '✨ Auto (Scénarisé)' : opt}
+                    {isOptionAuto ? (
+                      <>
+                        <Sparkles className="w-3 h-3" />
+                        <span>Auto (Scénarisé)</span>
+                      </>
+                    ) : opt}
                   </button>
                 );
               })}

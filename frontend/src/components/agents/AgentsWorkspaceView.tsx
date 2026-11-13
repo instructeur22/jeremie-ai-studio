@@ -300,9 +300,9 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
         onLayerInjected?.(newLayer);
       }
     };
-    window.addEventListener('omniforge:inject-canvas-asset', handleCustomInjection);
+    window.addEventListener('jeremie-ai-studio:inject-canvas-asset', handleCustomInjection);
     return () => {
-      window.removeEventListener('omniforge:inject-canvas-asset', handleCustomInjection);
+      window.removeEventListener('jeremie-ai-studio:inject-canvas-asset', handleCustomInjection);
     };
   }, [onLayerInjected]);
 
@@ -442,7 +442,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
               {
                 id: `msg-${Date.now()}`,
                 sender: 'leader',
-                content: `✅ Calque "${newLayer.name}" généré et calqué sur le canevas infini WebGPU.`,
+                content: `Calque "${newLayer.name}" généré et calqué sur le canevas infini WebGPU.`,
                 timestamp: new Date().toLocaleTimeString(),
                 stage: 'CANVAS_READY',
               },
@@ -666,7 +666,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
         {
           id: `msg-${Date.now()}`,
           sender: 'planner',
-          content: `🎬 Story Director : Découpage terminé en ${res.numSegments} plan(s) (${res.totalDurationSec}s). Ancres de personnages synchronisées.`,
+          content: `Story Director : Découpage terminé en ${res.numSegments} plan(s) (${res.totalDurationSec}s). Ancres de personnages synchronisées.`,
           timestamp: new Date().toLocaleTimeString(),
           stage: 'STORY_BREAKDOWN',
         },
@@ -678,7 +678,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
         {
           id: `msg-${Date.now()}`,
           sender: 'planner',
-          content: '❌ Échec du découpage narratif : impossible de contacter le Story Director ou délai dépassé.',
+          content: 'Échec du découpage narratif : impossible de contacter le Story Director ou délai dépassé.',
           timestamp: new Date().toLocaleTimeString(),
           stage: 'ERROR',
         },
@@ -1180,7 +1180,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
                       CanvasAreaV3 — Espace de Composition Mini Design
                     </h3>
                     <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md">
-                      Prêt pour le montage des calques WebGPU, la composition d’animations et l’injection directe des maillages 3D et vidéos Omniforge.
+                      Prêt pour le montage des calques WebGPU, la composition d’animations et l’injection directe des maillages 3D et vidéos Jeremie AI Studio.
                     </p>
                   </>
                 )}

@@ -83,7 +83,7 @@ describe('Canvas Injection Workflow (Phase 4 Task 3)', () => {
     expect(screen.getByTestId('canvas-asset-layer')).toBeInTheDocument();
   });
 
-  it('dynamically receives layer via window "omniforge:inject-canvas-asset" event', () => {
+  it('dynamically receives layer via window "jeremie-ai-studio:inject-canvas-asset" event', () => {
     render(<AgentsWorkspaceView />);
 
     expect(screen.getByText(/Prêt pour le montage des calques WebGPU/i)).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('Canvas Injection Workflow (Phase 4 Task 3)', () => {
 
     act(() => {
       window.dispatchEvent(
-        new CustomEvent('omniforge:inject-canvas-asset', {
+        new CustomEvent('jeremie-ai-studio:inject-canvas-asset', {
           detail: layerToInject,
         })
       );
