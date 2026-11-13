@@ -1,5 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Film, Layers, Mic, Sparkles, Star, Trash2, Volume2, AlertTriangle } from 'lucide-react';
+import {
+  Camera,
+  Film,
+  Layers,
+  Mic,
+  Sparkles,
+  Star,
+  Trash2,
+  Volume2,
+  AlertTriangle,
+  StepForward,
+  SkipForward,
+  Maximize2,
+  Repeat2,
+} from 'lucide-react';
 import { apiClient, getMediaFileUrl, getMediaThumbnailUrl } from '../../services/apiClient';
 import type { Generation } from '../../types/studio';
 
@@ -9,6 +23,12 @@ export interface MediaCardProps {
   onFavoriteToggled?: (generation: Generation) => void;
   onDelete?: (generation: Generation) => void;
   onInjectToCanvas?: (generation: Generation) => void;
+  onExtendClip?: (generation: Generation) => void;
+  onJumpToClip?: (generation: Generation) => void;
+  onUpscaleMedia?: (generation: Generation) => void;
+  onLipSyncMedia?: (generation: Generation) => void;
+  onRemixMedia?: (generation: Generation) => void;
+  onAddToScene?: (generation: Generation) => void;
 }
 
 export const MediaCard: React.FC<MediaCardProps> = ({
@@ -17,7 +37,14 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   onFavoriteToggled,
   onDelete,
   onInjectToCanvas,
+  onExtendClip,
+  onJumpToClip,
+  onUpscaleMedia,
+  onLipSyncMedia,
+  onRemixMedia,
+  onAddToScene,
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
   const [isFavorite, setIsFavorite] = useState(generation.isFavorite);
   const [isUpdatingFavorite, setIsUpdatingFavorite] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -62,35 +89,48 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   const thumbUrl = getMediaThumbnailUrl(generation);
 
   return (
-    <div
+    <article
       data-testid={`media-card-${generation.id}`}
-      role="button"
-      tabIndex={0}
-      aria-label={`Inspecter ${generation.prompt}`}
       onClick={() => onSelect(generation)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect(generation);
-        }
-      }}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className="group relative bg-white rounded-dock border border-studio-border hover:border-gray-300 shadow-sm hover:shadow-md transition-all cursor-pointer overflow-hidden flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+      className="group relative bg-surface-card rounded-dock border border-border-subtle hover:border-border-strong shadow-sm transition-all cursor-pointer overflow-hidden flex flex-col"
     >
-      <div className="relative aspect-video w-full bg-studio-canvas overflow-hidden flex items-center justify-center">
+      <div className="relative aspect-video w-full bg-surface-sunken overflow-hidden flex items-center justify-center">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(generation);
+          }}
+          aria-label={`Inspecter ${generation.prompt}`}
+          className="w-full h-full flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-focus"
+        >
         {generation.status === 'failed' ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-rose-50/90 dark:bg-rose-950/40 p-4 text-center">
-            <AlertTriangle className="w-7 h-7 text-rose-500 mb-1" />
-            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Échec du rendu</span>
-            <span className="text-[10px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1" title={generation.errorMessage || 'Erreur GPU'}>
+          <div className="w-full h-full flex flex-col items-center justify-center bg-rose-950/30 p-4 text-center">
+            <AlertTriangle className="w-7 h-7 text-status-error mb-1" />
+            <span className="text-xs font-bold text-status-error">Échec du rendu</span>
+            <span className="text-[10px] text-content-secondary line-clamp-2 mt-1" title={generation.errorMessage || 'Erreur GPU'}>
               {generation.errorMessage ? generation.errorMessage.slice(0, 90) : 'Paramètre non supporté'}
             </span>
           </div>
         ) : (
           <>
             {!isVideoMedia && (
-              <img src={thumbUrl} alt={generation.prompt} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+              imgFailed ? (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-surface-slot text-content-muted p-4 text-center">
+                  <Film className="w-7 h-7 opacity-50 mb-1" />
+                  <span className="text-[11px]">Aperçu indisponible</span>
+                </div>
+              ) : (
+                <img
+                  src={thumbUrl}
+                  alt={generation.prompt}
+                  loading="lazy"
+                  onError={() => setImgFailed(true)}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+              )
             )}
             {isVideoMedia && (
               <div className="relative w-full h-full">
@@ -101,21 +141,23 @@ export const MediaCard: React.FC<MediaCardProps> = ({
               </div>
             )}
             {generation.mediaType === 'audio' && (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 to-purple-50 p-4">
-                <Volume2 className="w-10 h-10 text-indigo-400 animate-pulse" /><span className="text-xs text-gray-500 mt-2 font-mono">{generation.parameters?.duration || 'Audio'}</span>
+              <div className="w-full h-full flex flex-col items-center justify-center bg-surface-slot p-4">
+                <Volume2 className="w-10 h-10 text-accent-focus animate-pulse" /><span className="text-xs text-content-secondary mt-2 font-mono">{generation.parameters?.duration || 'Audio'}</span>
               </div>
             )}
           </>
         )}
+        </button>
         {generation.sequenceTotal && generation.sequenceTotal > 1 && (
-          <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-sm text-white text-[10px] font-mono font-medium px-2 py-0.5 rounded-md flex items-center gap-1 z-10">
+          <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-sm text-white text-[10px] font-mono font-medium px-2 py-0.5 rounded-md flex items-center gap-1 z-10 pointer-events-none">
             <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
             <span>Plan {generation.sequenceIndex}/{generation.sequenceTotal}</span>
           </div>
         )}
         {generation.cameraAngleLabel && (
-          <div className="absolute bottom-2 left-2 bg-indigo-900/80 backdrop-blur-sm text-white text-[10px] font-medium px-2 py-0.5 rounded-md flex items-center gap-1 z-10">
-            <span>🎥 {generation.cameraAngleLabel}</span>
+          <div className="absolute bottom-2 left-2 bg-indigo-900/80 backdrop-blur-sm text-white text-[10px] font-medium px-2 py-0.5 rounded-md flex items-center gap-1 z-10 pointer-events-none">
+            <Camera className="w-3 h-3" />
+            <span>{generation.cameraAngleLabel}</span>
           </div>
         )}
         <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
@@ -130,11 +172,11 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           <button
             type="button"
             onClick={handleToggleFavorite}
-            onKeyDown={(e) => { e.stopPropagation(); }}
+            aria-pressed={isFavorite}
             aria-label={isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
-            className="w-7 h-7 rounded-full bg-white/80 hover:bg-white backdrop-blur-sm flex items-center justify-center transition-colors shadow-sm"
+            className="w-7 h-7 rounded-full bg-surface-raised/85 hover:bg-surface-raised border border-border-subtle backdrop-blur-sm flex items-center justify-center transition-colors shadow-sm"
           >
-            <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-gray-400 hover:text-amber-400'}`} />
+            <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400 text-amber-400' : 'text-content-muted hover:text-amber-400'}`} />
           </button>
           {onInjectToCanvas && (
             <button
@@ -143,10 +185,9 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                 e.stopPropagation();
                 onInjectToCanvas(generation);
               }}
-              onKeyDown={(e) => { e.stopPropagation(); }}
               aria-label="Injecter dans le canevas"
               title="Injecter dans le canevas"
-              className="w-7 h-7 rounded-full bg-white/80 hover:bg-indigo-50 hover:text-indigo-600 text-gray-500 backdrop-blur-sm flex items-center justify-center transition-colors shadow-sm opacity-0 group-hover:opacity-100 focus:opacity-100"
+              className="w-7 h-7 rounded-full bg-surface-raised/85 hover:bg-surface-hover border border-border-subtle hover:text-accent-focus text-content-secondary backdrop-blur-sm flex items-center justify-center transition-colors shadow-sm opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100"
             >
               <Layers className="w-3.5 h-3.5" />
             </button>
@@ -154,21 +195,114 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           <button
             type="button"
             onClick={handleDelete}
-            onKeyDown={(e) => { e.stopPropagation(); }}
             aria-label="Supprimer la génération"
-            className="w-7 h-7 rounded-full bg-white/80 hover:bg-rose-50 hover:text-rose-600 text-gray-400 backdrop-blur-sm flex items-center justify-center transition-colors shadow-sm opacity-0 group-hover:opacity-100 focus:opacity-100"
+            className="w-7 h-7 rounded-full bg-surface-raised/85 hover:bg-rose-500/20 border border-border-subtle hover:text-status-error text-content-muted backdrop-blur-sm flex items-center justify-center transition-colors shadow-sm opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
       <div className="p-3 flex-1 flex flex-col justify-between">
-        <p className="text-xs text-gray-900 font-medium line-clamp-2 leading-relaxed" title={generation.prompt}>{generation.prompt}</p>
-        <div className="mt-2.5 pt-2 border-t border-studio-divider flex items-center justify-between text-[11px] text-gray-500">
-          <span className="font-medium text-gray-700 truncate max-w-[130px]">{generation.modelName}</span>
-          <span className="font-mono text-gray-400">{generation.parameters?.aspectRatio || '16:9'}</span>
+        <p className="text-xs text-content-primary font-medium line-clamp-2 leading-relaxed" title={generation.prompt}>{generation.prompt}</p>
+        {(onExtendClip || onJumpToClip || onUpscaleMedia || onLipSyncMedia || onRemixMedia || onAddToScene) && (
+          <div
+            data-testid={`media-card-flow-actions-${generation.id}`}
+            className="mt-2 flex items-center flex-wrap gap-1 opacity-90 group-hover:opacity-100 transition-opacity"
+          >
+            {isVideoMedia && onExtendClip && (
+              <button
+                type="button"
+                aria-label="Extend clip"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onExtendClip(generation);
+                }}
+                className="h-6 px-2 rounded-lg bg-surface-sunken hover:bg-surface-hover text-content-secondary hover:text-content-primary text-[10px] font-medium flex items-center gap-1 transition-colors"
+              >
+                <StepForward className="w-3 h-3" />
+                <span>Extend</span>
+              </button>
+            )}
+            {isVideoMedia && onJumpToClip && (
+              <button
+                type="button"
+                aria-label="Jump to"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onJumpToClip(generation);
+                }}
+                className="h-6 px-2 rounded-lg bg-surface-sunken hover:bg-surface-hover text-content-secondary hover:text-content-primary text-[10px] font-medium flex items-center gap-1 transition-colors"
+              >
+                <SkipForward className="w-3 h-3" />
+                <span>Jump to</span>
+              </button>
+            )}
+            {onAddToScene && (
+              <button
+                type="button"
+                aria-label="Ajouter à la scène"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddToScene(generation);
+                }}
+                className="h-6 px-2 rounded-lg bg-surface-sunken hover:bg-surface-hover text-content-secondary hover:text-content-primary text-[10px] font-medium flex items-center gap-1 transition-colors"
+              >
+                <Layers className="w-3 h-3" />
+                <span>+ Scène</span>
+              </button>
+            )}
+            {onUpscaleMedia && (
+              <button
+                type="button"
+                data-testid={`card-action-4k-${generation.id}`}
+                aria-label="Affiner en 4K"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onUpscaleMedia(generation);
+                }}
+                className="h-6 px-2 rounded-lg bg-surface-sunken hover:bg-surface-hover text-content-secondary hover:text-content-primary text-[10px] font-medium flex items-center gap-1 transition-colors"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>4K</span>
+              </button>
+            )}
+            {onLipSyncMedia && (
+              <button
+                type="button"
+                data-testid={`card-action-lipsync-${generation.id}`}
+                aria-label="Doublage vocal"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onLipSyncMedia(generation);
+                }}
+                className="h-6 px-2 rounded-lg bg-surface-sunken hover:bg-surface-hover text-content-secondary hover:text-content-primary text-[10px] font-medium flex items-center gap-1 transition-colors"
+              >
+                <Mic className="w-3 h-3" />
+                <span>Voix</span>
+              </button>
+            )}
+            {onRemixMedia && (
+              <button
+                type="button"
+                data-testid={`card-action-reuse-${generation.id}`}
+                aria-label="Réutiliser les paramètres"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemixMedia(generation);
+                }}
+                className="h-6 px-2 rounded-lg bg-surface-sunken hover:bg-surface-hover text-content-secondary hover:text-content-primary text-[10px] font-medium flex items-center gap-1 transition-colors"
+              >
+                <Repeat2 className="w-3 h-3" />
+                <span>Réutiliser</span>
+              </button>
+            )}
+          </div>
+        )}
+        <div className="mt-2.5 pt-2 border-t border-border-subtle flex items-center justify-between text-[11px] text-content-secondary">
+          <span className="font-medium text-content-primary truncate max-w-[130px]">{generation.modelName}</span>
+          <span className="font-mono text-content-muted">{generation.parameters?.aspectRatio || '16:9'}</span>
         </div>
       </div>
-    </div>
+    </article>
   );
 };

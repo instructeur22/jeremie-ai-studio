@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Colab AI Studio — Developer Environment & Git Hooks Setup (Linux / macOS / WSL)
+# Jeremie AI Studio — Developer Environment & Git Hooks Setup (Linux / macOS / WSL)
 # ==============================================================================
 set -euo pipefail
 
@@ -8,7 +8,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 echo "======================================================================"
-echo "  🚀 Colab AI Studio — Setup de l'environnement de développement"
+echo "  🚀 Jeremie AI Studio — Setup de l'environnement de développement"
 echo "======================================================================"
 
 # 1. Activation des Git Hooks locaux

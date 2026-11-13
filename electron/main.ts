@@ -6,10 +6,14 @@ type AppMode = 'Studio' | 'Agents';
 
 let mainWindow: BrowserWindow | null = null;
 let activeMode: AppMode = 'Studio';
+let isQuitting = false;
 const repoRoot = path.resolve(__dirname, '..');
 const orchestrator = new ElectronProcessOrchestrator(repoRoot);
 
-if (process.platform === 'linux') {
+if (
+  process.platform === 'linux' &&
+  (Boolean(process.env.WSL_DISTRO_NAME) || Boolean(process.env.WSL_INTEROP))
+) {
   app.commandLine.appendSwitch('no-sandbox');
   app.commandLine.appendSwitch('disable-gpu-sandbox');
 }
@@ -21,7 +25,7 @@ async function createWindow(): Promise<void> {
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: '#FAFAFA',
-    title: 'Omniforge — Hybrid Studio & Multi-Agent Workspace',
+    title: 'Jeremie AI Studio — Hybrid Studio & Multi-Agent Workspace',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -98,12 +102,24 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', async () => {
   console.log('[Electron] Toutes les fenêtres sont fermées, arrêt supervisé...');
-  await orchestrator.stopAll();
+  if (!isQuitting) {
+    isQuitting = true;
+    await orchestrator.stopAll();
+  }
   if (process.platform !== 'darwin') {
     app.quit();
   }
 });
 
-app.on('before-quit', async () => {
-  await orchestrator.stopAll();
+app.on('before-quit', async (event) => {
+  if (isQuitting) {
+    return;
+  }
+  event.preventDefault();
+  isQuitting = true;
+  try {
+    await orchestrator.stopAll();
+  } finally {
+    app.exit(0);
+  }
 });

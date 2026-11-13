@@ -1,5 +1,5 @@
 /**
- * Client API & SSE pour Colab AI Studio (frontend/src/services/apiClient.ts).
+ * Client API & SSE pour Jeremie AI Studio (frontend/src/services/apiClient.ts).
  */
 import type {
   AgentInstruction, BrandKit, Character, ExecutionMode, Generation, GenerationSubmitRequest,
@@ -33,15 +33,24 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return (await response.json()) as T;
 }
 
+function isSafeClientMediaUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed || /^(javascript|vbscript):/i.test(trimmed)) return false;
+  if (/^data:/i.test(trimmed)) {
+    return /^data:(image|video|audio)\//i.test(trimmed);
+  }
+  return /^(https?:|\/\/|blob:)/i.test(trimmed);
+}
+
 export function getMediaFileUrl(generation: { id: string; filePath?: string | null }): string {
   const path = generation.filePath;
-  if (path && (/^(https?:|\/\/|data:|blob:)/i.test(path))) return path;
+  if (path && isSafeClientMediaUrl(path)) return path;
   return `/api/generations/${generation.id}/file`;
 }
 
 export function getMediaThumbnailUrl(generation: { id: string; filePath?: string | null; thumbnailPath?: string | null }): string {
   const thumb = generation.thumbnailPath;
-  if (thumb && (/^(https?:|\/\/|data:|blob:)/i.test(thumb))) return thumb;
+  if (thumb && isSafeClientMediaUrl(thumb)) return thumb;
   if (thumb) return `/api/generations/${generation.id}/thumbnail`;
   return getMediaFileUrl(generation);
 }
