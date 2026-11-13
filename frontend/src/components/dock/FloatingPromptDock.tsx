@@ -1,59 +1,43 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  ArrowUp, Square, Image, Video, Mic, Maximize2, MessageSquare, AlertCircle,
-  Sparkles, User, ChevronDown, ChevronUp, Sliders,
+  ArrowUp, Image, Video, Mic, Maximize2, AlertCircle,
+  Sparkles, ChevronDown, Sliders, SlidersHorizontal, Plus,
+  X, Film, Cpu, HardDrive, User,
 } from 'lucide-react';
 import type {
-  ModelDefinition, BrandKit, Generation, GenerationParameters,
-  GenerationReferences, GenerationSubmitRequest, WorkloadEstimate,
+  ModelDefinition, BrandKit, Character, Generation,
+  GenerationSubmitRequest, WorkloadEstimate,
   EnginePreference, AgentInstruction,
 } from '../../types/studio';
 import { ConditioningTray } from './conditioning/ConditioningTray';
-import { ParameterRegistry } from './ParameterRegistry';
+import { DockSettingsPopover } from './DockSettingsPopover';
+import { MinimizedDockBar } from './MinimizedDockBar';
+import { FlowAddMenu } from './FlowAddMenu';
 import { PromptEditorWithChip } from '../brand-kit/PromptEditorWithChip';
 import { BrandKitSelectorPopover } from '../brand-kit/BrandKitSelectorPopover';
 import { BrandKitCreateModal } from '../brand-kit/BrandKitCreateModal';
 import { BrandKitInspectorModal } from '../brand-kit/BrandKitInspectorModal';
-import { CharactersModal } from '../characters/CharactersModal';
-import { LlmChatView, type ChatMessage } from './LlmChatView';
-import { EngineSelectorPill } from './EngineSelectorPill';
 import { IngredientsPopover } from './IngredientsPopover';
 import { AgentInstructionsDrawer } from './AgentInstructionsDrawer';
 import { apiClient } from '../../services/apiClient';
+import {
+  appendPromptToken,
+  applyIngredientMetadataToRefs,
+  applyMediaReferenceForMode,
+  createInitialModeState,
+  resolveAllBlobReferences,
+  type DockMode,
+  type ModeState,
+} from './dockMediaHelpers';
 
-export type DockMode = 'image' | 'video' | 'lip_sync' | 'upscale' | 'llm';
-
-interface ModeState {
-  prompt: string;
-  model: ModelDefinition | null;
-  parameters: GenerationParameters;
-  references: GenerationReferences;
-  selectedBrandKit: BrandKit | null;
-  batchCount: number;
-  talkingStyle: string;
-  upscaleScale: string;
-  upscaleQuality: string;
-  upscaleFrameRate: string;
-  negativePrompt: string;
-}
-
-const DEFAULT_PARAMS: GenerationParameters = {
-  aspectRatio: '16:9', resolution: '1080p', duration: '5s', seed: -1, enhance: false,
-};
-
-const DEFAULT_REFS: GenerationReferences = { imageRefs: [], videoRefs: [], audioRefs: [] };
-
-const createInitialState = (): ModeState => ({
-  prompt: '', model: null, parameters: { ...DEFAULT_PARAMS }, references: { ...DEFAULT_REFS },
-  selectedBrandKit: null, batchCount: 1, talkingStyle: 'Stable', upscaleScale: '2x',
-  upscaleQuality: 'Fast', upscaleFrameRate: 'Same as source', negativePrompt: '',
-});
+export type { DockMode };
 
 export interface FloatingPromptDockProps {
   models: ModelDefinition[];
   brandKits: BrandKit[];
   generations?: Generation[];
   activeProjectId?: string | null;
+  activeProjectName?: string | null;
   remixContext?: Generation | null;
   onClearRemix?: () => void;
   onCreateBrandKit?: (data: {
@@ -61,22 +45,21 @@ export interface FloatingPromptDockProps {
   }) => Promise<BrandKit>;
   onSubmitGeneration?: (req: GenerationSubmitRequest) => Promise<unknown>;
   onBrandKitCreated?: (kit: BrandKit) => void;
+  onOpenCharactersView?: () => void;
   className?: string;
 }
 
 export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
-  models, brandKits, generations = [], activeProjectId, remixContext, onClearRemix,
-  onCreateBrandKit, onSubmitGeneration, onBrandKitCreated, className = '',
+  models, brandKits, generations = [], activeProjectId, activeProjectName, remixContext, onClearRemix,
+  onCreateBrandKit, onSubmitGeneration, onBrandKitCreated, onOpenCharactersView, className = '',
 }) => {
   const [activeMode, setActiveMode] = useState<DockMode>('video');
   const [modeStates, setModeStates] = useState<Record<DockMode, ModeState>>({
-    image: createInitialState(), video: createInitialState(), lip_sync: createInitialState(),
-    upscale: createInitialState(), llm: createInitialState(),
+    image: createInitialModeState(),
+    video: createInitialModeState(),
+    lip_sync: createInitialModeState(),
+    upscale: createInitialModeState(),
   });
-
-  const [llmMessages, setLlmMessages] = useState<ChatMessage[]>([]);
-  const [isLlmStreaming, setIsLlmStreaming] = useState(false);
-  const llmAbortRef = useRef<AbortController | null>(null);
 
   // Google Flow Pro States
   const [agentEnabled, setAgentEnabled] = useState(true);
@@ -87,16 +70,96 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
 
   const [isBrandKitPopoverOpen, setIsBrandKitPopoverOpen] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isCharactersModalOpen, setIsCharactersModalOpen] = useState(false);
   const [inspectingKit, setInspectingKit] = useState<BrandKit | null>(null);
   const [estimate, setEstimate] = useState<WorkloadEstimate | null>(null);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [showRefsStrip, setShowRefsStrip] = useState(false);
+  const [showSettingsPopover, setShowSettingsPopover] = useState(false);
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const dockContainerRef = useRef<HTMLDivElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const summaryPillRef = useRef<HTMLButtonElement>(null);
+  const activeModeRef = useRef<DockMode>(activeMode);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    activeModeRef.current = activeMode;
+  }, [activeMode]);
 
   useEffect(() => {
+    if (isMinimized || (!showSettingsPopover && !showAddMenu)) return;
+    const handlePointerDown = (evt: MouseEvent) => {
+      const targetEl = evt.target as Element | null;
+      if (targetEl?.closest?.('[data-radix-popper-content-wrapper]')) {
+        return;
+      }
+      if (dockContainerRef.current && !dockContainerRef.current.contains(evt.target as Node)) {
+        setShowSettingsPopover(false);
+        setShowAddMenu(false);
+      }
+    };
+    const handleKeyDown = (evt: KeyboardEvent) => {
+      if (evt.key === 'Escape') {
+        if (
+          document.querySelector('[data-radix-popper-content-wrapper]') ||
+          document.querySelector('[data-testid="engine-selector-menu"]')
+        ) {
+          return;
+        }
+        const wasAdd = showAddMenu;
+        const wasSettings = showSettingsPopover;
+        setShowSettingsPopover(false);
+        setShowAddMenu(false);
+        if (wasAdd) addBtnRef.current?.focus();
+        else if (wasSettings) summaryPillRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMinimized, showSettingsPopover, showAddMenu]);
+
+  useEffect(() => {
+    let active = true;
     if (apiClient.listAgentInstructions) {
-      apiClient.listAgentInstructions().then(setAgentInstructions).catch(() => {});
+      apiClient
+        .listAgentInstructions()
+        .then((items) => {
+          if (active) setAgentInstructions(items);
+        })
+        .catch((err) => {
+          console.warn('Impossible de charger les instructions agent:', err);
+        });
     }
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const [characters, setCharacters] = useState<Character[]>([]);
+  useEffect(() => {
+    if (!showAddMenu || !apiClient.listCharacters) return;
+    let active = true;
+    apiClient
+      .listCharacters()
+      .then((chars) => {
+        if (active) setCharacters(chars);
+      })
+      .catch((err) => {
+        console.warn('Impossible de charger les personnages:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showAddMenu]);
 
   const current = modeStates[activeMode];
 
@@ -107,10 +170,43 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
   }, [activeMode]);
 
   useEffect(() => {
-    if (!current.prompt.trim() || activeMode === 'llm' || activeMode === 'upscale') {
+    const onInsertToken = (evt: Event) => {
+      const custom = evt as CustomEvent<{ token?: string }>;
+      const token = custom.detail?.token;
+      if (!token) return;
+      const mode = activeModeRef.current;
+      setModeStates((prev) => {
+        const cur = prev[mode];
+        return {
+          ...prev,
+          [mode]: { ...cur, prompt: appendPromptToken(cur.prompt, token) },
+        };
+      });
+    };
+    const onSelectKit = (evt: Event) => {
+      const custom = evt as CustomEvent<{ kit?: BrandKit }>;
+      const kit = custom.detail?.kit;
+      if (!kit) return;
+      const mode = activeModeRef.current;
+      setModeStates((prev) => ({
+        ...prev,
+        [mode]: { ...prev[mode], selectedBrandKit: kit },
+      }));
+    };
+    window.addEventListener('jeremie-ai-studio:insert-prompt-token', onInsertToken);
+    window.addEventListener('jeremie-ai-studio:select-brand-kit', onSelectKit);
+    return () => {
+      window.removeEventListener('jeremie-ai-studio:insert-prompt-token', onInsertToken);
+      window.removeEventListener('jeremie-ai-studio:select-brand-kit', onSelectKit);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!current.prompt.trim() || activeMode === 'upscale' || !apiClient.estimateWorkload) {
       setEstimate(null);
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(() => {
       apiClient.estimateWorkload({
         prompt: current.prompt,
@@ -119,9 +215,16 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
         duration: current.parameters.duration || '5s',
         resolution: current.parameters.resolution,
         batchCount: current.batchCount,
-      }).then(setEstimate).catch(() => setEstimate(null));
+      }).then((res) => {
+        if (!cancelled) setEstimate(res);
+      }).catch(() => {
+        if (!cancelled) setEstimate(null);
+      });
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [current.prompt, activeMode, current.model, current.parameters.duration, current.parameters.resolution, current.batchCount]);
 
   const [mediaError, setMediaError] = useState<string | null>(null);
@@ -129,169 +232,77 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
 
   useEffect(() => {
     setModeStates((prev) => {
+      let changed = false;
       const next = { ...prev };
-      const modes: DockMode[] = ['image', 'video', 'lip_sync', 'upscale', 'llm'];
+      const modes: DockMode[] = ['image', 'video', 'lip_sync', 'upscale'];
+      const matchType = (t: string, target: string) => {
+        if (target === 'lipsync') return t === 'lipsync' || t === 'lip_sync';
+        return t === target;
+      };
       modes.forEach((m) => {
-        const typeMatch = m === 'llm' ? 'text' : m === 'lip_sync' ? 'lipsync' : m;
+        const typeMatch = m === 'lip_sync' ? 'lipsync' : m;
         const currentModel = next[m].model;
-        const matchType = (t: string) => {
-          if (typeMatch === 'text') return t === 'text' || t === 'llm';
-          if (typeMatch === 'lipsync') return t === 'lipsync' || t === 'lip_sync';
-          return t === typeMatch;
-        };
-        const isCurrentValid = currentModel && matchType(currentModel.type);
-        const isCurrentLocal = currentModel?.badge === 'Local';
-        const localFound = models.find((mod) => matchType(mod.type) && mod.badge === 'Local');
-        if (!isCurrentValid || (!isCurrentLocal && localFound)) {
-          const found = localFound || models.find((mod) => matchType(mod.type));
-          if (found) next[m].model = found;
+        const isCurrentValid = currentModel && matchType(currentModel.type, typeMatch);
+        if (!isCurrentValid) {
+          const localFound = models.find((mod) => matchType(mod.type, typeMatch) && mod.badge === 'Local');
+          const found = localFound || models.find((mod) => matchType(mod.type, typeMatch));
+          if (found && found.id !== currentModel?.id) {
+            next[m] = { ...next[m], model: found };
+            changed = true;
+          }
         }
       });
-      return next;
+      return changed ? next : prev;
     });
   }, [models]);
 
   useEffect(() => {
-    if (remixContext) {
-      const mediaType = remixContext.mediaType.toLowerCase();
-      let targetMode: DockMode = 'image';
-      if (mediaType.includes('video')) targetMode = 'video';
-      else if (mediaType.includes('lip')) targetMode = 'lip_sync';
-      else if (mediaType.includes('up')) targetMode = 'upscale';
+    if (!remixContext) return;
+    if (models.length === 0 && remixContext.modelId) return;
 
-      setActiveMode(targetMode);
-      setModeStates((prev) => {
-        const cur = prev[targetMode];
-        let matchingModel: ModelDefinition | null = models.find((m) => m.id === remixContext.modelId) || null;
-        if (
-          !matchingModel ||
-          (targetMode === 'upscale' && matchingModel.type !== 'upscale') ||
-          (targetMode === 'lip_sync' && matchingModel.type !== 'lipsync' && matchingModel.type !== 'lip_sync')
-        ) {
-          if (targetMode === 'upscale') {
-            matchingModel = models.find((m) => m.type === 'upscale' && m.badge === 'Local') || models.find((m) => m.type === 'upscale') || cur.model;
-          } else if (targetMode === 'lip_sync') {
-            matchingModel =
-              models.find((m) => (m.type === 'lipsync' || m.type === 'lip_sync') && m.badge === 'Local') ||
-              models.find((m) => m.type === 'lipsync' || m.type === 'lip_sync') ||
-              cur.model;
-          } else {
-            matchingModel = cur.model;
-          }
+    const mediaType = remixContext.mediaType.toLowerCase();
+    let targetMode: DockMode = 'image';
+    if (mediaType.includes('video')) targetMode = 'video';
+    else if (mediaType.includes('lip')) targetMode = 'lip_sync';
+    else if (mediaType.includes('up')) targetMode = 'upscale';
+
+    setActiveMode(targetMode);
+    setModeStates((prev) => {
+      const cur = prev[targetMode];
+      let matchingModel: ModelDefinition | null = models.find((m) => m.id === remixContext.modelId) || null;
+      if (
+        !matchingModel ||
+        (targetMode === 'upscale' && matchingModel.type !== 'upscale') ||
+        (targetMode === 'lip_sync' && matchingModel.type !== 'lipsync' && matchingModel.type !== 'lip_sync')
+      ) {
+        if (targetMode === 'upscale') {
+          matchingModel = models.find((m) => m.type === 'upscale' && m.badge === 'Local') || models.find((m) => m.type === 'upscale') || cur.model;
+        } else if (targetMode === 'lip_sync') {
+          matchingModel =
+            models.find((m) => (m.type === 'lipsync' || m.type === 'lip_sync') && m.badge === 'Local') ||
+            models.find((m) => m.type === 'lipsync' || m.type === 'lip_sync') ||
+            cur.model;
+        } else {
+          matchingModel = cur.model;
         }
-        const matchingKit = remixContext.brandKitSnapshot
-          ? brandKits.find((k) => k.id === remixContext.brandKitSnapshot?.id) || null
-          : null;
-        return {
-          ...prev,
-          [targetMode]: {
-            ...cur, prompt: remixContext.prompt, model: matchingModel,
-            parameters: { ...cur.parameters, ...remixContext.parameters },
-            references: { ...cur.references, ...remixContext.references },
-            selectedBrandKit: matchingKit, negativePrompt: remixContext.negativePrompt || '',
-          },
-        };
-      });
-      if (onClearRemix) onClearRemix();
-    }
+      }
+      const matchingKit = remixContext.brandKitSnapshot
+        ? brandKits.find((k) => k.id === remixContext.brandKitSnapshot?.id) || null
+        : null;
+      return {
+        ...prev,
+        [targetMode]: {
+          ...cur, prompt: remixContext.prompt, model: matchingModel,
+          parameters: { ...cur.parameters, ...remixContext.parameters },
+          references: { ...cur.references, ...remixContext.references },
+          selectedBrandKit: matchingKit, negativePrompt: remixContext.negativePrompt || '',
+        },
+      };
+    });
+    onClearRemix?.();
   }, [remixContext, models, brandKits, onClearRemix]);
 
-  const resolveBlobToUploaded = async (url: string | null | undefined): Promise<string | null | undefined> => {
-    if (!url || typeof url !== 'string' || !url.startsWith('blob:')) return url;
-    try {
-      const resp = await fetch(url);
-      const blob = await resp.blob();
-      const ext = blob.type.includes('mp4')
-        ? 'mp4'
-        : blob.type.includes('webm')
-        ? 'webm'
-        : blob.type.includes('wav')
-        ? 'wav'
-        : blob.type.includes('mpeg') || blob.type.includes('mp3')
-        ? 'mp3'
-        : blob.type.includes('webp')
-        ? 'webp'
-        : 'png';
-      const file = new File([blob], `ref_${Date.now()}.${ext}`, { type: blob.type || 'image/png' });
-      const res = await apiClient.uploadFile(file);
-      return res.filePath;
-    } catch (err) {
-      console.warn('Erreur téléversement référence blob:', err);
-      return url;
-    }
-  };
-
-  const resolveAllBlobReferences = async (refs: GenerationReferences): Promise<GenerationReferences> => {
-    const next: GenerationReferences = { ...refs };
-    if (next.startFrame?.startsWith('blob:')) next.startFrame = await resolveBlobToUploaded(next.startFrame);
-    if (next.endFrame?.startsWith('blob:')) next.endFrame = await resolveBlobToUploaded(next.endFrame);
-    if (next.upscaleSource?.startsWith('blob:')) next.upscaleSource = await resolveBlobToUploaded(next.upscaleSource);
-    if (next.imageRefs?.length) {
-      next.imageRefs = (await Promise.all(next.imageRefs.map(resolveBlobToUploaded))).filter(Boolean) as string[];
-    }
-    if (next.videoRefs?.length) {
-      next.videoRefs = (await Promise.all(next.videoRefs.map(resolveBlobToUploaded))).filter(Boolean) as string[];
-    }
-    if (next.audioRefs?.length) {
-      next.audioRefs = (await Promise.all(next.audioRefs.map(resolveBlobToUploaded))).filter(Boolean) as string[];
-    }
-    return next;
-  };
-
   const handleSubmit = async () => {
-    if (activeMode === 'llm') {
-      const text = current.prompt.trim();
-      if (!text || isLlmStreaming) return;
-
-      const userMsg: ChatMessage = { id: `user_${Date.now()}`, role: 'user', content: text };
-      const assistantId = `asst_${Date.now()}`;
-      const assistantMsg: ChatMessage = { id: assistantId, role: 'assistant', content: '' };
-
-      const newMessages = [...llmMessages, userMsg];
-      setLlmMessages([...newMessages, assistantMsg]);
-      updateCurrent({ prompt: '' });
-      setIsLlmStreaming(true);
-
-      const controller = new AbortController();
-      llmAbortRef.current = controller;
-
-      let chatPayloadMessages = newMessages.map((m) => ({ role: m.role, content: m.content }));
-      if (current.selectedBrandKit) {
-        const kit = current.selectedBrandKit;
-        const brandSummary = [
-          `Brand: ${kit.name}`,
-          kit.overview ? `Overview: ${kit.overview}` : null,
-          kit.colors?.length ? `Colors: ${kit.colors.map((c) => `${c.label} (${c.hex})`).join(', ')}` : null,
-          kit.fonts?.length ? `Fonts: ${kit.fonts.map((f) => `${f.family} ${f.weight}`).join(', ')}` : null,
-          kit.guidelines?.length ? `Guidelines: ${kit.guidelines.map((g) => `[${g.kind.toUpperCase()}] ${g.text}`).join('; ')}` : null,
-        ].filter(Boolean).join('\n');
-        chatPayloadMessages = [{ role: 'system', content: `Condition your responses using this Brand Kit:\n${brandSummary}` }, ...chatPayloadMessages];
-      }
-
-      try {
-        await apiClient.streamChatCompletion(
-          {
-            model: current.model?.name || current.model?.id || 'Qwen 3.5 9B Defiant Fable Heretic',
-            messages: chatPayloadMessages,
-          },
-          (chunk) => {
-            setLlmMessages((prev) => prev.map((msg) => (msg.id === assistantId ? { ...msg, content: msg.content + chunk } : msg)));
-          },
-          controller.signal
-        );
-      } catch (err: unknown) {
-        if ((err as Error)?.name !== 'AbortError') {
-          setLlmMessages((prev) =>
-            prev.map((msg) => (msg.id === assistantId ? { ...msg, content: msg.content + ` [Erreur: ${(err as Error)?.message || 'Inconnue'}]` } : msg))
-          );
-        }
-      } finally {
-        setIsLlmStreaming(false);
-        llmAbortRef.current = null;
-      }
-      return;
-    }
-
     const hasLipSyncMediaOnly =
       activeMode === 'lip_sync' &&
       Boolean(
@@ -333,17 +344,14 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
           });
         }
       } catch (err: unknown) {
-        setMediaError(err instanceof Error ? err.message : 'Échec de soumission de la génération.');
+        if (isMountedRef.current) {
+          setMediaError(err instanceof Error ? err.message : 'Échec de soumission de la génération.');
+        }
       } finally {
-        setIsSubmittingMedia(false);
+        if (isMountedRef.current) {
+          setIsSubmittingMedia(false);
+        }
       }
-    }
-  };
-
-  const handleStopLlmStreaming = () => {
-    if (llmAbortRef.current) {
-      llmAbortRef.current.abort();
-      setIsLlmStreaming(false);
     }
   };
 
@@ -359,268 +367,424 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
     { id: 'video', label: 'Video', icon: Video },
     { id: 'lip_sync', label: 'Lip sync', icon: Mic },
     { id: 'upscale', label: 'Upscaling', icon: Maximize2 },
-    { id: 'llm', label: 'LLM', icon: MessageSquare },
   ];
 
+  const activeTabMeta = modeTabs.find((t) => t.id === activeMode) || modeTabs[0];
+  const ActiveModeIcon = activeTabMeta.icon;
+  const activeInstructionsCount = agentInstructions.filter((i) => i.isActive).length;
+
+  const hasAttachedReferences = Boolean(
+    current.references.startFrame ||
+      current.references.endFrame ||
+      current.references.upscaleSource ||
+      current.references.imageRefs?.length ||
+      current.references.videoRefs?.length ||
+      current.references.audioRefs?.length
+  );
+
   if (isMinimized) {
-    const activeTab = modeTabs.find((t) => t.id === activeMode) || modeTabs[0];
-    const ActiveIcon = activeTab.icon;
     return (
-      <div className={`fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 transition-all duration-200 ease-out animate-in fade-in slide-in-from-bottom-2 ${className}`}>
-        <div className="bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl rounded-full shadow-2xl border border-gray-200/90 dark:border-gray-800 px-4 py-2 flex items-center space-x-3 max-w-xl sm:max-w-2xl">
-          <div className="flex items-center space-x-1.5 flex-shrink-0">
-            <span className="p-1.5 rounded-full bg-black text-white dark:bg-white dark:text-black">
-              <ActiveIcon className="w-3.5 h-3.5" />
-            </span>
-            <span className="text-xs font-semibold text-gray-900 dark:text-gray-100">
-              {activeTab.label}
-            </span>
-            {current.model && (
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 hidden sm:inline">
-                • {current.model.name}
-              </span>
-            )}
-          </div>
-
-          <div className="h-4 w-px bg-gray-200 dark:bg-gray-700 flex-shrink-0" />
-
-          <div
-            className="flex-1 min-w-0 cursor-pointer"
-            onClick={() => setIsMinimized(false)}
-            title="Cliquer pour restaurer la fenêtre de saisie"
-          >
-            {current.prompt.trim() ? (
-              <p className="text-xs text-gray-600 dark:text-gray-300 truncate font-mono">
-                {current.prompt}
-              </p>
-            ) : (
-              <p className="text-xs text-gray-400 italic">
-                Fenêtre de saisie réduite (cliquer pour restaurer)
-              </p>
-            )}
-          </div>
-
-          {estimate && (
-            <span className="hidden md:inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-[10px] font-medium text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900/50 flex-shrink-0">
-              <span>🎬 {estimate.numSegments > 1 ? `${estimate.numSegments} plans` : '1 plan'}</span>
-            </span>
-          )}
-
-          <button
-            type="button"
-            aria-label="Restaurer la fenêtre de saisie"
-            onClick={() => setIsMinimized(false)}
-            title="Restaurer la fenêtre de saisie à sa place"
-            className="flex items-center space-x-1.5 py-1.5 px-3.5 rounded-full text-xs font-semibold bg-black text-white dark:bg-white dark:text-black hover:bg-gray-800 dark:hover:bg-gray-200 shadow-sm transition-all active:scale-95 flex-shrink-0"
-          >
-            <ChevronUp className="w-3.5 h-3.5" />
-            <span>Restaurer</span>
-          </button>
-        </div>
-      </div>
+      <MinimizedDockBar
+        activeLabel={activeTabMeta.label}
+        ActiveModeIcon={ActiveModeIcon}
+        modelName={current.model?.name}
+        prompt={current.prompt}
+        estimate={estimate}
+        onRestore={() => setIsMinimized(false)}
+        className={className}
+      />
     );
   }
 
   return (
-    <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-4xl z-40 px-4 transition-all duration-150 ease-out ${className}`}>
-      <div className="bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl rounded-3xl shadow-2xl border border-gray-200/80 dark:border-gray-800 p-3 sm:p-4 flex flex-col space-y-2">
-        <div className="flex items-center justify-between pb-1 border-b border-gray-100 dark:border-gray-800">
-          <div className="flex items-center space-x-1 sm:space-x-1.5" role="tablist">
-            {modeTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeMode === tab.id;
-              return (
-                <button
-                  key={tab.id} type="button" role="tab" aria-selected={isActive} aria-label={tab.label}
-                  onClick={() => { setActiveMode(tab.id); setMediaError(null); }}
-                  className={`flex items-center space-x-1.5 py-1 px-2.5 sm:px-3 rounded-full text-xs font-semibold transition-all duration-150 ${isActive ? 'bg-black text-white dark:bg-white dark:text-black shadow-sm' : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800'}`}
-                >
-                  <Icon className="w-3.5 h-3.5 flex-shrink-0" /><span>{tab.label}</span>
-                </button>
-              );
-            })}
+    <div
+      ref={dockContainerRef}
+      className={`sticky bottom-4 w-full max-w-3xl mx-auto z-30 px-2 sm:px-4 mt-6 transition-all duration-150 ease-out ${className}`}
+    >
+      <div className="relative bg-surface-raised/95 backdrop-blur-xl rounded-3xl shadow-raised border border-border-strong p-3 sm:p-3.5 flex flex-col gap-2">
+        {/* Niveau 3 (divulgation progressive) : Fentes de référence à la demande */}
+        {(showRefsStrip ||
+          activeMode === 'lip_sync' ||
+          activeMode === 'upscale' ||
+          hasAttachedReferences) && (
+          <div className="pb-1 border-b border-border-subtle">
+            <ConditioningTray
+              mode={activeMode}
+              model={current.model}
+              references={current.references}
+              onReferencesChange={(refs) => updateCurrent({ references: refs })}
+            />
           </div>
-          <div className="flex items-center space-x-1.5 sm:space-x-2">
-            {/* Agent ON/OFF Switch */}
+        )}
+
+        {mediaError && (
+          <div role="alert" className="flex items-center justify-between px-3.5 py-2 text-xs bg-status-error/10 text-status-error rounded-xl border border-status-error/30 animate-in fade-in duration-100">
+            <div className="flex items-center space-x-1.5">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{mediaError}</span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss error"
+              onClick={() => setMediaError(null)}
+              className="ml-2 font-bold text-content-muted hover:text-status-error"
+            >
+              &times;
+            </button>
+          </div>
+        )}
+
+        {estimate && (
+          <div className="flex items-center flex-wrap gap-2 px-2.5 py-1.5 bg-surface-sunken border border-border-subtle rounded-xl text-[11px] text-content-secondary animate-in fade-in duration-100">
+            <span className="font-semibold text-content-primary inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-status-ok animate-pulse" />
+              <Film className="w-3 h-3 text-accent-focus" />
+              <span>{estimate.numSegments > 1 ? `${estimate.numSegments} plans (${estimate.totalDurationSec}s)` : `1 plan (${estimate.totalDurationSec}s)`}</span>
+            </span>
+            <span className="text-border-strong">•</span>
+            <span className="font-mono inline-flex items-center gap-1">
+              <Cpu className="w-3 h-3 text-content-muted" />
+              <span>~{Math.max(1, Math.round(estimate.estimatedSecondsGpu / 60))} min (RTX 5000 Ada)</span>
+            </span>
+            <span className="text-border-strong">•</span>
+            <span className="inline-flex items-center gap-1">
+              <HardDrive className="w-3 h-3 text-content-muted" />
+              <span>{estimate.estimatedVramGb} Go VRAM</span>
+            </span>
+            {estimate.detectedDialoguesCount > 0 && (
+              <>
+                <span className="text-border-strong">•</span>
+                <span className="text-accent-focus font-medium inline-flex items-center gap-1">
+                  <Mic className="w-3 h-3" />
+                  <span>{estimate.detectedDialoguesCount} dialogue(s)</span>
+                </span>
+              </>
+            )}
+            {estimate.detectedCharacters.length > 0 && (
+              <>
+                <span className="text-border-strong">•</span>
+                <span className="text-status-ok font-semibold font-mono inline-flex items-center gap-1">
+                  <User className="w-3 h-3" />
+                  <span>{estimate.detectedCharacters.join(' ')}</span>
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Zone de prompt unifiée style Google Flow */}
+        <PromptEditorWithChip
+          prompt={current.prompt}
+          onPromptChange={(prompt) => {
+            updateCurrent({ prompt });
+            if (mediaError) setMediaError(null);
+          }}
+          selectedBrandKit={current.selectedBrandKit}
+          onRemoveBrandKit={() => updateCurrent({ selectedBrandKit: null })}
+          onOpenBrandKitSelector={() => {
+            setShowAddMenu(false);
+            setShowSettingsPopover(false);
+            setIsBrandKitPopoverOpen(true);
+          }}
+          onOpenIngredientsPopover={() => {
+            setShowAddMenu(false);
+            setShowSettingsPopover(false);
+            setIsIngredientsPopoverOpen(true);
+          }}
+          onSubmit={handleSubmit}
+          placeholder="Que voulez-vous créer ? (tapez @ pour mentionner un personnage ou un brand kit)"
+          extraHeaderActions={
+            <button
+              type="button"
+              aria-label="Réduire la fenêtre de saisie"
+              onClick={() => {
+                setShowAddMenu(false);
+                setShowSettingsPopover(false);
+                setIsMinimized(true);
+              }}
+              title="Réduire la barre de création"
+              className="inline-flex items-center justify-center w-6 h-6 rounded-lg text-content-secondary hover:text-content-primary hover:bg-surface-hover transition-colors"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+          }
+        />
+
+        <BrandKitSelectorPopover
+          isOpen={isBrandKitPopoverOpen}
+          onOpenChange={setIsBrandKitPopoverOpen}
+          brandKits={brandKits}
+          selectedBrandKitId={current.selectedBrandKit?.id}
+          onSelectBrandKit={(kit) => updateCurrent({ selectedBrandKit: kit })}
+          onInspectBrandKit={(kit) => setInspectingKit(kit)}
+          onCreateBrandKitClick={() => setIsCreateModalOpen(true)}
+        />
+
+        {/* Ligne d'action basse Google Flow : [+] [Agent] à gauche | [Instructions] [Pilule résumé] [↑] à droite */}
+        <div className="flex items-center justify-between gap-2 pt-1 min-w-0">
+          <div className="relative flex items-center gap-2 shrink-0">
+            {/* Bouton [+] d'ajout progressif */}
+            <button
+              ref={addBtnRef}
+              type="button"
+              data-testid="dock-add-btn"
+              aria-label="Ajouter des ingrédients ou cadres"
+              aria-haspopup="dialog"
+              aria-expanded={showAddMenu}
+              onClick={() => {
+                setShowAddMenu((v) => !v);
+                setShowSettingsPopover(false);
+              }}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors border ${
+                showAddMenu
+                  ? 'bg-accent text-content-on-accent border-accent'
+                  : 'bg-surface-slot hover:bg-surface-hover text-content-primary border-border-subtle'
+              }`}
+              title="Ajouter des cadres, ingrédients ou brand kit"
+            >
+              {showAddMenu ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            </button>
+
+            {showAddMenu && (
+              <div className="absolute bottom-full left-0 mb-2 z-50 animate-in fade-in duration-100">
+                <FlowAddMenu
+                  activeMode={activeMode}
+                  activeProjectName={activeProjectName}
+                  characters={characters}
+                  brandKits={brandKits}
+                  generations={generations}
+                  showRefsTray={showRefsStrip}
+                  onToggleRefsTray={() => setShowRefsStrip((v) => !v)}
+                  onInsertCharacterToken={(token) => {
+                    const targetMode = activeModeRef.current;
+                    setModeStates((prev) => ({
+                      ...prev,
+                      [targetMode]: {
+                        ...prev[targetMode],
+                        prompt: appendPromptToken(prev[targetMode].prompt, token),
+                      },
+                    }));
+                  }}
+                  onSelectBrandKit={(kit) => updateCurrent({ selectedBrandKit: kit })}
+                  onAttachMediaAsFrame={(mediaUrl, target, mediaKind = 'image') => {
+                    const targetMode = activeModeRef.current;
+                    if (targetMode === 'image' && mediaKind === 'video') {
+                      setMediaError('Impossible d’attacher une vidéo en référence d’image.');
+                      return;
+                    }
+                    setModeStates((prev) => ({
+                      ...prev,
+                      [targetMode]: {
+                        ...prev[targetMode],
+                        references: applyMediaReferenceForMode(
+                          targetMode,
+                          prev[targetMode].references,
+                          mediaUrl,
+                          target,
+                          mediaKind
+                        ),
+                      },
+                    }));
+                    setShowRefsStrip(true);
+                  }}
+                  onUploadLocalFile={
+                    apiClient.uploadFile
+                      ? (file) => {
+                          const targetMode = activeModeRef.current;
+                          const mediaKind: 'image' | 'video' =
+                            file.type.startsWith('video/') ||
+                            /\.(mp4|webm|mov|mkv|avi)$/i.test(file.name)
+                              ? 'video'
+                              : 'image';
+                          if (targetMode === 'image' && mediaKind === 'video') {
+                            setMediaError('Sélectionnez une image pour le mode Image.');
+                            return;
+                          }
+                          apiClient
+                            .uploadFile(file)
+                            .then((res) => {
+                              if (!isMountedRef.current) return;
+                              const resolvedPath = res?.filePath || res?.url;
+                              if (!resolvedPath) {
+                                setMediaError('Réponse de téléversement invalide.');
+                                return;
+                              }
+                              setModeStates((prev) => ({
+                                ...prev,
+                                [targetMode]: {
+                                  ...prev[targetMode],
+                                  references: applyMediaReferenceForMode(
+                                    targetMode,
+                                    prev[targetMode].references,
+                                    resolvedPath,
+                                    'start',
+                                    mediaKind
+                                  ),
+                                },
+                              }));
+                              setShowRefsStrip(true);
+                            })
+                            .catch((err) => {
+                              if (!isMountedRef.current) return;
+                              setMediaError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Échec du téléversement du fichier.'
+                              );
+                            });
+                        }
+                      : undefined
+                  }
+                  onOpenCharactersView={onOpenCharactersView}
+                  onClose={() => {
+                    setShowAddMenu(false);
+                    addBtnRef.current?.focus();
+                  }}
+                />
+              </div>
+            )}
+
+            {/* Pilule Agent style Google Flow */}
             <button
               type="button"
               role="switch"
               aria-checked={agentEnabled}
               aria-label="Basculer Agent"
               onClick={() => setAgentEnabled(!agentEnabled)}
-              className={`px-2.5 py-1 rounded-full text-xs font-semibold flex items-center space-x-1 border transition-all ${
+              className={`h-9 px-3.5 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
                 agentEnabled
-                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
-                  : 'bg-gray-100 text-gray-500 border-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-700'
+                  ? 'bg-accent text-content-on-accent border-accent shadow-sm'
+                  : 'bg-surface-slot text-content-secondary border-border-subtle hover:text-content-primary hover:bg-surface-hover'
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Agent {agentEnabled ? 'ON' : 'OFF'}</span>
+              <span>Agent</span>
             </button>
+          </div>
 
-            {/* Agent Instructions Drawer trigger */}
+          <div className="relative flex items-center justify-end gap-2 min-w-0 flex-1">
+            {/* Bouton Instructions pour l'agent */}
             <button
               type="button"
               aria-label="Agent Instructions"
-              onClick={() => setIsAgentDrawerOpen(true)}
-              className="text-xs text-gray-600 hover:text-indigo-600 dark:text-gray-300 dark:hover:text-indigo-400 font-medium py-1 px-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center space-x-1"
+              onClick={() => {
+                setShowAddMenu(false);
+                setShowSettingsPopover(false);
+                setIsAgentDrawerOpen(true);
+              }}
+              title="Instructions pour l'agent"
+              className="h-9 px-2.5 rounded-full bg-surface-slot hover:bg-surface-hover text-content-secondary hover:text-content-primary border border-border-subtle text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
             >
-              <Sliders className="w-3.5 h-3.5 text-indigo-500" />
-              <span className="hidden sm:inline">Instructions</span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-500/10 text-indigo-500 dark:bg-indigo-400/10 dark:text-indigo-300 font-mono">
-                {agentInstructions.filter((i) => i.isActive).length}
-              </span>
-            </button>
-
-            {/* Characters Modal trigger */}
-            <button
-              type="button"
-              aria-label="Personnages"
-              onClick={() => setIsCharactersModalOpen(true)}
-              className="text-xs text-gray-600 hover:text-indigo-600 dark:text-gray-300 dark:hover:text-indigo-400 font-medium py-1 px-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center space-x-1"
-            >
-              <User className="w-3.5 h-3.5 text-indigo-500" />
-              <span className="hidden sm:inline">Personnages</span>
-            </button>
-
-            <div className="h-4 w-px bg-gray-200 dark:bg-gray-700 mx-0.5" />
-            <button
-              type="button"
-              aria-label="Réduire la fenêtre de saisie"
-              onClick={() => setIsMinimized(true)}
-              title="Réduire pour laisser mieux entrevoir la galerie"
-              className="text-xs text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 font-medium py-1 px-2.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex items-center space-x-1"
-            >
-              <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
-              <span>Réduire</span>
-            </button>
-          </div>
-        </div>
-
-        {activeMode === 'llm' && (
-          <LlmChatView
-            messages={llmMessages}
-            isStreaming={isLlmStreaming}
-            onStopStreaming={handleStopLlmStreaming}
-          />
-        )}
-
-        {activeMode !== 'llm' && (
-          <ConditioningTray
-            mode={activeMode} model={current.model} references={current.references}
-            onReferencesChange={(refs) => updateCurrent({ references: refs })}
-          />
-        )}
-
-        {mediaError && (
-          <div className="flex items-center justify-between px-3.5 py-2 text-xs bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 rounded-xl border border-red-200 dark:border-red-800 animate-in fade-in duration-100">
-            <div className="flex items-center space-x-1.5">
-              <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{mediaError}</span>
-            </div>
-            <button type="button" aria-label="Dismiss error" onClick={() => setMediaError(null)} className="ml-2 font-bold text-gray-400 hover:text-red-700">&times;</button>
-          </div>
-        )}
-
-        <div className="bg-gray-50 dark:bg-gray-800/60 rounded-2xl p-3 border border-gray-100 dark:border-gray-700/60 focus-within:border-gray-300 dark:focus-within:border-gray-600 transition-colors">
-          {estimate && (
-            <div className="flex items-center flex-wrap gap-2 px-2.5 py-1.5 mb-2 bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 rounded-xl text-[11px] text-indigo-900 dark:text-indigo-200 animate-in fade-in duration-100">
-              <span className="font-semibold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>{estimate.numSegments > 1 ? `🎬 ${estimate.numSegments} plans (${estimate.totalDurationSec}s)` : `🎬 1 plan (${estimate.totalDurationSec}s)`}</span>
-              </span>
-              <span className="text-gray-300 dark:text-gray-600">•</span>
-              <span className="font-mono text-gray-700 dark:text-gray-300">
-                ⚡ ~{Math.max(1, Math.round(estimate.estimatedSecondsGpu / 60))} min (RTX 5000 Ada)
-              </span>
-              <span className="text-gray-300 dark:text-gray-600">•</span>
-              <span className="text-gray-600 dark:text-gray-400">
-                💾 {estimate.estimatedVramGb} Go VRAM
-              </span>
-              {estimate.detectedDialoguesCount > 0 && (
-                <>
-                  <span className="text-gray-300 dark:text-gray-600">•</span>
-                  <span className="text-purple-700 dark:text-purple-300 font-medium">
-                    🎙️ {estimate.detectedDialoguesCount} dialogue(s) audio
-                  </span>
-                </>
+              <Sliders className="w-3.5 h-3.5 text-accent-focus" />
+              <span className="hidden md:inline">Instructions</span>
+              {activeInstructionsCount > 0 && (
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent-focus/20 text-accent-focus font-mono">
+                  {activeInstructionsCount}
+                </span>
               )}
-              {estimate.detectedCharacters.length > 0 && (
-                <>
-                  <span className="text-gray-300 dark:text-gray-600">•</span>
-                  <span className="text-emerald-700 dark:text-emerald-400 font-bold font-mono">
-                    👤 {estimate.detectedCharacters.join(' ')}
-                  </span>
-                </>
-              )}
-            </div>
-          )}
+            </button>
 
-          <PromptEditorWithChip
-            prompt={current.prompt}
-            onPromptChange={(prompt) => {
-              updateCurrent({ prompt });
-              if (mediaError) setMediaError(null);
-            }}
-            selectedBrandKit={current.selectedBrandKit} onRemoveBrandKit={() => updateCurrent({ selectedBrandKit: null })}
-            onOpenBrandKitSelector={() => setIsBrandKitPopoverOpen(true)}
-            onOpenIngredientsPopover={() => setIsIngredientsPopoverOpen(true)}
-            onSubmit={handleSubmit}
-            placeholder={activeMode === 'llm' ? 'Ask the LLM anything or generate prompts, copy and code...' : 'Describe what you want to create or @ to mention characters, voices, brand kits...'}
-          />
-          <BrandKitSelectorPopover
-            isOpen={isBrandKitPopoverOpen} onOpenChange={setIsBrandKitPopoverOpen}
-            brandKits={brandKits} selectedBrandKitId={current.selectedBrandKit?.id}
-            onSelectBrandKit={(kit) => updateCurrent({ selectedBrandKit: kit })}
-            onInspectBrandKit={(kit) => setInspectingKit(kit)}
-            onCreateBrandKitClick={() => setIsCreateModalOpen(true)}
-          />
-          <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-gray-200/60 dark:border-gray-700/60">
-            <div className="flex items-center space-x-2 flex-wrap">
-              <EngineSelectorPill value={enginePreference} onChange={setEnginePreference} />
-              <ParameterRegistry
-                mode={activeMode} model={current.model} models={models} onModelChange={(model) => updateCurrent({ model })}
-                parameters={current.parameters} onParametersChange={(params) => updateCurrent({ parameters: { ...current.parameters, ...params } })}
-                batchCount={current.batchCount} onBatchCountChange={(count) => updateCurrent({ batchCount: count })}
-                talkingStyle={current.talkingStyle} onTalkingStyleChange={(style) => updateCurrent({ talkingStyle: style })}
-                upscaleScale={current.upscaleScale} onUpscaleScaleChange={(scale) => updateCurrent({ upscaleScale: scale })}
-                upscaleQuality={current.upscaleQuality} onUpscaleQualityChange={(quality) => updateCurrent({ upscaleQuality: quality })}
-                upscaleFrameRate={current.upscaleFrameRate} onUpscaleFrameRateChange={(fps) => updateCurrent({ upscaleFrameRate: fps })}
-                negativePrompt={current.negativePrompt} onNegativePromptChange={(val) => updateCurrent({ negativePrompt: val })}
-                steps={current.parameters.steps ?? 25} onStepsChange={(steps) => updateCurrent({ parameters: { ...current.parameters, steps } })}
+            {/* Pilule Résumé Cliquable -> ouvre le Popover Unifié flow-prompt-box-settings */}
+            <button
+              ref={summaryPillRef}
+              type="button"
+              data-testid="dock-summary-pill"
+              aria-haspopup="dialog"
+              aria-label={`Réglages : ${activeTabMeta.label}, ${current.model?.name || 'Auto'}`}
+              aria-expanded={showSettingsPopover}
+              onClick={() => {
+                setShowSettingsPopover((v) => !v);
+                setShowAddMenu(false);
+              }}
+              className={`h-9 px-3 rounded-full text-xs font-medium flex items-center gap-1.5 border transition-colors min-w-0 max-w-[210px] sm:max-w-[270px] lg:max-w-[340px] shrink ${
+                showSettingsPopover
+                  ? 'bg-surface-selected text-content-primary border-border-strong'
+                  : 'bg-surface-slot hover:bg-surface-hover text-content-primary border-border-subtle'
+              }`}
+              title="Réglages de génération (Mode, Modèle, Format, Durée)"
+            >
+              <ActiveModeIcon className="w-3.5 h-3.5 shrink-0 text-content-secondary" />
+              <span className="truncate">
+                {[
+                  activeTabMeta.label,
+                  current.model?.name || 'Auto',
+                  activeMode !== 'upscale' ? current.parameters.aspectRatio || '16:9' : null,
+                  activeMode === 'video' ? current.parameters.duration || '5s' : null,
+                  current.parameters.resolution || null,
+                  current.batchCount > 1 ? `×${current.batchCount}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-content-secondary" />
+            </button>
+
+            {/* Popover Réglages Unifié ancré au-dessus de la barre (modèle flow-prompt-box-settings) */}
+            {showSettingsPopover && (
+              <DockSettingsPopover
+                modeTabs={modeTabs}
+                activeMode={activeMode}
+                onSelectMode={(mode) => {
+                  setActiveMode(mode);
+                  setMediaError(null);
+                  if (mode === 'lip_sync' || mode === 'upscale') setShowRefsStrip(true);
+                }}
+                enginePreference={enginePreference}
+                onEngineChange={setEnginePreference}
+                model={current.model}
+                models={models}
+                onModelChange={(model) => updateCurrent({ model })}
+                parameters={current.parameters}
+                onParametersChange={(params) =>
+                  updateCurrent({ parameters: { ...current.parameters, ...params } })
+                }
+                batchCount={current.batchCount}
+                onBatchCountChange={(count) => updateCurrent({ batchCount: count })}
+                talkingStyle={current.talkingStyle}
+                onTalkingStyleChange={(style) => updateCurrent({ talkingStyle: style })}
+                upscaleScale={current.upscaleScale}
+                onUpscaleScaleChange={(scale) => updateCurrent({ upscaleScale: scale })}
+                upscaleQuality={current.upscaleQuality}
+                onUpscaleQualityChange={(quality) => updateCurrent({ upscaleQuality: quality })}
+                upscaleFrameRate={current.upscaleFrameRate}
+                onUpscaleFrameRateChange={(fps) => updateCurrent({ upscaleFrameRate: fps })}
+                negativePrompt={current.negativePrompt}
+                onNegativePromptChange={(val) => updateCurrent({ negativePrompt: val })}
+                steps={current.parameters.steps ?? 25}
+                onStepsChange={(steps) => updateCurrent({ parameters: { ...current.parameters, steps } })}
+                showRefsStrip={showRefsStrip}
+                onToggleRefsStrip={() => {
+                  setShowRefsStrip((v) => !v);
+                  setShowSettingsPopover(false);
+                }}
+                onClose={() => setShowSettingsPopover(false)}
               />
-            </div>
-            <div className="flex items-center space-x-2 flex-shrink-0 ml-2">
-              {activeMode === 'llm' && isLlmStreaming ? (
-                <button
-                  type="button" aria-label="Stop generating" onClick={handleStopLlmStreaming}
-                  className="w-9 h-9 flex items-center justify-center rounded-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white shadow-md transition-all"
-                >
-                  <Square className="w-4 h-4 fill-current" />
-                </button>
+            )}
+
+            {/* Bouton d'envoi rond Google Flow */}
+            <button
+              type="button"
+              aria-label="Submit"
+              onClick={handleSubmit}
+              disabled={
+                !current.model ||
+                (!current.prompt.trim() &&
+                  activeMode !== 'upscale' &&
+                  !(
+                    activeMode === 'lip_sync' &&
+                    (current.references.videoRefs?.length || current.references.imageRefs?.length) &&
+                    current.references.audioRefs?.length
+                  )) ||
+                isSubmittingMedia
+              }
+              className="w-9 h-9 flex items-center justify-center rounded-full bg-accent hover:opacity-90 active:scale-95 text-content-on-accent shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed flex-shrink-0"
+            >
+              {isSubmittingMedia ? (
+                <span className="w-3.5 h-3.5 border-2 border-content-on-accent/40 border-t-content-on-accent rounded-full animate-spin" />
               ) : (
-                <button
-                  type="button" aria-label="Submit" onClick={handleSubmit}
-                  disabled={
-                    (!current.prompt.trim() &&
-                      activeMode !== 'upscale' &&
-                      !(
-                        activeMode === 'lip_sync' &&
-                        (current.references.videoRefs?.length || current.references.imageRefs?.length) &&
-                        current.references.audioRefs?.length
-                      )) ||
-                    isSubmittingMedia
-                  }
-                  className="w-9 h-9 flex items-center justify-center rounded-full bg-black hover:bg-gray-800 dark:bg-white dark:hover:bg-gray-200 dark:text-black active:scale-95 text-white shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  {isSubmittingMedia ? (
-                    <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  ) : (
-                    <ArrowUp className="w-4 h-4 stroke-[2.5]" />
-                  )}
-                </button>
+                <ArrowUp className="w-4 h-4 stroke-[2.5]" />
               )}
-            </div>
+            </button>
           </div>
         </div>
       </div>
@@ -637,14 +801,6 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
         brandKit={inspectingKit} isOpen={Boolean(inspectingKit)} onClose={() => setInspectingKit(null)}
         onSelectBrandKit={(kit) => { updateCurrent({ selectedBrandKit: kit }); setInspectingKit(null); }}
       />
-      <CharactersModal
-        isOpen={isCharactersModalOpen}
-        onClose={() => setIsCharactersModalOpen(false)}
-        onSelectCharacterToken={(token) => {
-          const separator = current.prompt.trim() ? ' ' : '';
-          updateCurrent({ prompt: `${current.prompt}${separator}${token} ` });
-        }}
-      />
       <AgentInstructionsDrawer
         isOpen={isAgentDrawerOpen}
         onClose={() => setIsAgentDrawerOpen(false)}
@@ -656,40 +812,24 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
         brandKits={brandKits}
         generations={generations}
         onSelectIngredient={(token, metadata) => {
-          const separator = current.prompt.trim() ? ' ' : '';
-          const nextPrompt = `${current.prompt}${separator}${token} `;
-          if (metadata?.videoId) {
-            const vidUrl = (metadata.filePath as string) || `/api/generations/${String(metadata.videoId)}/file`;
-            if (activeMode === 'lip_sync') {
-              updateCurrent({
+          const targetMode = activeModeRef.current;
+          setModeStates((prev) => {
+            const cur = prev[targetMode];
+            const nextPrompt = appendPromptToken(cur.prompt, token);
+            const nextRefs = applyIngredientMetadataToRefs(
+              targetMode,
+              cur.references,
+              metadata as Record<string, unknown> | undefined
+            );
+            return {
+              ...prev,
+              [targetMode]: {
+                ...cur,
                 prompt: nextPrompt,
-                references: { ...current.references, videoRefs: [vidUrl], imageRefs: [] },
-              });
-              return;
-            }
-            if (activeMode === 'video') {
-              const prevVids = current.references.videoRefs || [];
-              updateCurrent({
-                prompt: nextPrompt,
-                references: {
-                  ...current.references,
-                  videoRefs: prevVids.includes(vidUrl) ? prevVids : [...prevVids, vidUrl],
-                },
-              });
-              return;
-            }
-          }
-          if (metadata?.imageId) {
-            const imgUrl = (metadata.filePath as string) || `/api/generations/${String(metadata.imageId)}/file`;
-            if (activeMode === 'lip_sync') {
-              updateCurrent({
-                prompt: nextPrompt,
-                references: { ...current.references, imageRefs: [imgUrl], videoRefs: [] },
-              });
-              return;
-            }
-          }
-          updateCurrent({ prompt: nextPrompt });
+                ...(nextRefs ? { references: nextRefs } : {}),
+              },
+            };
+          });
         }}
       />
     </div>
