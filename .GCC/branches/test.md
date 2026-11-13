@@ -455,3 +455,24 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - Semgrep SAST : 0 vulnérabilité
   - verify_workflows.py : OK
   ```
+
+### Run: 2026-11-13 — Validation post-fusion complète sur `main` (`f977c6f`)
+- **Date**: 2026-11-13
+- **Target**: `main` après fusion complète des PRs #12, #13, #17, #18, #19, #20 et #21
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  $ python3 -m py_compile .github/scripts/*.py && ruff check .
+  All checks passed!
+
+  $ (cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0)
+  (0 error, 0 warning)
+
+  $ pytest tests/ -q
+  187 passed in 28.15s
+
+  $ npm --prefix frontend test -- --run
+  Test Files  20 passed (20)
+       Tests  143 passed (143)
+    Duration  37.55s
+  ```
