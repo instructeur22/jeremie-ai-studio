@@ -11,6 +11,7 @@
 - **2026-10-16** : Durcissement intégral de la gouvernance anti-mauvais-code sur le modèle de `HIVE-MIND` pour encadrer l'écriture du code par `Gemini 3.8 Flash` (`.coderabbit.yaml` fail-closed `5/5 + 0 findings`, `codecov.yml` `100% patch / 90% project`, `.gitleaks.toml` + `detect-secrets.sh` staged/history, `.dependency-cruiser.cjs`, verrou `ALLOW_CONFIG_EDIT=1`, Semgrep SAST, `<layer_map>` à 5 couches et `codebase-memory-mcp` dans `AGENTS.md` / `CLAUDE.md`).
 - **2026-10-24** : Validation formelle et fusion sur `main` de la PR #10 par Léandre (Plan 01/05 : Socle FastAPI, Modèles de domaine, Persistance atomique JSON & médias, Extracteur Brand Kit avec anti-SSRF/anti-DNS rebinding, Routes CRUD documentaires) avec score Greptile 5/5, 0 issue bloquante, budget < 2000 LoC respecté et 100% des tests verts (`19156a6`).
 - **2026-11-13** : Fusion sur `main` de la PR #12 (`feat/backend-rebrand-camera-motion`, commit `873ab4f` -> merge `8f61381`, release `v1.1.0`) apportant `cameraMotion`, le durcissement worker/uploads et la sérialisation MCP.
+- **2026-11-13** : Fusion complète sur `main` (`f977c6f`) et archivage confirmé par le mainteneur de la refonte UI Google Flow (`plan_refonte_ui_flow.md` via PRs [#13](https://github.com/instructeur22/jeremie-ai-studio/pull/13), [#17](https://github.com/instructeur22/jeremie-ai-studio/pull/17), [#18](https://github.com/instructeur22/jeremie-ai-studio/pull/18), [#19](https://github.com/instructeur22/jeremie-ai-studio/pull/19), [#20](https://github.com/instructeur22/jeremie-ai-studio/pull/20) et [#21](https://github.com/instructeur22/jeremie-ai-studio/pull/21) ; `187` pytest + `20` fichiers / `143` tests Vitest verts sur `main`).
 
 ## 🎯 Objective
 
@@ -72,14 +73,6 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
-- **Refonte UI façon Google Flow** : [plan_refonte_ui_flow.md](branches/plan_refonte_ui_flow.md). Code découpé et poussé sur une pile de PRs atomiques ≤ 2000 LoC :
-  - PR #12 (`feat/backend-rebrand-camera-motion`, `1,694` LoC) — **MERGED** (`8f61381`, `v1.1.0`)
-  - PR #13 (`feat/electron-theme-and-gallery`, `fe1409b` -> `main`, `1,652` LoC) — ouverte, CI qualité verte
-  - PR #14 (`feat/flow-characters-and-dock-helpers`, `dd7c101` -> `feat/electron-theme-and-gallery`, `1,938` LoC) — ouverte, CI qualité verte
-  - PR #15 (`feat/flow-dock-redesign`, `ce890a5` -> `feat/flow-characters-and-dock-helpers`, `1,782` LoC) — ouverte, CI qualité verte
-  - PR #16 (`feat/flow-app-shell-and-tests`, `e61436f` -> `feat/flow-dock-redesign`, `1,884` LoC) — ouverte (`20` fichiers / `143` tests Vitest, `180` tests Python)
-  - Plan maintenu actif jusqu'à fusion des PRs et confirmation écrite d'archivage par le mainteneur.
-
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
 
 - **Chaîne d'implémentation logicielle & TDD (5 plans séquentiels)** :
@@ -89,19 +82,20 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   4. [`.GCC/branches/plan_04_frontend_dock_brandkit_llm.md`](branches/plan_04_frontend_dock_brandkit_llm.md) : `FloatingPromptDock` modulaire piloté par `capabilities` (1 fichier par contrôle, règle de subsomption vidéo, durée `range`/`discrete`), Système Brand Kit complet et 5ᵉ onglet `LLM` conversationnel.
   5. [`.GCC/branches/plan_05_colab_worker_e2e.md`](branches/plan_05_colab_worker_e2e.md) : Worker GPU Google Colab (`ModelSwapper` VRAM T4 16 Go, `colab_worker.ipynb`), intégration E2E (`UC-01` à `UC-08`) et validation portable (`psutil`) du budget mémoire (< 80 Mo RAM).
 - **Issue #2 — Runner local GPU & bascule à chaud Local / Colab** : [`.GCC/branches/plan_issue2_local_runner_hot_switch.md`](branches/plan_issue2_local_runner_hot_switch.md) — contrat de worker unique, `POST /api/config/execution-mode` (garde `409`), `WorkerGateway`, `app/local_worker/` (adaptateurs ComfyUI + OpenAI-compatible, manifeste hors dépôt), contrôle avatar au Plan 03. S'insère entre le Plan 01 et le Plan 02 (remplace le stub `501`).
-- **Plans de modélisation complétés (PR #6 fusionnée sur `main`)** :
+- **Plans complétés et archivés** :
+  - [`.GCC/branches/plan_refonte_ui_flow.md`](branches/plan_refonte_ui_flow.md) *(archivé le 2026-11-13)* : Refonte Google Flow Lots 1 & 2, fusionnée intégralement sur `main` via PRs #12, #13, #17, #18, #19, #20 et #21 (`f977c6f`).
   - [`.GCC/branches/plan_uml-modelisation.md`](branches/plan_uml-modelisation.md) : Corpus UML et architecture cible sous `.modelisation/logiciel/`.
   - [`.GCC/branches/plan_corrections-uml.md`](branches/plan_corrections-uml.md) : Correction et consolidation des 11 diagrammes UML et du README.
   - [`.GCC/branches/plan_purge_academique.md`](branches/plan_purge_academique.md) : Purge des références externes et théoriques dans les diagrammes UML et le README.
 
 ## 📈 Current Status
 
-- **Session du 2026-11-13 (Livraison en chaîne de PRs atomiques ≤ 2000 LoC)** : PR #12 fusionnée (`8f61381`, `v1.1.0`) ; PRs UI empilées #13 (`fe1409b`), #14 (`dd7c101`), #15 (`ce890a5`) et #16 (`e61436f`) créées, revues localement par `code-reviewer` et validées en worktree isolé + `.githooks/pre-push` (`180` pytest, `20` fichiers / `143` tests Vitest, `depcruise` 97 modules / 368 deps 0 violation, `Semgrep` 0 vulnérabilité, `gitleaks` 96 commits sans fuite). Branche documentaire `docs/flow-ui-and-gcc-sync` (`0` LoC de code) préparée pour PR #17 ; les fichiers protégés (`AGENTS.md`, `CLAUDE.md`, `.githooks/*`, `.github/*`, `.gouvernance/*`, `requirements.txt`, `frontend/package.json`) restent non modifiés/non validés sans autorisation explicite.
+- **Session du 2026-11-13 (Clôture & Archivage Refonte Google Flow)** : toutes les Pull Requests (#12, #13, #17, #18, #19, #20, #21) sont fusionnées sur `main` (`f977c6f`). Validation complète post-fusion exécutée directement sur `main` : `py_compile + ruff` OK, `tsc --noEmit` (`0` erreur), `eslint src/ --max-warnings=0` (`0` warning), `pytest tests/ -q` (`187 passed in 28.15s`), `vitest --run` (`Test Files 20 passed (20)`, `Tests 143 passed (143)`). Les 7 branches locales fusionnées ont été nettoyées et [plan_refonte_ui_flow.md](branches/plan_refonte_ui_flow.md) archivé après confirmation écrite du mainteneur.
 
-- ✅ Terminé : PR #12 fusionnée sur `main` ; pile complète PR #13 -> #14 -> #15 -> #16 poussée et vérifiée.
-- 🔄 En cours : Livraison de la PR documentaire `.GCC/` + `*01.md` + diagrammes `.modelisation/` (`0` LoC code) et contrôle CI final.
-- ⏳ En attente : Revue et fusion séquentielle par le mainteneur des PRs #13 → #14 → #15 → #16 (et PR docs), et décision explicite du mainteneur sur les fichiers protégés encore modifiés dans l'arbre de travail.
+- ✅ Terminé : Socle complet Jeremie AI Studio & Refonte Google Flow Lots 1 & 2 sur `main` (`f977c6f`) ; plan `plan_refonte_ui_flow.md` archivé ; branches locales nettoyées.
+- 🔄 En cours : Aucun chantier actif bloqué en local.
+- ⏳ En attente : Prochaines évolutions produit ou fusion de cette PR d'archivage `.GCC/` dans `main`.
 
 ## 👉 Next Session Direction
 
-Examiner et fusionner séquentiellement les PRs ouvertes (#13 → #14 → #15 → #16 et la PR documentaire) sur GitHub, puis statuer explicitement sur les modifications locales des fichiers protégés avant d'archiver `plan_refonte_ui_flow.md`.
+Démarrer la prochaine itération fonctionnelle ou revue des PRs Dependabot depuis un `main` proprement synchronisé.
