@@ -154,12 +154,14 @@ class TaskOrchestrator:
             cleaned_prompt, ingredient_imgs, ingredient_vids = extract_ingredient_refs(
                 req.prompt, all_gens_for_ref
             )
+            params = req.parameters.model_copy()
+
             chars_raw = await self._json_store.read_list(CHARACTERS_FILE.name)
             char_prompt, matched_char_ids, matched_char_imgs, char_seed = (
                 compile_character_mentions(cleaned_prompt or req.prompt, chars_raw)
             )
-            if char_seed and (req.parameters.seed is None or req.parameters.seed <= 0):
-                req.parameters.seed = char_seed
+            if char_seed and (params.seed is None or params.seed <= 0):
+                params.seed = char_seed
 
             merged_user_img_refs = list(req.references.imageRefs or [])
             for ing_img in ingredient_imgs:
@@ -176,9 +178,10 @@ class TaskOrchestrator:
             )
 
             # Injection des Directives Agent actives (Module Google Flow Pro)
-            if getattr(req.parameters, "agentEnabled", False):
+            directives_prefix = ""
+            if getattr(params, "agentEnabled", False):
                 inst_raw = await self._json_store.read_list(AGENT_INSTRUCTIONS_FILE.name)
-                active_ids = getattr(req.parameters, "activeInstructionIds", None)
+                active_ids = getattr(params, "activeInstructionIds", None)
                 active_inst = [
                     i
                     for i in inst_raw
@@ -194,12 +197,35 @@ class TaskOrchestrator:
                     directives_block = (
                         f"[Active Agent Directives:\n{chr(10).join(directives_lines)}]"
                     )
-                    compiled = dataclasses.replace(
-                        compiled, prompt=f"{directives_block} {compiled.prompt}"
-                    )
+                    directives_prefix = f"{directives_block} "
+
+            camera_motion = (getattr(params, "cameraMotion", None) or "").strip().lower()
+            motion_suffix = ""
+            if req.type == "video" and camera_motion and camera_motion != "static":
+                camera_motion_hints = {
+                    "dolly-in": "smooth dolly-in camera movement",
+                    "dolly-out": "smooth dolly-out camera pull-back",
+                    "pan-left": "cinematic pan left camera movement",
+                    "pan-right": "cinematic pan right camera movement",
+                    "tilt-up": "vertical tilt up camera movement",
+                    "orbit": "orbital tracking shot around subject",
+                    "handheld": "subtle organic handheld 35mm camera motion",
+                }
+                motion_directive = camera_motion_hints.get(camera_motion, camera_motion)
+                motion_suffix = f"[Camera Motion: {motion_directive}]"
+
+            def _apply_prompt_modifiers(base_prompt: str) -> str:
+                text = f"{directives_prefix}{base_prompt}".strip()
+                if motion_suffix and motion_suffix not in text:
+                    text = f"{text} {motion_suffix}".strip()
+                return text
+
+            compiled = dataclasses.replace(
+                compiled, prompt=_apply_prompt_modifiers(compiled.prompt)
+            )
 
             # Routage Moteur Hybride (Local GPU RTX 5000 Ada vs Cloud API)
-            pref = getattr(req.parameters, "enginePreference", None)
+            pref = getattr(params, "enginePreference", None)
             if pref == "local":
                 worker_url = getattr(self._gateway, "local_url", "http://127.0.0.1:8190")
             elif pref == "cloud" and hasattr(self._gateway, "get_colab_worker_url"):
@@ -214,23 +240,33 @@ class TaskOrchestrator:
             has_explicit_script = len(explicit_segs) >= 2
 
             is_auto_timeline = (
-                (req.parameters.duration or "").strip().lower() == "auto"
-                or getattr(req.parameters, "chaining", False) is True
+                (params.duration or "").strip().lower() == "auto"
+                or getattr(params, "chaining", False) is True
                 or has_explicit_script
             )
             script_plan = None
+            compiled_initial_prompt: str | None = None
             if is_auto_timeline:
                 director = StoryDirector()
                 script_plan = await director.plan_timeline(char_prompt, max_segment_sec=10.0)
-                if matched_char_ids and script_plan.segments:
-                    for seg_obj in script_plan.segments:
-                        seg_compiled, _, _, _ = compile_character_mentions(
-                            seg_obj.action_prompt, chars_raw
-                        )
-                        seg_obj.action_prompt = seg_compiled
-                req.parameters.duration = f"{script_plan.total_duration_sec:.0f}s"
-                req.parameters.scriptPlan = script_plan.model_dump()
-                req.parameters.chaining = True
+                if script_plan.segments:
+                    for idx_seg, seg_obj in enumerate(script_plan.segments):
+                        base_seg = seg_obj.action_prompt
+                        if matched_char_ids:
+                            base_seg, _, _, _ = compile_character_mentions(base_seg, chars_raw)
+                        if idx_seg == 0:
+                            seg0_compiled = await self._compiler.compile(
+                                prompt=base_seg,
+                                brand_kit=kit,
+                                user_refs=merged_user_img_refs,
+                                max_image_refs=max_image_refs,
+                                llm_config=cfg.compilerLlm,
+                            )
+                            compiled_initial_prompt = _apply_prompt_modifiers(seg0_compiled.prompt)
+                        seg_obj.action_prompt = _apply_prompt_modifiers(base_seg)
+                params.duration = f"{script_plan.total_duration_sec:.0f}s"
+                params.scriptPlan = script_plan.model_dump()
+                params.chaining = True
 
             gen_id = f"gen_{uuid.uuid4().hex[:10]}"
             refs = req.references.model_copy()
@@ -298,10 +334,14 @@ class TaskOrchestrator:
                 mediaType=req.type,
                 prompt=initial_prompt,
                 negativePrompt=req.negativePrompt or compiled.negative_prompt,
-                compiledPrompt=initial_prompt if (seq_total and seq_total > 1) else compiled.prompt,
+                compiledPrompt=(
+                    compiled_initial_prompt
+                    if (seq_total and seq_total > 1 and compiled_initial_prompt)
+                    else compiled.prompt
+                ),
                 modelId=req.modelId,
                 modelName=req.modelName or req.modelId,
-                parameters=req.parameters,
+                parameters=params,
                 references=refs,
                 brandKitSnapshot=compiled.snapshot,
                 tags=auto_tags,
@@ -379,17 +419,18 @@ class TaskOrchestrator:
         if not char_tag or not await asyncio.to_thread(is_image_path, str(dest_file)):
             return
         with contextlib.suppress(Exception):
-            chars = await self._json_store.read_list(CHARACTERS_FILE.name)
-            for c in chars:
-                if c.get("id") != char_tag:
-                    continue
-                c["referenceImagePath"] = str(dest_file)
-                if getattr(gen.parameters, "seed", None):
-                    c["defaultSeed"] = gen.parameters.seed
-                c["updatedAt"] = _utc_now_iso()
-                await self._json_store.write_list(CHARACTERS_FILE.name, chars)
-                logger.info("Planche liée au personnage %s: %s", char_tag, dest_file)
-                break
+            async with self._json_store.lock_for(CHARACTERS_FILE.name):
+                chars = await self._json_store.read_list_unlocked(CHARACTERS_FILE.name)
+                for c in chars:
+                    if c.get("id") != char_tag:
+                        continue
+                    c["referenceImagePath"] = str(dest_file)
+                    if getattr(gen.parameters, "seed", None):
+                        c["defaultSeed"] = gen.parameters.seed
+                    c["updatedAt"] = _utc_now_iso()
+                    await self._json_store.write_list_unlocked(CHARACTERS_FILE.name, chars)
+                    logger.info("Planche liée au personnage %s: %s", char_tag, dest_file)
+                    break
 
     async def _run_task(self, gen_id: str, req: GenerationCreateRequest, gen: Generation) -> None:
         """Cycle de vie asynchrone d'exécution de la tâche."""
@@ -713,7 +754,6 @@ class TaskOrchestrator:
                         )
                         published_str = await self._media_store.publish_no_replace(op_id)
                         dest_file = Path(published_str)
-                        await self._media_store.commit_operation(op_id)
                         thumb_file = None
                     else:
                         dest_file, thumb_file = await self._media_store.save_media(
@@ -738,13 +778,20 @@ class TaskOrchestrator:
                         )
                         break
 
-                    saved_gen = await self._update_generation(
-                        gen_id,
-                        status=TaskStatus.COMPLETED.value,
-                        filePath=str(dest_file),
-                        thumbnailPath=str(thumb_file) if thumb_file else None,
-                        progress=100,
-                    )
+                    try:
+                        saved_gen = await self._update_generation(
+                            gen_id,
+                            status=TaskStatus.COMPLETED.value,
+                            filePath=str(dest_file),
+                            thumbnailPath=str(thumb_file) if thumb_file else None,
+                            progress=100,
+                        )
+                    except Exception:
+                        if isinstance(self._media_store, MediaFileStore64k):
+                            with contextlib.suppress(Exception):
+                                await self._media_store.abort_and_compensate(op_id)
+                        raise
+
                     # Si l'annulation a gagné entre-temps sous le verrou
                     if saved_gen and saved_gen.status == TaskStatus.CANCELLED:
                         if isinstance(self._media_store, MediaFileStore64k):
@@ -754,6 +801,9 @@ class TaskOrchestrator:
                             if thumb_file:
                                 thumb_file.unlink(missing_ok=True)
                         break
+
+                    if isinstance(self._media_store, MediaFileStore64k):
+                        await self._media_store.commit_operation(op_id)
 
                     # Liaison automatique de la planche de référence au personnage
                     await self._link_character_sheet(gen, dest_file)
@@ -799,15 +849,27 @@ class TaskOrchestrator:
                         gen_id,
                         len(synced_segments),
                     )
-                    await self._emit_event(
+                    up_partial = await self._update_generation(
                         gen_id,
-                        {
-                            "type": "completed",
-                            "status": "completed",
-                            "progress": 100,
-                            "taskId": gen_id,
-                        },
+                        allow_from_terminal=True,
+                        status=TaskStatus.COMPLETED.value,
+                        progress=100,
+                        errorMessage=(
+                            f"Terminée partiellement "
+                            f"({len(synced_segments)} segment(s) sauvegardé(s)) : {e}"
+                        ),
                     )
+                    if up_partial and up_partial.status == TaskStatus.COMPLETED:
+                        await self._emit_event(
+                            gen_id,
+                            {
+                                "type": "completed",
+                                "status": "completed",
+                                "progress": 100,
+                                "taskId": gen_id,
+                                "generation": up_partial.model_dump(),
+                            },
+                        )
                 else:
                     up = await self._update_generation(
                         gen_id,

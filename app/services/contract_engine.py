@@ -1,4 +1,4 @@
-"""Moteur de validation de contrats (ContractEngine) pour Omniforge v3.
+"""Moteur de validation de contrats (ContractEngine) pour Jeremie AI Studio v3.
 
 Assure la conformité architecturale selon INTEGRATION_PLAN_V3.md & SPECIFICATION01.md :
 1. canvas-discipline : validation stricte des calques (dimensions > 0, intégrité hiérarchique).
@@ -10,12 +10,22 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 from collections import defaultdict, deque
 from typing import Any
 
 from app.models.domain import GenerationReferences
 
 logger = logging.getLogger(__name__)
+
+
+def _is_finite_number(value: Any) -> bool:
+    """Vérifie qu'une valeur est un int/float fini (exclut bool, NaN et +/-inf)."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
 
 
 class ContractValidationError(Exception):
@@ -78,15 +88,15 @@ class ContractEngine:
             # Vérification des dimensions
             width = layer.get("width")
             height = layer.get("height")
-            if width is not None and (not isinstance(width, (int, float)) or width <= 0):
+            if width is not None and (not _is_finite_number(width) or width <= 0):
                 return False, f"Calque '{layer_id}' : largeur invalide ({width}), doit être > 0"
-            if height is not None and (not isinstance(height, (int, float)) or height <= 0):
+            if height is not None and (not _is_finite_number(height) or height <= 0):
                 return False, f"Calque '{layer_id}' : hauteur invalide ({height}), doit être > 0"
 
             # Vérification des coordonnées
             x = layer.get("x", 0)
             y = layer.get("y", 0)
-            if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            if not _is_finite_number(x) or not _is_finite_number(y):
                 return False, f"Calque '{layer_id}' : coordonnées x/y doivent être numériques"
 
             parent_id = layer.get("parentId")

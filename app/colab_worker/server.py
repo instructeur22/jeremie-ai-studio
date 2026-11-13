@@ -1,7 +1,7 @@
 """Serveur FastAPI du Worker Google Colab (app/colab_worker/server.py).
 
 Expose l'ensemble des routes d'inférence, de contrôle et de streaming SSE
-consommées par le backend local Colab AI Studio :
+consommées par le backend local Jeremie AI Studio :
 - GET /health
 - GET /models
 - POST /models/switch
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 import os
@@ -43,6 +44,112 @@ from pydantic import BaseModel, Field, field_validator
 from app.colab_worker.model_swapper import ModelSwapper
 
 logger = logging.getLogger(__name__)
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+_COMFYUI_DIR = Path(os.environ.get("COMFYUI_DIR") or (Path.home() / "ComfyUI"))
+_STUDIO_UPLOADS_DIR = Path(os.environ.get("UPLOADS_DIR") or (_REPO_ROOT / "data" / "uploads"))
+_STUDIO_OUTPUTS_DIR = Path(os.environ.get("OUTPUTS_DIR") or (_REPO_ROOT / "outputs"))
+_STUDIO_ASSETS_DIR = Path(os.environ.get("ASSETS_DIR") or (_REPO_ROOT / "assets"))
+_ALLOWED_PIPELINE_KWARGS = frozenset(
+    {
+        "num_inference_steps",
+        "guidance_scale",
+        "num_frames",
+        "fps",
+        "strength",
+        "eta",
+        "clip_skip",
+    }
+)
+_SAFE_MEDIA_SUFFIXES = frozenset(
+    {".mp4", ".webm", ".mov", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3"}
+)
+
+
+def _extract_media_candidates(raw_val: str | None) -> list[str]:
+    if not raw_val or not isinstance(raw_val, str):
+        return []
+    clean_val = raw_val.strip()
+    is_remote_or_empty = not clean_val or clean_val.startswith(
+        ("blob:", "http://", "https://", "data:")
+    )
+    if (
+        is_remote_or_empty
+        and "/api/uploads/" not in clean_val
+        and "/api/generations/" not in clean_val
+    ):
+        return []
+    cands: list[str] = []
+    if not clean_val.startswith(("http://", "https://")):
+        cands.append(clean_val)
+    if "/api/uploads/" in clean_val:
+        cands.append(clean_val.split("/api/uploads/", 1)[1].split("?", 1)[0])
+    if "/api/generations/" in clean_val:
+        tail = clean_val.split("/api/generations/", 1)[1].split("?", 1)[0]
+        cands.append(tail.split("/", 1)[0])
+        cands.append(tail.rsplit("/", 1)[-1])
+    return [c for c in cands if c]
+
+
+def _is_path_within_roots(path: Path, roots: list[Path]) -> bool:
+    for root in roots:
+        with contextlib.suppress(OSError):
+            if path.is_relative_to(root.resolve()):
+                return True
+    return False
+
+
+def _resolve_allowed_media_path(
+    raw_val: str | None,
+    output_dir: Path,
+    extra_candidates: tuple[str | None, ...] = (),
+    allowed_suffixes: frozenset[str] = _SAFE_MEDIA_SUFFIXES,
+    prefix_match: bool = False,
+) -> Path | None:
+    """Résout un chemin média en le confinant strictement aux répertoires autorisés."""
+    allowed_roots = [
+        output_dir,
+        _STUDIO_UPLOADS_DIR,
+        _STUDIO_OUTPUTS_DIR,
+        _STUDIO_ASSETS_DIR,
+        _COMFYUI_DIR / "input",
+        _COMFYUI_DIR / "output",
+    ]
+    all_raw = [raw_val, *extra_candidates]
+    candidates: list[str] = []
+    for item in all_raw:
+        candidates.extend(_extract_media_candidates(item))
+
+    for cand in candidates:
+        with contextlib.suppress(OSError):
+            resolved = Path(cand).resolve(strict=True)
+            if resolved.is_file() and _is_path_within_roots(resolved, allowed_roots):
+                return resolved
+
+        fname = Path(cand.replace("\\", "/").split("?", 1)[0]).name
+        if not fname or fname in {".", ".."} or any(ch in fname for ch in "*?[]"):
+            continue
+        for root in allowed_roots:
+            candidate_file = root / fname
+            with contextlib.suppress(OSError):
+                resolved_cand = candidate_file.resolve(strict=True)
+                if resolved_cand.is_file() and _is_path_within_roots(resolved_cand, [root]):
+                    return resolved_cand
+
+        if _STUDIO_OUTPUTS_DIR.is_dir():
+            for walk_root, _, files in os.walk(_STUDIO_OUTPUTS_DIR):
+                for file_entry in files:
+                    if file_entry == fname or (
+                        prefix_match
+                        and fname.startswith("gen_")
+                        and "." not in fname
+                        and file_entry.startswith(fname)
+                        and Path(file_entry).suffix.lower() in allowed_suffixes
+                    ):
+                        matched = Path(walk_root) / file_entry
+                        if matched.is_file():
+                            return matched
+    return None
 
 
 def _model_spec(
@@ -125,12 +232,16 @@ async def _get_bionic_endpoint() -> tuple[str | None, list[str]]:
 def _resolve_bionic_model_target(model_name: str, available_bionic_models: list[str]) -> str:
     """Associe l'identifiant demandé dans le Studio au modèle chargé dans Bionic."""
     low = model_name.lower()
+    if any(k in low for k in ("30b", "a3b", "abliterated")):
+        for m in available_bionic_models:
+            if "30b" in m.lower() or "a3b" in m.lower():
+                return m
     if any(k in low for k in ("3.8", "27b", "turbo", "fusion", "coder")):
         for m in available_bionic_models:
             if "3.8" in m.lower() or "27b" in m.lower():
                 return m
     for m in available_bionic_models:
-        if "3.5" in m.lower() or "defiant" in m.lower():
+        if "30b" in m.lower() or "3.5" in m.lower() or "defiant" in m.lower():
             return m
     return available_bionic_models[0] if available_bionic_models else model_name
 
@@ -142,7 +253,7 @@ def _discover_local_models() -> list[dict[str, Any]]:
     lmstudio_dir = Path("/mnt/c/Users/HP/.lmstudio/models")
     heretique_dir = Path("/mnt/c/Users/HP/OneDrive/Documents/Hérétique")
 
-    # 1. MiniMax H3 Video (INT8)
+    # 1. MiniMax H3 Video (INT8 - Vidéo + Audio Joint Non-Censuré)
     if (comfy_dir / "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors").exists():
         local_models.append(
             _model_spec(
@@ -157,11 +268,29 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 img_ref=True,
                 max_refs=2,
                 badge="Local",
-                description="Modèle vidéo local MiniMax H3 (INT8)",
+                description="Modèle vidéo + audio joint local MiniMax H3 Heretic (INT8)",
             )
         )
 
-    # 2. NoctQ V4 Cinema (Image)
+    # 1b. Wan 2.2 I2V-A14B FP8 + LightX2V 4-Steps (Cinéma Haute Fidélité)
+    local_models.append(
+        _model_spec(
+            "wan-2.2-i2v",
+            "Wan 2.2 I2V 14B FP8 (4-Steps)",
+            "video",
+            ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            ["720p", "1080p"],
+            ["5s", "10s", "auto"],
+            neg=True,
+            seed=True,
+            img_ref=True,
+            max_refs=2,
+            badge="Local",
+            description="MoE 27B/14B FP8 accéléré par LightX2V 4-Steps sur RTX 5000 Ada",
+        )
+    )
+
+    # 2. NoctQ V4 Cinema (Image Uncensored)
     if (comfy_dir / "diffusion_models/NoctQ_V4_int8_convrot.safetensors").exists():
         local_models.append(
             _model_spec(
@@ -179,6 +308,24 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 description="Modèle cinématique d'image haute fidélité NoctQ V4 (INT8)",
             )
         )
+
+    # 2b. FLUX.1 Kontext [dev] FP8 (Cohérence Personnage @Personnage)
+    local_models.append(
+        _model_spec(
+            "flux-kontext-dev",
+            "FLUX.1 Kontext [dev] FP8",
+            "image",
+            ["1:1", "16:9", "9:16", "4:3", "3:4"],
+            ["1024x1024", "1536x1024", "1024x1536"],
+            ["1s"],
+            neg=False,
+            seed=True,
+            img_ref=True,
+            max_refs=2,
+            badge="Local",
+            description="Cohérence d'identité @Personnage & édition multi-angles sans dérive (FP8)",
+        )
+    )
 
     # 3. Qwen Image 2.1
     has_qwen_vae = (comfy_dir / "vae/qwen_image_2.1_vae_bf16.safetensors").exists()
@@ -203,7 +350,23 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 4. LLM : Qwen 3.5 9B The Defiant Fable Uncensored Heretic NEO iMatrix Max MTP
+    # 4. LLM : Qwen3 30B-A3B Abliterated MoE (GGUF Q5_K_M)
+    local_models.append(
+        _model_spec(
+            "qwen3-30b-a3b-heretic",
+            "Qwen3 30B-A3B Abliterated MoE",
+            "text",
+            [],
+            [],
+            [],
+            neg=False,
+            seed=False,
+            badge="Local",
+            description="MoE 30B (3B actifs/token) non-censuré haute vitesse en Q5_K_M",
+        )
+    )
+
+    # 4b. LLM : Qwen 3.5 9B The Defiant Fable Uncensored Heretic NEO iMatrix Max MTP
     defiant_fable_gguf = (
         lmstudio_dir
         / "DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF"
@@ -271,7 +434,35 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 7. Upscale : Topaz Gigapixel AI Pro
+    # 7. Upscale Vidéo Diffusion 1-Step : SeedVR2 3B FP8
+    local_models.append(
+        _model_spec(
+            "seedvr2-upscale",
+            "SeedVR2 3B Video Upscaler FP8",
+            "upscale",
+            ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            ["1080p", "4K"],
+            ["5s", "10s"],
+            badge="Local",
+            description="Super-résolution vidéo IA par diffusion 1-step avec cohérence temporelle",
+        )
+    )
+
+    # 7b. Upscale Image Photoréaliste : 4x-UltraSharpV2
+    local_models.append(
+        _model_spec(
+            "ultrasharp-v2",
+            "4x-UltraSharpV2 4K",
+            "upscale",
+            ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            ["1080p", "4K", "8K"],
+            ["5s"],
+            badge="Local",
+            description="Upscaler image photoréaliste 4x-UltraSharpV2 (grain naturel sans lissage)",
+        )
+    )
+
+    # 7c. Upscale : Topaz Gigapixel AI Pro
     has_topaz = (heretique_dir / "Topaz Gigapixel Pro 1.3.2 (x64).rar").exists() or Path(
         "/mnt/c/Program Files/Topaz Labs LLC"
     ).exists()
@@ -303,11 +494,27 @@ def _discover_local_models() -> list[dict[str, Any]]:
         )
     )
 
-    # 9. Lip Sync : LatentSync Video Dubbing (Prioritaire pour doublage vidéo + portrait)
+    # 9. Lip Sync : InfiniteTalk Wan S2V 14B (Avatar Parlant + Voix Chatterbox/Kokoro)
+    local_models.append(
+        _model_spec(
+            "infinitetalk",
+            "InfiniteTalk Wan S2V 14B",
+            "lipsync",
+            ["16:9", "9:16", "1:1"],
+            ["720p", "1080p"],
+            ["5s", "10s", "15s", "30s"],
+            img_ref=True,
+            max_refs=1,
+            badge="Local",
+            description="Avatar parlant complet (visage, regard, mains) piloté par audio Wav2Vec2",
+        )
+    )
+
+    # 9b. Lip Sync : LatentSync 1.6 Video Dubbing (Doublage vidéo + portrait)
     local_models.append(
         _model_spec(
             "latentsync",
-            "LatentSync Video Dubbing",
+            "ByteDance LatentSync v1.6",
             "lipsync",
             ["16:9", "9:16", "1:1"],
             ["720p", "1080p"],
@@ -315,7 +522,7 @@ def _discover_local_models() -> list[dict[str, Any]]:
             img_ref=True,
             max_refs=1,
             badge="Local",
-            description="Synchronisation labiale cinéma sur vidéo ou portrait (RTX 5000 Ada)",
+            description="Synchronisation labiale ByteDance LatentSync v1.6 (RTX 5000 Ada)",
         )
     )
 
@@ -523,6 +730,7 @@ def create_worker_app(
 
     tasks: dict[str, dict[str, Any]] = {}
     cancel_events: dict[str, asyncio.Event] = {}
+    background_tasks: set[asyncio.Task[Any]] = set()
     active_chat_cancels: set[str] = set()
     gpu_lock = asyncio.Lock()
 
@@ -550,8 +758,12 @@ def create_worker_app(
             checker_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await checker_task
+            for bg_task in list(background_tasks):
+                bg_task.cancel()
+            if background_tasks:
+                await asyncio.gather(*background_tasks, return_exceptions=True)
 
-    app = FastAPI(title="Colab AI Studio Worker", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Jeremie AI Studio Worker", version="1.0.0", lifespan=lifespan)
 
     origins = [f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (5173, 8000, 8190)]
     app.add_middleware(
@@ -571,9 +783,13 @@ def create_worker_app(
         if secret:
             auth = request.headers.get("authorization", "")
             x_sec = request.headers.get("x-colab-secret", "")
-            q_sec = request.query_params.get("secret", "")
             bearer = auth[7:].strip() if auth.startswith("Bearer ") else ""
-            if secret not in (x_sec, bearer, q_sec):
+            authorized = (
+                bool(x_sec) and hmac.compare_digest(x_sec, secret)
+            ) or (
+                bool(bearer) and hmac.compare_digest(bearer, secret)
+            )
+            if not authorized:
                 return JSONResponse(status_code=401, content={"detail": "Non autorisé"})
         return await call_next(request)
 
@@ -625,7 +841,16 @@ def create_worker_app(
         }
         fb = {"16:9": (1024, 576), "9:16": (576, 1024), "4:3": (1024, 768), "3:4": (768, 1024)}
         wh = tbl.get(ratio, {}).get(res) or fb.get(ratio, (1024, 1024))
-        kw = {"width": wh[0], "height": wh[1], **raw}
+        kw: dict[str, Any] = {"width": wh[0], "height": wh[1]}
+        for key in _ALLOWED_PIPELINE_KWARGS:
+            if key in raw and raw[key] is not None:
+                kw[key] = raw[key]
+        raw_seed = raw.get("seed")
+        if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) and raw_seed > 0:
+            with contextlib.suppress(ImportError):
+                import torch
+
+                kw["generator"] = torch.Generator().manual_seed(raw_seed)
         if p.prompt:
             kw["prompt"] = p.prompt
         if p.negativePrompt:
@@ -842,6 +1067,17 @@ def create_worker_app(
 
             t2v_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_T2V_Heretic_api.json")
             i2v_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_I2V_Heretic_api.json")
+            wan22_wf_path = Path("/home/instructeur/ComfyUI/_setup/Wan22_I2V_LightX2V_api.json")
+            wan22_ready = await asyncio.to_thread(
+                lambda: "wan" in mid
+                and wan22_wf_path.is_file()
+                and Path(
+                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+                ).is_file()
+                and Path(
+                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+                ).is_file()
+            )
             comfy_input_dir = Path("/home/instructeur/ComfyUI/input")
             await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
 
@@ -873,8 +1109,8 @@ def create_worker_app(
             if initial_start_frame:
 
                 def _stage_start_frame(src_str: str) -> str | None:
-                    p = Path(src_str).resolve()
-                    if p.is_file():
+                    p = _resolve_allowed_media_path(src_str, output_dir)
+                    if p and p.is_file():
                         fname = f"init_{task_id}_{p.name}"
                         dest = comfy_input_dir / fname
                         shutil.copy2(p, dest)
@@ -911,7 +1147,33 @@ def create_worker_app(
                 )
                 tasks[task_id]["progress"] = int(round((seg_idx - 1) / total_segs * 100))
 
-                if seg_idx == 1 or not prev_frame_filename:
+                if wan22_ready:
+                    graph = await asyncio.to_thread(_load_workflow_graph, wan22_wf_path)
+                    wan_dims = {
+                        "16:9": (832, 480),
+                        "9:16": (480, 832),
+                        "1:1": (640, 640),
+                        "4:3": (768, 576),
+                        "3:4": (576, 768),
+                    }.get(ratio, (832, 480))
+                    if "9" in graph:
+                        graph["9"]["inputs"]["text"] = seg_prompt
+                    if "12" in graph:
+                        graph["12"]["inputs"]["width"] = wan_dims[0]
+                        graph["12"]["inputs"]["height"] = wan_dims[1]
+                        graph["12"]["inputs"]["length"] = max(
+                            41, min(161, int(round(seg_dur * 16.0 / 4.0)) * 4 + 1)
+                        )
+                        if prev_frame_filename and "11" in graph:
+                            graph["11"]["inputs"]["image"] = prev_frame_filename
+                        else:
+                            graph["12"]["inputs"].pop("start_image", None)
+                            graph.pop("11", None)
+                    if "13" in graph:
+                        graph["13"]["inputs"]["noise_seed"] = base_seed + seg_idx - 1
+                    if "92" in graph:
+                        graph["92"]["inputs"]["filename_prefix"] = seg_prefix
+                elif seg_idx == 1 or not prev_frame_filename:
                     graph = await asyncio.to_thread(_load_workflow_graph, t2v_path)
                     if "140:131" in graph:
                         graph["140:131"]["inputs"]["prompt"] = seg_prompt
@@ -984,7 +1246,7 @@ def create_worker_app(
                             await asyncio.to_thread(shutil.copy2, frame_path, anchor_dest)
 
                             # Copie vers uploads si disponible
-                            uploads_dir = Path("/mnt/c/wamp64/www/colab-ai-studio/data/uploads")
+                            uploads_dir = Path("/mnt/c/wamp64/www/jeremie-ai-studio/data/uploads")
                             uploads_ok = await asyncio.to_thread(uploads_dir.exists)
                             if uploads_ok:
                                 up_dest = uploads_dir / anchor_fname
@@ -1021,38 +1283,7 @@ def create_worker_app(
         # Cas 2 : Génération Standard Simple (1 seul clip ou Image)
         # -----------------------------------------------------------
         def _resolve_image_source(raw_src: str | None) -> Path | None:
-            if not raw_src or not isinstance(raw_src, str) or raw_src.startswith("blob:"):
-                return None
-            clean_src = raw_src.strip()
-            candidates = [clean_src]
-            if "/api/uploads/" in clean_src:
-                candidates.append(clean_src.split("/api/uploads/")[1])
-            if "/api/generations/" in clean_src:
-                candidates.append(clean_src.split("/api/generations/")[1].split("/")[0])
-                candidates.append(clean_src.split("/api/generations/")[-1])
-
-            for cand in candidates:
-                p = Path(cand).resolve()
-                if p.is_file():
-                    return p
-                fname = Path(cand).name
-                search_roots = [
-                    Path("/mnt/c/wamp64/www/colab-ai-studio/data/uploads"),
-                    output_dir,
-                    Path("/home/instructeur/ComfyUI/input"),
-                    Path("/home/instructeur/ComfyUI/output"),
-                ]
-                for root in search_roots:
-                    f_cand = root / fname
-                    if f_cand.is_file():
-                        return f_cand
-                with contextlib.suppress(Exception):
-                    matches = list(
-                        Path("/mnt/c/wamp64/www/colab-ai-studio/outputs").rglob(fname)
-                    )
-                    if matches and matches[0].is_file():
-                        return matches[0]
-            return None
+            return _resolve_allowed_media_path(raw_src, output_dir)
 
         if is_video_task and "noctq" not in mid:
             user_img_refs = payload.references.get("imageRefs") or []
@@ -1081,7 +1312,7 @@ def create_worker_app(
                     )
                 else:
                     logger.warning(
-                        "Référence image I2V MiniMax H3 non résolue sur disque : %s (repli T2V)",
+                        "Référence image I2V non résolue sur disque : %s (repli T2V)",
                         start_frame_ref,
                     )
 
@@ -1091,7 +1322,48 @@ def create_worker_app(
             except ValueError:
                 dur_val = 5.0
 
-            if staged_i2v_img:
+            wan22_single_path = Path("/home/instructeur/ComfyUI/_setup/Wan22_I2V_LightX2V_api.json")
+            use_wan22_single = await asyncio.to_thread(
+                lambda: "wan" in mid
+                and wan22_single_path.is_file()
+                and Path(
+                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+                ).is_file()
+                and Path(
+                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+                ).is_file()
+            )
+
+            if use_wan22_single:
+                graph = await asyncio.to_thread(_load_workflow_graph, wan22_single_path)
+                wan_dims = {
+                    "16:9": (832, 480),
+                    "9:16": (480, 832),
+                    "1:1": (640, 640),
+                    "4:3": (768, 576),
+                    "3:4": (576, 768),
+                }.get(ratio, (832, 480))
+                if "9" in graph:
+                    graph["9"]["inputs"]["text"] = payload.prompt
+                if "10" in graph and payload.negativePrompt:
+                    graph["10"]["inputs"]["text"] = payload.negativePrompt
+                if "12" in graph:
+                    graph["12"]["inputs"]["width"] = wan_dims[0]
+                    graph["12"]["inputs"]["height"] = wan_dims[1]
+                    graph["12"]["inputs"]["length"] = max(
+                        41, min(161, int(round(dur_val * 16.0 / 4.0)) * 4 + 1)
+                    )
+                    if staged_i2v_img and "11" in graph:
+                        graph["11"]["inputs"]["image"] = staged_i2v_img
+                    else:
+                        graph["12"]["inputs"].pop("start_image", None)
+                        graph.pop("11", None)
+                if "13" in graph:
+                    graph["13"]["inputs"]["noise_seed"] = base_seed
+                if "92" in graph:
+                    graph["92"]["inputs"]["filename_prefix"] = f"video/task_{task_id}"
+                prefix = f"video/task_{task_id}"
+            elif staged_i2v_img:
                 wf_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_I2V_Heretic_api.json")
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
                 if "105:104" in graph:
@@ -1138,12 +1410,12 @@ def create_worker_app(
                 dest = comfy_input_dir / staged_img_name
                 await asyncio.to_thread(shutil.copy2, p_ref, dest)
                 logger.info(
-                    "Référence image NoctQ V4 identifiée et injectée dans ComfyUI: %s -> %s",
+                    "Référence image identifiée et injectée dans ComfyUI: %s -> %s",
                     p_ref,
                     dest,
                 )
             elif src_ref:
-                logger.warning("Référence image NoctQ V4 non résolue sur le disque: %s", src_ref)
+                logger.warning("Référence image non résolue sur le disque: %s", src_ref)
 
             # Détermination robuste des étapes (steps) : 25 par défaut pour la haute fidélité
             req_steps = (
@@ -1162,7 +1434,29 @@ def create_worker_app(
             user_neg = (payload.negativePrompt or "").strip()
             effective_neg = user_neg if user_neg else default_neg
 
-            if staged_img_name:
+            kontext_wf = Path("/home/instructeur/ComfyUI/_setup/Flux1_Kontext_Dev_Edit_api.json")
+            has_kontext = await asyncio.to_thread(
+                lambda: ("kontext" in mid or "flux" in mid)
+                and kontext_wf.is_file()
+                and Path(
+                    "/home/instructeur/ComfyUI/models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors"
+                ).is_file()
+                and Path("/home/instructeur/ComfyUI/models/vae/ae.safetensors").is_file()
+            )
+
+            if staged_img_name and has_kontext:
+                graph = await asyncio.to_thread(_load_workflow_graph, kontext_wf)
+                if "4" in graph:
+                    graph["4"]["inputs"]["image"] = staged_img_name
+                if "7" in graph:
+                    graph["7"]["inputs"]["text"] = payload.prompt
+                if "11" in graph:
+                    graph["11"]["inputs"]["seed"] = base_seed
+                    graph["11"]["inputs"]["steps"] = min(35, effective_steps)
+                if "13" in graph:
+                    graph["13"]["inputs"]["filename_prefix"] = f"task_{task_id}"
+                prefix = f"task_{task_id}"
+            elif staged_img_name:
                 wf_path = Path(
                     "/home/instructeur/ComfyUI/_setup/noctq/NoctQ_V4_Edit_Direct_api.json"
                 )
@@ -1221,46 +1515,15 @@ def create_worker_app(
         file_path: Path,
         cancel_event: asyncio.Event,
     ) -> None:
-        """Exécute un upscaling 4K réel sur image ou vidéo via ComfyUI ou FFmpeg AI Lanczos."""
+        """Exécute un upscaling 4K réel via ComfyUI (SeedVR2 / UltraSharpV2) ou FFmpeg."""
         tasks[task_id]["status"] = "running"
         tasks[task_id]["progress"] = 15
         tasks[task_id]["step"] = "Localisation et analyse du média source..."
 
         def _locate_source(raw_source: str, fallback_fn: str | None) -> Path | None:
-            candidates_to_try: list[str] = []
-            if raw_source and not raw_source.startswith("blob:"):
-                candidates_to_try.append(raw_source)
-            if fallback_fn:
-                candidates_to_try.append(fallback_fn)
-
-            for cand in candidates_to_try:
-                p = Path(cand).resolve()
-                if p.is_file():
-                    return p
-                fname = Path(cand).name
-                search_dirs = [
-                    output_dir,
-                    Path("/mnt/c/wamp64/www/colab-ai-studio/data/uploads"),
-                    Path("/home/instructeur/ComfyUI/output"),
-                ]
-                for s_dir in search_dirs:
-                    f_cand = s_dir / fname
-                    if f_cand.is_file():
-                        return f_cand
-
-                with contextlib.suppress(Exception):
-                    matches = list(Path("/mnt/c/wamp64/www/colab-ai-studio/outputs").rglob(fname))
-                    if matches:
-                        return matches[0]
-
-                with contextlib.suppress(Exception):
-                    matches = list(
-                        Path("/mnt/c/Users/HP/OneDrive/Documents/Hérétique").rglob(fname)
-                    )
-                    if matches:
-                        return matches[0]
-
-            return None
+            return _resolve_allowed_media_path(
+                raw_source, output_dir, extra_candidates=(fallback_fn,)
+            )
 
         src_raw = (
             payload.references.get("upscaleSource")
@@ -1291,8 +1554,50 @@ def create_worker_app(
         else:
             target_w, target_h = (3840, 2160)
 
-        # CAS A : Vidéo (FFmpeg Lanczos + unsharp mask 4K)
+        # CAS A : Vidéo (SeedVR2 3B Diffusion 1-Step ou FFmpeg Lanczos + unsharp mask 4K)
         if is_video:
+            mid_up = (payload.modelId or "").lower()
+            seedvr_wf = Path("/home/instructeur/ComfyUI/_setup/SeedVR2_Video_Upscale_api.json")
+            can_seedvr = await asyncio.to_thread(
+                lambda: "seedvr" in mid_up
+                and seedvr_wf.is_file()
+                and Path(
+                    "/home/instructeur/ComfyUI/models/diffusion_models/seedvr2_ema_3b_fp8_e4m3fn.safetensors"
+                ).is_file()
+                and Path("/home/instructeur/ComfyUI/models/vae/ema_vae_fp16.safetensors").is_file()
+            )
+            if can_seedvr and await _is_comfyui_available():
+                try:
+                    tasks[task_id]["step"] = (
+                        f"Super-résolution vidéo IA SeedVR2 3B FP8 ({res_param})..."
+                    )
+                    tasks[task_id]["progress"] = 25
+                    comfy_base = "http://127.0.0.1:8188"
+                    comfy_in = Path("/home/instructeur/ComfyUI/input")
+                    await asyncio.to_thread(comfy_in.mkdir, parents=True, exist_ok=True)
+                    in_vname = f"seedvr_in_{task_id}{source_file.suffix}"
+                    await asyncio.to_thread(shutil.copy2, source_file, comfy_in / in_vname)
+
+                    graph = await asyncio.to_thread(_load_workflow_graph, seedvr_wf)
+                    if "3" in graph:
+                        graph["3"]["inputs"]["file"] = in_vname
+                    if "5" in graph:
+                        graph["5"]["inputs"]["width"] = min(target_w, 1920)
+                        graph["5"]["inputs"]["height"] = min(target_h, 1080)
+                    prefix = f"video/seedvr2_{task_id}"
+                    if "92" in graph:
+                        graph["92"]["inputs"]["filename_prefix"] = prefix
+
+                    seg_out = await _submit_and_wait_comfyui(
+                        graph, comfy_base, task_id, cancel_event, prefix
+                    )
+                    await asyncio.to_thread(shutil.copy2, seg_out, file_path)
+                    tasks[task_id]["progress"] = 100
+                    tasks[task_id]["step"] = f"Rendu SeedVR2 {res_param} terminé avec succès"
+                    return
+                except Exception as exc:
+                    logger.warning("Repli FFmpeg 4K après SeedVR2: %s", exc)
+
             tasks[task_id]["step"] = (
                 f"Upscaling vidéo {res_param} ({target_w}x{target_h}) via RTX..."
             )
@@ -1351,8 +1656,15 @@ def create_worker_app(
             tasks[task_id]["step"] = f"Rendu {res_param} 4K terminé avec succès"
             return
 
-        # CAS B : Image (ComfyUI RealESRGAN x4)
-        tasks[task_id]["step"] = "Upscaling image haute fidélité (Real-ESRGAN x4)..."
+        # CAS B : Image (ComfyUI 4x-UltraSharpV2 ou RealESRGAN x4)
+        ultrasharp_path = Path(
+            "/home/instructeur/ComfyUI/models/upscale_models/4x-UltraSharpV2.safetensors"
+        )
+        has_ultrasharp = await asyncio.to_thread(ultrasharp_path.is_file)
+        upscale_model_name = (
+            "4x-UltraSharpV2.safetensors" if has_ultrasharp else "RealESRGAN_x4plus.pth"
+        )
+        tasks[task_id]["step"] = f"Upscaling image haute fidélité ({upscale_model_name})..."
         tasks[task_id]["progress"] = 25
 
         comfy_base = "http://127.0.0.1:8188"
@@ -1366,7 +1678,7 @@ def create_worker_app(
         graph = {
             "1": {"inputs": {"image": input_img_name}, "class_type": "LoadImage"},
             "2": {
-                "inputs": {"model_name": "RealESRGAN_x4plus.pth"},
+                "inputs": {"model_name": upscale_model_name},
                 "class_type": "UpscaleModelLoader",
             },
             "3": {
@@ -1395,7 +1707,7 @@ def create_worker_app(
         file_path: Path,
         cancel_event: asyncio.Event,
     ) -> None:
-        """Exécute un doublage vidéo ou animation portrait Lip Sync (LatentSync / LivePortrait)."""
+        """Exécute un doublage vidéo ou animation portrait Lip Sync (InfiniteTalk / LatentSync)."""
         from app.services.lipsync_dubber import (
             dub_video_with_audio_or_speech,
             render_portrait_lipsync_video,
@@ -1406,50 +1718,9 @@ def create_worker_app(
         tasks[task_id]["step"] = "Analyse des pistes média (vidéo / portrait / voix)..."
 
         def _locate_media(raw_val: str | None) -> Path | None:
-            if not raw_val or not isinstance(raw_val, str) or raw_val.startswith("blob:"):
-                return None
-            clean_val = raw_val.strip()
-            cands = [clean_val]
-            if "/api/uploads/" in clean_val:
-                cands.append(clean_val.split("/api/uploads/")[1].split("?")[0])
-            if "/api/generations/" in clean_val:
-                cands.append(clean_val.split("/api/generations/")[1].split("/")[0])
-                cands.append(clean_val.split("/api/generations/")[-1])
-
-            for cand in cands:
-                p = Path(cand).resolve()
-                if p.is_file():
-                    return p
-                fname = Path(cand).name
-                for s_dir in (
-                    Path("/mnt/c/wamp64/www/colab-ai-studio/data/uploads"),
-                    output_dir,
-                    Path("/home/instructeur/ComfyUI/output"),
-                    Path("/home/instructeur/ComfyUI/input"),
-                ):
-                    f_cand = s_dir / fname
-                    if f_cand.is_file():
-                        return f_cand
-                with contextlib.suppress(Exception):
-                    matches = list(
-                        Path("/mnt/c/wamp64/www/colab-ai-studio/outputs").rglob(
-                            f"{fname}*" if fname.startswith("gen_") and "." not in fname else fname
-                        )
-                    )
-                    for m in matches:
-                        if m.is_file() and m.suffix.lower() in {
-                            ".mp4",
-                            ".webm",
-                            ".mov",
-                            ".png",
-                            ".jpg",
-                            ".jpeg",
-                            ".webp",
-                            ".wav",
-                            ".mp3",
-                        }:
-                            return m
-            return None
+            return _resolve_allowed_media_path(
+                raw_val, output_dir, prefix_match=True
+            )
 
         vid_refs = payload.references.get("videoRefs") or []
         img_refs = payload.references.get("imageRefs") or []
@@ -1495,6 +1766,21 @@ def create_worker_app(
             return
 
         comfy_ok = await _is_comfyui_available()
+        if comfy_ok and visual_file is not None and visual_file.is_file():
+            tasks[task_id]["progress"] = 25
+            tasks[task_id]["step"] = f"Animation portrait Lip Sync ({visual_file.name})..."
+            await render_portrait_lipsync_video(
+                source_image=visual_file,
+                output_video=file_path,
+                prompt_text=payload.prompt,
+                audio_source=audio_file,
+                talking_style=talking_style,
+                duration_sec=dur_val,
+            )
+            tasks[task_id]["progress"] = 100
+            tasks[task_id]["step"] = "Animation portrait Lip Sync terminée avec succès"
+            return
+
         if comfy_ok:
             tasks[task_id]["progress"] = 25
             tasks[task_id]["step"] = "Animation faciale I2V et synchronisation vocale..."
@@ -1542,12 +1828,18 @@ def create_worker_app(
                 mid = (payload.modelId or "").lower()
                 mtype = (payload.type or "").lower()
                 is_upscale = (
-                    mtype == "upscale" or "upscale" in mid or "topaz" in mid or "esrgan" in mid
+                    mtype == "upscale"
+                    or "upscale" in mid
+                    or "topaz" in mid
+                    or "esrgan" in mid
+                    or "ultrasharp" in mid
+                    or "seedvr" in mid
                 )
                 is_lipsync = mtype in {"lipsync", "lip_sync"} or mid in {
                     "latentsync",
                     "liveportrait",
                     "wav2lip",
+                    "infinitetalk",
                 }
 
                 if is_upscale:
@@ -1663,6 +1955,12 @@ def create_worker_app(
     async def infer(payload: InferRequest) -> dict[str, Any]:
         """Crée et lance une tâche asynchrone de génération multimédia."""
         task_id = payload.taskId or f"task_{uuid.uuid4().hex[:12]}"
+        existing = tasks.get(task_id)
+        if existing and existing.get("status") in {"pending", "running"}:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Une tâche active existe déjà avec l'identifiant '{task_id}'",
+            )
         cancel_event = asyncio.Event()
         cancel_events[task_id] = cancel_event
 
@@ -1679,7 +1977,9 @@ def create_worker_app(
             "createdAt": time.time(),
         }
 
-        asyncio.create_task(_execute_inference_task(task_id, payload))
+        bg_task = asyncio.create_task(_execute_inference_task(task_id, payload))
+        background_tasks.add(bg_task)
+        bg_task.add_done_callback(background_tasks.discard)
         return {"taskId": task_id, "status": "pending"}
 
     @app.get("/tasks/{task_id}/status")
@@ -1743,13 +2043,17 @@ def create_worker_app(
             if not payload.stream:
                 async with httpx.AsyncClient(timeout=180.0) as client:
                     resp = await client.post(f"{bionic_base}/chat/completions", json=req_body)
-                    if resp.status_code == 200:
-                        res_json = resp.json()
-                        for c in res_json.get("choices", []):
-                            msg_obj = c.get("message", {})
-                            if not msg_obj.get("content") and msg_obj.get("reasoning_content"):
-                                msg_obj["content"] = msg_obj["reasoning_content"]
-                        return res_json
+                    if resp.status_code != 200:
+                        raise HTTPException(
+                            status_code=502,
+                            detail=f"Erreur Bionic ({resp.status_code}): {resp.text[:300]}",
+                        )
+                    res_json = resp.json()
+                    for c in res_json.get("choices", []):
+                        msg_obj = c.get("message", {})
+                        if not msg_obj.get("content") and msg_obj.get("reasoning_content"):
+                            msg_obj["content"] = msg_obj["reasoning_content"]
+                    return res_json
 
             async def bionic_stream_generator() -> AsyncGenerator[str, None]:
                 req_body["stream"] = True
@@ -1758,6 +2062,12 @@ def create_worker_app(
                         async with client.stream(
                             "POST", f"{bionic_base}/chat/completions", json=req_body
                         ) as resp:
+                            if resp.status_code != 200:
+                                err_body = await resp.aread()
+                                err_text = err_body.decode("utf-8", errors="replace")[:300]
+                                raise RuntimeError(
+                                    f"HTTP {resp.status_code}: {err_text}"
+                                )
                             async for line in resp.aiter_lines():
                                 if (
                                     request_id in active_chat_cancels

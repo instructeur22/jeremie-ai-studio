@@ -1,4 +1,4 @@
-"""Routes de gestion et d'introspection du serveur MCP Local de Colab AI Studio (Module F).
+"""Routes de gestion et d'introspection du serveur MCP Local de Jeremie AI Studio (Module F).
 
 Inspiré de companion/mcp_routes.py d'ArtCraft MCP, adapté pour piloter le studio localement.
 Expose :
@@ -24,6 +24,7 @@ from app.config import REPO_ROOT
 router = APIRouter(prefix="/api/mcp", tags=["MCP"])
 
 _mcp_process: asyncio.subprocess.Process | None = None
+_mcp_lock = asyncio.Lock()
 
 MCP_TOOLS_CATALOG: list[dict[str, Any]] = [
     {
@@ -83,7 +84,7 @@ async def mcp_health() -> dict[str, Any]:
 
 @router.get("/tools")
 async def mcp_tools() -> list[dict[str, Any]]:
-    """Retourne la liste des outils MCP exposés par Colab AI Studio."""
+    """Retourne la liste des outils MCP exposés par Jeremie AI Studio."""
     return MCP_TOOLS_CATALOG
 
 
@@ -92,31 +93,36 @@ async def mcp_start() -> dict[str, Any]:
     """Démarre le sous-processus MCP local en arrière-plan."""
     global _mcp_process
 
-    if _mcp_process is not None and _mcp_process.returncode is None:
+    async with _mcp_lock:
+        if _mcp_process is not None and _mcp_process.returncode is None:
+            return {
+                "started": False,
+                "running": True,
+                "reason": "MCP server already running",
+                "pid": _mcp_process.pid,
+            }
+
+        script_path = _get_mcp_script_path()
+        if not script_path.is_file():
+            return {
+                "started": False,
+                "running": False,
+                "reason": f"Script introuvable: {script_path}",
+            }
+
+        _mcp_process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            str(script_path),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
         return {
-            "started": False,
+            "started": True,
             "running": True,
-            "reason": "MCP server already running",
             "pid": _mcp_process.pid,
+            "scriptPath": str(script_path),
         }
-
-    script_path = _get_mcp_script_path()
-    if not script_path.is_file():
-        return {"started": False, "running": False, "reason": f"Script introuvable: {script_path}"}
-
-    _mcp_process = await asyncio.create_subprocess_exec(
-        sys.executable,
-        str(script_path),
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    return {
-        "started": True,
-        "running": True,
-        "pid": _mcp_process.pid,
-        "scriptPath": str(script_path),
-    }
 
 
 @router.post("/stop", dependencies=[Depends(verify_trusted_origin)])
@@ -124,16 +130,22 @@ async def mcp_stop() -> dict[str, Any]:
     """Arrête proprement le sous-processus MCP local s'il est en cours d'exécution."""
     global _mcp_process
 
-    if _mcp_process is None or _mcp_process.returncode is not None:
-        return {"stopped": False, "running": False, "reason": "MCP server not running"}
+    async with _mcp_lock:
+        if _mcp_process is None or _mcp_process.returncode is not None:
+            _mcp_process = None
+            return {"stopped": False, "running": False, "reason": "MCP server not running"}
 
-    pid = _mcp_process.pid
-    with contextlib.suppress(ProcessLookupError):
-        _mcp_process.terminate()
-        try:
-            await asyncio.wait_for(_mcp_process.wait(), timeout=3.0)
-        except asyncio.TimeoutError:
-            _mcp_process.kill()
-            await _mcp_process.wait()
+        pid = _mcp_process.pid
+        if _mcp_process.stdin is not None:
+            with contextlib.suppress(Exception):
+                _mcp_process.stdin.close()
+        with contextlib.suppress(ProcessLookupError):
+            _mcp_process.terminate()
+            try:
+                await asyncio.wait_for(_mcp_process.wait(), timeout=3.0)
+            except asyncio.TimeoutError:
+                _mcp_process.kill()
+                await _mcp_process.wait()
+        _mcp_process = None
 
     return {"stopped": True, "running": False, "pid": pid}

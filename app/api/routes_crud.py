@@ -1,4 +1,4 @@
-"""Routeurs CRUD documentaires pour Colab AI Studio (app/api/routes_crud.py).
+"""Routeurs CRUD documentaires pour Jeremie AI Studio (app/api/routes_crud.py).
 
 Expose :
 - GET /api/generations (filtres : favorite, mediaType, projectId, q)
@@ -14,7 +14,10 @@ Expose :
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import mimetypes
+import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -117,7 +120,14 @@ async def list_generations(
         for item in items
         if (favorite is None or item.get("isFavorite") == favorite)
         and (not mediaType or item.get("mediaType") == mediaType)
-        and (not projectId or item.get("projectId") == projectId)
+        and (
+            not projectId
+            or item.get("projectId") == projectId
+            or (
+                projectId == SYSTEM_UNCATEGORIZED_PROJECT_ID
+                and not item.get("projectId")
+            )
+        )
         and (minRating is None or int(item.get("rating") or 0) >= minRating)
         and (not tag or any(tag.lower() == str(t).lower() for t in (item.get("tags") or [])))
         and (not sequenceId or item.get("sequenceId") == sequenceId)
@@ -201,66 +211,140 @@ async def delete_generation(generation_id: str) -> dict[str, Any]:
     return {"deleted": True, "id": generation_id}
 
 
-def _resolve_existing_file(path_str: str) -> Path | None:
-    p = Path(path_str).resolve()
-    return p if p.is_file() else None
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 64 * 1024
+_SAFE_INLINE_MEDIA_TYPES = {
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/mp4",
+}
+
+
+async def _project_storage_roots() -> tuple[Path, ...]:
+    projects = await _json_store.read_list(PROJECTS_FILE.name)
+    return tuple(Path(str(proj["storagePath"])) for proj in projects if proj.get("storagePath"))
+
+
+def _resolve_existing_file(path_str: str, extra_roots: tuple[Path, ...] = ()) -> Path | None:
+    try:
+        p = Path(path_str).resolve(strict=True)
+    except OSError:
+        return None
+    if not p.is_file():
+        return None
+    media_root = getattr(_media_store, "outputs_dir", OUTPUTS_DIR)
+    allowed_roots = [media_root, OUTPUTS_DIR, ASSETS_DIR, UPLOADS_DIR, *extra_roots]
+    for root in allowed_roots:
+        with contextlib.suppress(OSError):
+            if p.is_relative_to(Path(root).resolve()):
+                return p
+    return None
 
 
 @router.get("/generations/{generation_id}/file")
 async def get_generation_file(generation_id: str) -> FileResponse:
-    items = await _json_store.read_list(GENERATIONS_FILE.name)
+    items = await _json_store.read_list("generations.json")
     gen = next((it for it in items if it.get("id") == generation_id), None)
     if not gen or not gen.get("filePath"):
         raise HTTPException(status_code=404, detail="Fichier introuvable")
-    path = await asyncio.to_thread(_resolve_existing_file, gen["filePath"])
+    extra_roots = await _project_storage_roots()
+    path = await asyncio.to_thread(_resolve_existing_file, gen["filePath"], extra_roots)
     if not path:
         raise HTTPException(status_code=404, detail="Fichier introuvable sur disque")
     media_type, _ = mimetypes.guess_type(str(path))
-    return FileResponse(path=path, media_type=media_type or "application/octet-stream")
+    resolved_type = media_type or "application/octet-stream"
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if resolved_type not in _SAFE_INLINE_MEDIA_TYPES:
+        headers["Content-Disposition"] = f'attachment; filename="{path.name}"'
+    return FileResponse(path=path, media_type=resolved_type, headers=headers)
 
 
 @router.get("/generations/{generation_id}/thumbnail")
 async def get_generation_thumbnail(generation_id: str) -> FileResponse:
-    items = await _json_store.read_list(GENERATIONS_FILE.name)
+    items = await _json_store.read_list("generations.json")
     gen = next((it for it in items if it.get("id") == generation_id), None)
     if not gen or not gen.get("thumbnailPath"):
         raise HTTPException(status_code=404, detail="Miniature introuvable")
-    path = await asyncio.to_thread(_resolve_existing_file, gen["thumbnailPath"])
+    extra_roots = await _project_storage_roots()
+    path = await asyncio.to_thread(_resolve_existing_file, gen["thumbnailPath"], extra_roots)
     if not path:
         raise HTTPException(status_code=404, detail="Miniature introuvable sur disque")
     media_type, _ = mimetypes.guess_type(str(path))
-    return FileResponse(path=path, media_type=media_type or "image/jpeg")
+    resolved_type = media_type or "image/jpeg"
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if resolved_type not in _SAFE_INLINE_MEDIA_TYPES:
+        headers["Content-Disposition"] = f'attachment; filename="{path.name}"'
+    return FileResponse(path=path, media_type=resolved_type, headers=headers)
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(verify_trusted_origin)])
 async def upload_file(file: UploadFile = File(...)) -> dict[str, Any]:
     """Téléverse un fichier média de référence ou source (image, vidéo, audio)."""
-    clean_name = Path(file.filename or "upload").name
-    safe_name = f"{uuid.uuid4().hex[:12]}_{clean_name}"
+    raw_name = (file.filename or "upload").replace("\\", "/")
+    base_name = Path(raw_name).name
+    sanitized = re.sub(r"[^A-Za-z0-9._-]", "_", base_name)
+    if sanitized in {"", ".", ".."}:
+        sanitized = "upload"
+    safe_name = f"{uuid.uuid4().hex[:12]}_{sanitized}"
     await asyncio.to_thread(UPLOADS_DIR.mkdir, parents=True, exist_ok=True)
     dest_path = UPLOADS_DIR / safe_name
+    tmp_path = UPLOADS_DIR / f".{safe_name}.{uuid.uuid4().hex[:8]}.tmp"
 
-    content = await file.read()
-    await asyncio.to_thread(dest_path.write_bytes, content)
+    total_size = 0
+    try:
+        with await asyncio.to_thread(open, tmp_path, "wb") as handle:
+            while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+                total_size += len(chunk)
+                if total_size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413, detail="Taille du fichier supérieure à 50 Mo"
+                    )
+                await asyncio.to_thread(handle.write, chunk)
+        await asyncio.to_thread(os.replace, tmp_path, dest_path)
+    except Exception:
+        await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
+        raise
 
     return {
         "filePath": str(dest_path.resolve()),
         "filename": safe_name,
         "url": f"/api/uploads/{safe_name}",
-        "size": len(content),
+        "size": total_size,
     }
 
 
 @router.get("/uploads/{filename}")
 async def get_uploaded_file(filename: str) -> FileResponse:
     """Sert un fichier téléversé."""
-    clean_name = Path(filename).name
-    path = UPLOADS_DIR / clean_name
+    normalized = filename.replace("\\", "/")
+    clean_name = Path(normalized).name
+    if clean_name != filename or clean_name in {"", ".", ".."}:
+        raise HTTPException(status_code=400, detail="Nom de fichier invalide")
+
+    uploads_root = await asyncio.to_thread(UPLOADS_DIR.resolve)
+    path = await asyncio.to_thread(lambda: (uploads_root / clean_name).resolve())
+    if not path.is_relative_to(uploads_root):
+        raise HTTPException(status_code=400, detail="Chemin de fichier invalide")
+
     exists = await asyncio.to_thread(path.is_file)
     if not exists:
         raise HTTPException(status_code=404, detail="Fichier introuvable")
     media_type, _ = mimetypes.guess_type(str(path))
-    return FileResponse(path=path, media_type=media_type or "application/octet-stream")
+    resolved_type = media_type or "application/octet-stream"
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if resolved_type not in _SAFE_INLINE_MEDIA_TYPES:
+        headers["Content-Disposition"] = f'attachment; filename="{clean_name}"'
+    return FileResponse(path=path, media_type=resolved_type, headers=headers)
 
 
 # --- Brand Kits ---
@@ -317,10 +401,26 @@ async def create_brand_kit(
 
 # --- Projects ---
 
+SYSTEM_UNCATEGORIZED_PROJECT_ID = "proj_uncategorized"
+
 
 @router.get("/projects", response_model=list[dict[str, Any]])
 async def list_projects() -> list[dict[str, Any]]:
-    return await _json_store.read_list(PROJECTS_FILE.name)
+    projects = await _json_store.read_list(PROJECTS_FILE.name)
+    generations = await _json_store.read_list(GENERATIONS_FILE.name)
+    has_orphan_generations = any(not g.get("projectId") for g in generations)
+    has_uncategorized = any(p.get("id") == SYSTEM_UNCATEGORIZED_PROJECT_ID for p in projects)
+
+    if has_orphan_generations and not has_uncategorized:
+        uncategorized = Project(
+            id=SYSTEM_UNCATEGORIZED_PROJECT_ID,
+            name="Non classé",
+            description="Créations existantes générées hors projet",
+            colorTag="#8AB4F8",
+        ).model_dump()
+        return [uncategorized, *projects]
+
+    return projects
 
 
 @router.post(
@@ -366,16 +466,17 @@ async def create_project(payload: ProjectCreate) -> dict[str, Any]:
     dependencies=[Depends(verify_trusted_origin)],
 )
 async def delete_project(project_id: str) -> dict[str, Any]:
-    generations = await _json_store.read_list(GENERATIONS_FILE.name)
-    if any(
-        g.get("projectId") == project_id and g.get("status") in ("pending", "running")
-        for g in generations
-    ):
-        raise HTTPException(
-            status_code=409,
-            detail="Impossible de supprimer un projet ayant des tâches en cours.",
-        )
     async with _json_store.lock_for(PROJECTS_FILE.name):
+        async with _json_store.lock_for(GENERATIONS_FILE.name):
+            generations = await _json_store.read_list_unlocked(GENERATIONS_FILE.name)
+            if any(
+                g.get("projectId") == project_id and g.get("status") in ("pending", "running")
+                for g in generations
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Impossible de supprimer un projet ayant des tâches en cours.",
+                )
         projects = await _json_store.read_list_unlocked(PROJECTS_FILE.name)
         new_projects = [p for p in projects if p.get("id") != project_id]
         if len(new_projects) == len(projects):

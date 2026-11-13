@@ -1,4 +1,4 @@
-"""Tests unitaires pour le moteur de contrats ContractEngine (Omniforge v3)."""
+"""Tests unitaires pour le moteur de contrats ContractEngine (Jeremie AI Studio v3)."""
 
 from __future__ import annotations
 
@@ -100,3 +100,18 @@ def test_validate_accepted_input_types_rejection():
     valid, err = engine.validate_accepted_input_types(capabilities, refs)
     assert valid is False
     assert "références de type 'image'" in str(err)
+
+
+def test_canvas_discipline_rejects_bool_nan_and_inf():
+    engine = ContractEngine()
+    for bad_width in (True, float("nan"), float("inf"), float("-inf")):
+        valid, _ = engine.validate_canvas_discipline(
+            {"layers": [{"id": "l1", "width": bad_width, "height": 100, "x": 0, "y": 0}]}
+        )
+        assert valid is False
+
+    for bad_coord in (False, float("nan"), float("inf")):
+        valid, _ = engine.validate_canvas_discipline(
+            {"layers": [{"id": "l1", "width": 100, "height": 100, "x": bad_coord, "y": 0}]}
+        )
+        assert valid is False

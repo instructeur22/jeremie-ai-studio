@@ -1,4 +1,4 @@
-"""Modèles de domaine Pydantic v2 pour Colab AI Studio (app/models/domain.py).
+"""Modèles de domaine Pydantic v2 pour Jeremie AI Studio (app/models/domain.py).
 
 Conformes au diagramme de classes UML et à SPECIFICATION.md §4.2.1-§4.2.4.
 """
@@ -70,6 +70,7 @@ class GenerationParameters(DomainBase):
     autoVoiceOver: bool | None = True
     steps: int | None = None
     guidanceScale: float | None = None
+    cameraMotion: str | None = None
     characterAnchors: dict[str, Any] | None = None
     agentEnabled: bool | None = None
     enginePreference: EnginePreference | None = None
@@ -84,6 +85,18 @@ class GenerationParameters(DomainBase):
         w, h = map(int, clean.split(":"))
         if w <= 0 or h <= 0:
             raise ValueError(f"Dimensions du ratio strictement positives requises : '{v}'")
+        return clean
+
+    @field_validator("cameraMotion")
+    @classmethod
+    def validate_camera_motion(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        clean = v.strip().lower()
+        if not clean:
+            return None
+        if len(clean) > 64 or not re.match(r"^[a-z0-9_-]+$", clean):
+            raise ValueError(f"Mouvement de caméra invalide : '{v}'")
         return clean
 
     def validate(self) -> bool:

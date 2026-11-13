@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Serveur MCP (Model Context Protocol) JSON-RPC 2.0 via stdio pour Colab AI Studio.
+"""Serveur MCP (Model Context Protocol) JSON-RPC 2.0 via stdio pour Jeremie AI Studio.
 
 Permet à n'importe quel agent IA (Claude Desktop, Antigravity, Cursor, Windsurf)
-de piloter directement Colab AI Studio en local (estimation GPU/VRAM, génération vidéo
+de piloter directement Jeremie AI Studio en local (estimation GPU/VRAM, génération vidéo
 chaînée, génération image, matrice 4 angles caméra, upscaling 4K, fiches personnages @Nom).
 """
 
@@ -13,7 +13,7 @@ import json
 import os
 import sys
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 STUDIO_API_BASE = os.environ.get("COLAB_STUDIO_API_URL", "http://127.0.0.1:8000")
 
@@ -37,7 +37,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "colab_generate_video",
-        "description": "Lance une génération vidéo simple ou chaînée sur Colab AI Studio.",
+        "description": "Lance une génération vidéo simple ou chaînée sur Jeremie AI Studio.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -55,7 +55,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "colab_generate_image",
-        "description": "Lance une génération d'image locale sur Colab AI Studio.",
+        "description": "Lance une génération d'image locale sur Jeremie AI Studio.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -124,7 +124,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     },
     {
         "name": "colab_list_characters",
-        "description": "Liste tous les personnages enregistrés dans Colab AI Studio.",
+        "description": "Liste tous les personnages enregistrés dans Jeremie AI Studio.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -159,14 +159,16 @@ def _api_request(method: str, path: str, body: dict[str, Any] | None = None) -> 
         }
         conn.request(method, path, body=data, headers=headers)
         resp = conn.getresponse()
-        raw = resp.read().decode("utf-8")
+        raw = resp.read().decode("utf-8", errors="replace")
+        if resp.status >= 400:
+            raise RuntimeError(f"Erreur HTTP {resp.status}: {raw[:300]}")
         return json.loads(raw)
     finally:
         conn.close()
 
 
 def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    """Exécute un outil MCP contre l'API locale de Colab AI Studio."""
+    """Exécute un outil MCP contre l'API locale de Jeremie AI Studio."""
     try:
         if name == "colab_estimate_workload":
             res = _api_request(
@@ -264,7 +266,15 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
         elif name == "colab_list_characters":
             res = _api_request("GET", "/api/characters")
         elif name == "colab_list_generations":
-            res = _api_request("GET", "/api/generations")
+            query_params: dict[str, str] = {}
+            for key in ("mediaType", "minRating", "tag", "q"):
+                val = args.get(key)
+                if val is not None and str(val).strip() != "":
+                    query_params[key] = str(val).strip()
+            path = "/api/generations"
+            if query_params:
+                path = f"{path}?{urlencode(query_params)}"
+            res = _api_request("GET", path)
         else:
             return {
                 "isError": True,
@@ -327,7 +337,14 @@ def main() -> None:
             continue
         try:
             msg = json.loads(trimmed)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as exc:
+            err_resp = {
+                "jsonrpc": "2.0",
+                "id": None,
+                "error": {"code": -32700, "message": f"Parse error: {exc}"},
+            }
+            sys.stdout.write(json.dumps(err_resp, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
             continue
         resp = process_jsonrpc_message(msg)
         if resp is not None:

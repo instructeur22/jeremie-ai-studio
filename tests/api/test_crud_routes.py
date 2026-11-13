@@ -211,9 +211,9 @@ async def test_projects_crud_and_storage_path_validation(test_env, tmp_path):
     assert (await client.delete(f"/api/projects/{p_id}")).status_code == 404
 
 
-async def test_generation_file_and_thumbnail_serving(test_env, tmp_path):
-    client, store, _, _ = test_env
-    f, t = tmp_path / "img.png", tmp_path / "thumb.jpg"
+async def test_generation_file_and_thumbnail_serving(test_env):
+    client, store, media_store, _ = test_env
+    f, t = media_store.outputs_dir / "img.png", media_store.outputs_dir / "thumb.jpg"
     f.write_bytes(b"PNGDATA")
     t.write_bytes(b"JPGDATA")
     await store.write_list(
