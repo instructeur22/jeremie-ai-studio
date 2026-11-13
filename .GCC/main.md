@@ -12,6 +12,7 @@
 - **2026-10-24** : Validation formelle et fusion sur `main` de la PR #10 par Léandre (Plan 01/05 : Socle FastAPI, Modèles de domaine, Persistance atomique JSON & médias, Extracteur Brand Kit avec anti-SSRF/anti-DNS rebinding, Routes CRUD documentaires) avec score Greptile 5/5, 0 issue bloquante, budget < 2000 LoC respecté et 100% des tests verts (`19156a6`).
 - **2026-11-13** : Fusion sur `main` de la PR #12 (`feat/backend-rebrand-camera-motion`, commit `873ab4f` -> merge `8f61381`, release `v1.1.0`) apportant `cameraMotion`, le durcissement worker/uploads et la sérialisation MCP.
 - **2026-11-13** : Fusion complète sur `main` (`f977c6f`) et archivage confirmé par le mainteneur de la refonte UI Google Flow (`plan_refonte_ui_flow.md` via PRs [#13](https://github.com/instructeur22/jeremie-ai-studio/pull/13), [#17](https://github.com/instructeur22/jeremie-ai-studio/pull/17), [#18](https://github.com/instructeur22/jeremie-ai-studio/pull/18), [#19](https://github.com/instructeur22/jeremie-ai-studio/pull/19), [#20](https://github.com/instructeur22/jeremie-ai-studio/pull/20) et [#21](https://github.com/instructeur22/jeremie-ai-studio/pull/21) ; `187` pytest + `20` fichiers / `143` tests Vitest verts sur `main`).
+- **2026-11-13** : Fusion sur `main` de la PR [#23](https://github.com/instructeur22/jeremie-ai-studio/pull/23) (`fix/minimax-video-25-steps`, commit `120f90c` -> merge `e54e2ed`) restaurant la qualité vidéo MiniMax H3 à **25 steps** par défaut (désactivation conditionnelle du LoRA Turbo 8 steps au-delà de 8 steps dans le worker, `DEFAULT_PARAMS.steps = 25` dans le dock et tests unitaires dédiés ; `210` pytest + `145` tests Vitest verts sur `main`).
 
 ## 🎯 Objective
 
@@ -70,6 +71,10 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Context** : Après rétro-ingénierie CDP (`http://127.0.0.1:9223`) de `flow.google.com`, alignement exact sur la `flow-prompt-box`, le rail gauche rétractable (`FlowNavRail`), le menu `+` à 3 colonnes (`FlowAddMenu`) et la vue dédiée `Personnages` (`FlowCharactersView`), tout en conservant `CharactersModal` depuis le panneau `Ingrédients`.
   - **Discarded Options** : Supprimer `CharactersModal` (rejeté pour conserver l'accès rapide à 1 clic depuis `Ingrédients -> + Gérer`) ou dupliquer les descriptions des 6 archétypes entre la modale et la vue dédiée (rejeté pour zéro duplication).
   - **Rationale** : Centralisation des constantes `CHARACTER_ARCHETYPES`, `VOICE_STYLE_OPTIONS` et `resolveCharacterSheetSrc` dans `frontend/src/components/characters/characterArchetypes.ts` ; séparation stricte Accueil (`ProjectsHome` seul) / Projet (`FlowNavRail` + contenu + `FloatingPromptDock` + `StudioSidePanel`) et remplacement complet des derniers emojis/couleurs codées en dur (`SearchAndFilterBar`, `FloatingPromptDock`) par des icônes `lucide-react` et des jetons sémantiques.
+- **2026-11-13** : Restauration de la qualité 20–25 steps par défaut pour la génération vidéo MiniMax H3 (`minimax-h3`, PR #23).
+  - **Context** : Les vidéos générées présentaient une moindre stabilité temporelle malgré 24 fps natifs (`gen_7ee1dcb827.mp4`) car `DEFAULT_PARAMS` n'envoyait pas `steps` et les 4 branches MiniMax H3 de `app/colab_worker/server.py` forçaient le switch LoRA Turbo 8 steps (`140:139` en T2V, `105:126` en I2V) à `True`.
+  - **Discarded Options** : Supprimer complètement le support du LoRA Turbo 8 steps (rejeté afin de préserver le mode rapide lorsque l'utilisateur règle explicitement `steps <= 8`) ou modifier uniquement l'UI sans câbler `effective_steps` dans les workflows ComfyUI vidéo (rejeté car inopérant côté inférence).
+  - **Rationale** : `resolve_effective_steps` et `configure_minimax_h3_graph` activent le switch Turbo LoRA uniquement si `effective_steps <= 8` et le désactivent sinon en injectant `[9, 50]` dans les nœuds base (`140:137` / `105:124`) avec défaut `25` partagé dans `DEFAULT_PARAMS` et `FineSettingsPopover` (bornes `[8, 50]`, masqué hors modes `image`/`video`), plus normalisation via `_COMFYUI_DIR`.
 
 ## 🌿 Active Branches / Plans
 
@@ -90,12 +95,12 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 📈 Current Status
 
-- **Session du 2026-11-13 (Clôture & Archivage Refonte Google Flow)** : toutes les Pull Requests (#12, #13, #17, #18, #19, #20, #21) sont fusionnées sur `main` (`f977c6f`). Validation complète post-fusion exécutée directement sur `main` : `py_compile + ruff` OK, `tsc --noEmit` (`0` erreur), `eslint src/ --max-warnings=0` (`0` warning), `pytest tests/ -q` (`187 passed in 28.15s`), `vitest --run` (`Test Files 20 passed (20)`, `Tests 143 passed (143)`). Les 7 branches locales fusionnées ont été nettoyées et [plan_refonte_ui_flow.md](branches/plan_refonte_ui_flow.md) archivé après confirmation écrite du mainteneur.
+- **Session du 2026-11-13 (Correctif MiniMax H3 25 steps — PR #23)** : PR [#23](https://github.com/instructeur22/jeremie-ai-studio/pull/23) (`fix/minimax-video-25-steps`, `120f90c`) fusionnée sur `main` (`e54e2ed`). Validation complète post-fusion exécutée directement sur `main` : `py_compile + ruff` OK (`All checks passed!`), `tsc --noEmit` (`0` erreur), `eslint src/ --max-warnings=0` (`0` warning), `pytest tests/ -q` (`210 passed in 28.87s`), `npm --prefix frontend test -- --run` (`Test Files 20 passed (20)`, `Tests 145 passed (145)`). Build frontend régénéré (`frontend/dist`) et services systemd locaux `jeremie-worker`, `jeremie-frontend`, `jeremie-backend` actifs.
 
-- ✅ Terminé : Socle complet Jeremie AI Studio & Refonte Google Flow Lots 1 & 2 sur `main` (`f977c6f`) ; plan `plan_refonte_ui_flow.md` archivé ; branches locales nettoyées.
-- 🔄 En cours : Aucun chantier actif bloqué en local.
-- ⏳ En attente : Prochaines évolutions produit ou fusion de cette PR d'archivage `.GCC/` dans `main`.
+- ✅ Terminé : Socle complet Jeremie AI Studio, Refonte Google Flow Lots 1 & 2 (`f977c6f`), archivage `plan_refonte_ui_flow.md` (PR #22, `08fae24`) et correctif qualité vidéo MiniMax H3 25 steps sur `main` (`e54e2ed`).
+- 🔄 En cours : Synchronisation documentaire `.GCC/` sur `main`.
+- ⏳ En attente : Prochaines évolutions produit ou revue des PRs Dependabot après validation vidéo utilisateur en 25 steps.
 
 ## 👉 Next Session Direction
 
-Démarrer la prochaine itération fonctionnelle ou revue des PRs Dependabot depuis un `main` proprement synchronisé.
+Partir de `main` synchronisé après validation visuelle par le mainteneur du rendu vidéo MiniMax H3 à 25 steps sur l'application Electron.
