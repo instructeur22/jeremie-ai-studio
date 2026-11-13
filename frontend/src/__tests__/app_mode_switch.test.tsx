@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, act } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { AppModeSwitch } from '../components/header/AppModeSwitch';
 import { TopNavBar } from '../components/header/TopNavBar';
@@ -12,6 +12,7 @@ vi.mock('../services/apiClient', () => ({
     getHealth: vi.fn(),
     listProjects: vi.fn(),
     listGenerations: vi.fn(),
+    listCharacters: vi.fn(),
     toggleFavorite: vi.fn(),
     cancelTask: vi.fn(),
     subscribeTaskStatus: vi.fn(),
@@ -70,41 +71,44 @@ describe('AppModeSwitch Component', () => {
       platform: 'linux',
     };
 
-    const handleChange = vi.fn();
-    render(<AppModeSwitch mode="Studio" onChange={handleChange} />);
+    try {
+      const handleChange = vi.fn();
+      render(<AppModeSwitch mode="Studio" onChange={handleChange} />);
 
-    const agentsTab = screen.getByTestId('app-mode-agents');
-    fireEvent.click(agentsTab);
+      const agentsTab = screen.getByTestId('app-mode-agents');
+      fireEvent.click(agentsTab);
 
-    expect(handleChange).toHaveBeenCalledWith('Agents');
-    expect(mockSwitchMode).toHaveBeenCalledWith('Agents');
-
-    delete window.electron;
+      expect(handleChange).toHaveBeenCalledWith('Agents');
+      expect(mockSwitchMode).toHaveBeenCalledWith('Agents');
+    } finally {
+      delete window.electron;
+    }
   });
 });
 
-describe('TopNavBar with AppModeSwitch Integration', () => {
-  it('renders the mode switcher when onAppModeChange prop is provided', async () => {
-    const handleModeChange = vi.fn();
+afterEach(() => {
+  delete window.electron;
+  localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+  vi.clearAllMocks();
+});
+
+describe('TopNavBar unified Studio header (no Agents tab)', () => {
+  it('does not render app-mode-switch in TopNavBar', async () => {
     render(
       <TopNavBar
         favoritesOnly={false}
         onToggleFavorites={vi.fn()}
-        appMode="Studio"
-        onAppModeChange={handleModeChange}
       />
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('app-mode-switch')).toBeInTheDocument();
+      expect(screen.queryByTestId('app-mode-switch')).not.toBeInTheDocument();
     });
-
-    fireEvent.click(screen.getByTestId('app-mode-agents'));
-    expect(handleModeChange).toHaveBeenCalledWith('Agents');
   });
 });
 
-describe('App Multi-View Integration [ Studio | Agents ]', () => {
+describe('App unified Studio view', () => {
   const mockGen: Generation = {
     id: 'gen_mode_1',
     status: 'completed',
@@ -152,71 +156,31 @@ describe('App Multi-View Integration [ Studio | Agents ]', () => {
     vi.mocked(apiClient.listProjects).mockResolvedValue([]);
     vi.mocked(apiClient.listModels).mockResolvedValue([]);
     vi.mocked(apiClient.listBrandKits).mockResolvedValue([]);
+    vi.mocked(apiClient.listCharacters).mockResolvedValue([]);
     vi.mocked(apiClient.listGenerations).mockResolvedValue([mockGen]);
   });
 
-  it('renders Studio view by default and switches to Agents view on click', async () => {
+  it('renders ProjectsHome then opens project Studio view and CharactersModal from Ingrédients -> Gérer', async () => {
     render(<App />);
+
+    const uncategorizedCard = await screen.findByTestId('project-card-proj_uncategorized');
+    expect(screen.queryByTestId('floating-prompt-dock')).not.toBeInTheDocument();
+    fireEvent.click(uncategorizedCard);
 
     await waitFor(() => {
       expect(screen.getByText('Concept art of an autonomous agent swarm')).toBeInTheDocument();
     });
 
-    // En mode Studio, le canevas Agents n'est pas affiché
     expect(screen.queryByTestId('agents-workspace-view')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('app-mode-switch')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /Basculer Agent/i })).toBeInTheDocument();
 
-    // Clic sur l'onglet Agents
-    const agentsTab = screen.getByTestId('app-mode-agents');
-    fireEvent.click(agentsTab);
-
-    // En mode Agents, l'espace de travail Agents est affiché et la galerie Studio est masquée
-    await waitFor(() => {
-      expect(screen.getByTestId('agents-workspace-view')).toBeInTheDocument();
-      expect(screen.getByText('CanvasAreaV3 — Espace de Composition Mini Design')).toBeInTheDocument();
-      expect(screen.queryByText('Concept art of an autonomous agent swarm')).not.toBeInTheDocument();
-    });
-
-    // Rebascule vers Studio
-    const studioTab = screen.getByTestId('app-mode-studio');
-    fireEvent.click(studioTab);
+    fireEvent.click(screen.getByTestId('toggle-ingredients-panel-btn'));
+    const manageBtn = await screen.findByTestId('manage-characters-btn');
+    fireEvent.click(manageBtn);
 
     await waitFor(() => {
-      expect(screen.queryByTestId('agents-workspace-view')).not.toBeInTheDocument();
-      expect(screen.getByText('Concept art of an autonomous agent swarm')).toBeInTheDocument();
-    });
-  });
-
-  it('synchronizes reactive mode changes from Electron IPC events', async () => {
-    let modeListener: ((mode: 'Studio' | 'Agents') => void) | null = null;
-    window.electron = {
-      switchMode: vi.fn().mockResolvedValue(undefined),
-      getAppMode: vi.fn().mockResolvedValue('Studio'),
-      onModeChanged: vi.fn().mockImplementation((cb) => {
-        modeListener = cb;
-        return () => {
-          modeListener = null;
-        };
-      }),
-      getSystemStatus: vi.fn().mockResolvedValue({ fastapi: true, port: 8000 }),
-      platform: 'linux',
-    };
-
-    render(<App />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Concept art of an autonomous agent swarm')).toBeInTheDocument();
-    });
-
-    // Déclenchement d'un événement externe Electron IPC (ex: raccourci clavier global ou message menu)
-    expect(modeListener).not.toBeNull();
-    act(() => {
-      if (modeListener) {
-        modeListener('Agents');
-      }
-    });
-
-    await waitFor(() => {
-      expect(screen.getByTestId('agents-workspace-view')).toBeInTheDocument();
+      expect(screen.getByText(/Nouveau personnage/i)).toBeInTheDocument();
     });
   });
 });
