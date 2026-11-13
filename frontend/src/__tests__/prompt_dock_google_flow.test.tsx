@@ -180,19 +180,20 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
     const submitBtn = screen.getByRole('button', { name: /Submit/i });
     fireEvent.click(submitBtn);
 
-      await waitFor(() => {
-        expect(mockSubmit).toHaveBeenCalledWith(
-          expect.objectContaining({
-            prompt: 'Epic drone shot of cyberpunk neon city',
-            parameters: expect.objectContaining({
-              agentEnabled: true,
-              enginePreference: 'local',
-              activeInstructionIds: ['inst-1'],
-            }),
+    await waitFor(() => {
+      expect(mockSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prompt: 'Epic drone shot of cyberpunk neon city',
+          parameters: expect.objectContaining({
+            steps: 25,
+            agentEnabled: true,
+            enginePreference: 'local',
+            activeInstructionIds: ['inst-1'],
           }),
-        );
-      });
+        }),
+      );
     });
+  });
 
   it('sanitizes unsafe brand kit logo URLs in FlowAddMenu and disables submit without model', async () => {
     const unsafeKit: BrandKit = {

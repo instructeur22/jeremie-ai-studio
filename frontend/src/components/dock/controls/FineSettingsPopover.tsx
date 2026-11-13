@@ -14,12 +14,13 @@ interface FineSettingsPopoverProps {
 export const FineSettingsPopover: React.FC<FineSettingsPopoverProps> = ({
   negativePrompt = '',
   onNegativePromptChange,
-  steps = 20,
+  steps = 25,
   onStepsChange,
   guidanceScale = 7.5,
   onGuidanceScaleChange,
 }) => {
   const [open, setOpen] = useState(false);
+  const clampedSteps = Math.max(8, Math.min(50, Number.isFinite(steps) ? Math.round(steps) : 25));
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -30,7 +31,7 @@ export const FineSettingsPopover: React.FC<FineSettingsPopoverProps> = ({
           className="h-8 px-2.5 rounded-pill text-xs font-medium border border-border-subtle bg-surface-card hover:bg-surface-hover text-content-secondary hover:text-content-primary flex items-center gap-1.5 transition-colors select-none"
         >
           <SlidersHorizontal className="w-3.5 h-3.5 text-content-muted" />
-          <span className="hidden sm:inline">Experts</span>
+          <span className="hidden sm:inline">{onStepsChange ? `Experts · ${clampedSteps}` : 'Experts'}</span>
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -64,13 +65,13 @@ export const FineSettingsPopover: React.FC<FineSettingsPopoverProps> = ({
 
           {onStepsChange && (
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[11px] text-content-secondary">Étapes (Steps : {steps})</span>
+              <span className="text-[11px] text-content-secondary">Étapes (Steps : {clampedSteps})</span>
               <input
                 type="range"
-                aria-label={`Étapes : ${steps}`}
-                min={10}
+                aria-label={`Étapes : ${clampedSteps}`}
+                min={8}
                 max={50}
-                value={steps}
+                value={clampedSteps}
                 onChange={(e) => onStepsChange(Number(e.target.value))}
                 className="w-32 accent-accent-focus cursor-pointer"
               />

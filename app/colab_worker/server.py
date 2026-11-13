@@ -20,6 +20,7 @@ import contextlib
 import hmac
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -708,6 +709,97 @@ class ChatCancelRequest(BaseModel):
     requestId: str
 
 
+_MINIMAX_GRAPH_NODES: dict[str, dict[str, str]] = {
+    "t2v": {
+        "prompt_node": "140:131",
+        "prompt_key": "prompt",
+        "seed_node": "140:129",
+        "duration_node": "140:133",
+        "switch_node": "140:139",
+        "base_steps_node": "140:137",
+        "turbo_steps_node": "140:138",
+    },
+    "i2v": {
+        "prompt_node": "105:104",
+        "prompt_key": "prompt",
+        "seed_node": "105:15",
+        "duration_node": "105:111",
+        "switch_node": "105:126",
+        "base_steps_node": "105:124",
+        "turbo_steps_node": "105:125",
+    },
+}
+
+
+def resolve_effective_steps(
+    parameters: dict[str, Any] | None,
+    fallback_steps: int | None,
+    *,
+    default: int = 25,
+    min_steps: int = 1,
+    max_steps: int = 50,
+) -> int:
+    """Résout le nombre d'étapes de débruitage avec repli déterministe à 25."""
+    candidates: tuple[Any, Any] = (
+        parameters.get("steps") if isinstance(parameters, dict) else None,
+        fallback_steps,
+    )
+    for raw in candidates:
+        if raw is None or isinstance(raw, bool):
+            continue
+        try:
+            val = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(val):
+            continue
+        parsed = int(round(val))
+        if parsed > 0:
+            return max(min_steps, min(max_steps, parsed))
+    return max(min_steps, min(max_steps, default))
+
+
+def _set_node_input(graph: dict[str, Any], node_id: str, key: str, value: Any) -> None:
+    """Affecte une entrée de nœud ComfyUI si la structure du nœud est valide."""
+    node = graph.get(node_id)
+    if isinstance(node, dict):
+        inputs = node.get("inputs")
+        if isinstance(inputs, dict):
+            inputs[key] = value
+
+
+def configure_minimax_h3_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    seed: int,
+    duration_sec: float,
+    ratio_str: str,
+    prefix: str,
+    effective_steps: int = 25,
+    image_filename: str | None = None,
+) -> None:
+    """Paramètre un graphe ComfyUI MiniMax H3 (T2V ou I2V) et pilote le switch Turbo/Qualité."""
+    spec = _MINIMAX_GRAPH_NODES["i2v" if image_filename else "t2v"]
+    clamped_steps = max(1, min(50, int(effective_steps)))
+
+    _set_node_input(graph, spec["prompt_node"], spec["prompt_key"], prompt)
+    if image_filename:
+        _set_node_input(graph, "114", "image", image_filename)
+    _set_node_input(graph, spec["duration_node"], "value", duration_sec)
+    _set_node_input(graph, spec["seed_node"], "noise_seed", seed)
+
+    use_turbo = clamped_steps <= 8
+    _set_node_input(graph, spec["switch_node"], "value", use_turbo)
+    if use_turbo:
+        _set_node_input(graph, spec["turbo_steps_node"], "value", max(1, min(8, clamped_steps)))
+    else:
+        _set_node_input(graph, spec["base_steps_node"], "value", max(9, min(50, clamped_steps)))
+
+    _set_node_input(graph, "115", "aspect_ratio", ratio_str)
+    _set_node_input(graph, "92", "filename_prefix", prefix)
+
+
 def create_worker_app(
     model_swapper: ModelSwapper | None = None,
     storage_dir: Path | None = None,
@@ -947,25 +1039,26 @@ def create_worker_app(
                 outputs = item.get("outputs", {})
 
                 def _locate_output(raw_out: dict[str, Any], prefix: str) -> Path | None:
+                    comfy_output = _COMFYUI_DIR / "output"
                     for _nid, n_out in raw_out.items():
                         if "videos" in n_out and n_out["videos"]:
                             v = n_out["videos"][0]
                             subf = v.get("subfolder", "")
                             fn = v.get("filename", "")
-                            p = Path("/home/instructeur/ComfyUI/output") / subf / fn
+                            p = comfy_output / subf / fn
                             if p.exists():
                                 return p
                         if "images" in n_out and n_out["images"]:
                             img = n_out["images"][0]
                             subf = img.get("subfolder", "")
                             fn = img.get("filename", "")
-                            p = Path("/home/instructeur/ComfyUI/output") / subf / fn
+                            p = comfy_output / subf / fn
                             if p.exists():
                                 return p
 
                     clean_name = os.path.basename(prefix)
                     disk_matches = sorted(
-                        Path("/home/instructeur/ComfyUI/output/video").glob(f"{clean_name}*.mp4"),
+                        (comfy_output / "video").glob(f"{clean_name}*.mp4"),
                         key=lambda p: p.stat().st_mtime,
                         reverse=True,
                     )
@@ -1019,6 +1112,7 @@ def create_worker_app(
         from app.services.task_kind import should_weave_audio
 
         is_video_task = _is_video_task(payload.type, payload.modelId, AVAILABLE_MODELS)
+        effective_steps = resolve_effective_steps(payload.parameters, payload.steps, default=25)
 
         ratio = payload.parameters.get("aspectRatio", "16:9")
         ratio_map = {
@@ -1065,20 +1159,22 @@ def create_worker_app(
                 infer_scene_overview,
             )
 
-            t2v_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_T2V_Heretic_api.json")
-            i2v_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_I2V_Heretic_api.json")
-            wan22_wf_path = Path("/home/instructeur/ComfyUI/_setup/Wan22_I2V_LightX2V_api.json")
+            t2v_path = _COMFYUI_DIR / "_setup/MiniMax_H3_T2V_Heretic_api.json"
+            i2v_path = _COMFYUI_DIR / "_setup/MiniMax_H3_I2V_Heretic_api.json"
+            wan22_wf_path = _COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json"
             wan22_ready = await asyncio.to_thread(
                 lambda: "wan" in mid
                 and wan22_wf_path.is_file()
-                and Path(
-                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+                and (
+                    _COMFYUI_DIR
+                    / "models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
                 ).is_file()
-                and Path(
-                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+                and (
+                    _COMFYUI_DIR
+                    / "models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
                 ).is_file()
             )
-            comfy_input_dir = Path("/home/instructeur/ComfyUI/input")
+            comfy_input_dir = _COMFYUI_DIR / "input"
             await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
 
             total_segs = len(script_segments)
@@ -1175,34 +1271,27 @@ def create_worker_app(
                         graph["92"]["inputs"]["filename_prefix"] = seg_prefix
                 elif seg_idx == 1 or not prev_frame_filename:
                     graph = await asyncio.to_thread(_load_workflow_graph, t2v_path)
-                    if "140:131" in graph:
-                        graph["140:131"]["inputs"]["prompt"] = seg_prompt
-                    if "140:129" in graph:
-                        graph["140:129"]["inputs"]["noise_seed"] = base_seed
-                    if "140:139" in graph:
-                        graph["140:139"]["inputs"]["value"] = True
-                    if "140:133" in graph:
-                        graph["140:133"]["inputs"]["value"] = seg_dur
-                    if "115" in graph:
-                        graph["115"]["inputs"]["aspect_ratio"] = ratio_str
-                    if "92" in graph:
-                        graph["92"]["inputs"]["filename_prefix"] = seg_prefix
+                    configure_minimax_h3_graph(
+                        graph,
+                        prompt=seg_prompt,
+                        seed=base_seed,
+                        duration_sec=seg_dur,
+                        ratio_str=ratio_str,
+                        prefix=seg_prefix,
+                        effective_steps=effective_steps,
+                    )
                 else:
                     graph = await asyncio.to_thread(_load_workflow_graph, i2v_path)
-                    if "105:104" in graph:
-                        graph["105:104"]["inputs"]["prompt"] = seg_prompt
-                    if "114" in graph:
-                        graph["114"]["inputs"]["image"] = prev_frame_filename
-                    if "105:111" in graph:
-                        graph["105:111"]["inputs"]["value"] = seg_dur
-                    if "105:126" in graph:
-                        graph["105:126"]["inputs"]["value"] = True
-                    if "105:15" in graph:
-                        graph["105:15"]["inputs"]["noise_seed"] = base_seed
-                    if "115" in graph:
-                        graph["115"]["inputs"]["aspect_ratio"] = ratio_str
-                    if "92" in graph:
-                        graph["92"]["inputs"]["filename_prefix"] = seg_prefix
+                    configure_minimax_h3_graph(
+                        graph,
+                        prompt=seg_prompt,
+                        seed=base_seed,
+                        duration_sec=seg_dur,
+                        ratio_str=ratio_str,
+                        prefix=seg_prefix,
+                        effective_steps=effective_steps,
+                        image_filename=prev_frame_filename,
+                    )
 
                 try:
                     seg_out = await _submit_and_wait_comfyui(
@@ -1294,7 +1383,7 @@ def create_worker_app(
             if start_frame_ref:
                 p_i2v = _resolve_image_source(start_frame_ref)
                 if p_i2v and p_i2v.is_file():
-                    comfy_input_dir = Path("/home/instructeur/ComfyUI/input")
+                    comfy_input_dir = _COMFYUI_DIR / "input"
                     await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
                     if p_i2v.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}:
                         # Chaînage inter-plans : on part de la dernière image du plan précédent
@@ -1322,15 +1411,17 @@ def create_worker_app(
             except ValueError:
                 dur_val = 5.0
 
-            wan22_single_path = Path("/home/instructeur/ComfyUI/_setup/Wan22_I2V_LightX2V_api.json")
+            wan22_single_path = _COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json"
             use_wan22_single = await asyncio.to_thread(
                 lambda: "wan" in mid
                 and wan22_single_path.is_file()
-                and Path(
-                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+                and (
+                    _COMFYUI_DIR
+                    / "models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
                 ).is_file()
-                and Path(
-                    "/home/instructeur/ComfyUI/models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+                and (
+                    _COMFYUI_DIR
+                    / "models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
                 ).is_file()
             )
 
@@ -1364,39 +1455,32 @@ def create_worker_app(
                     graph["92"]["inputs"]["filename_prefix"] = f"video/task_{task_id}"
                 prefix = f"video/task_{task_id}"
             elif staged_i2v_img:
-                wf_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_I2V_Heretic_api.json")
+                wf_path = _COMFYUI_DIR / "_setup/MiniMax_H3_I2V_Heretic_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                if "105:104" in graph:
-                    graph["105:104"]["inputs"]["prompt"] = payload.prompt
-                if "114" in graph:
-                    graph["114"]["inputs"]["image"] = staged_i2v_img
-                if "105:111" in graph:
-                    graph["105:111"]["inputs"]["value"] = dur_val
-                if "105:126" in graph:
-                    graph["105:126"]["inputs"]["value"] = True
-                if "105:15" in graph:
-                    graph["105:15"]["inputs"]["noise_seed"] = base_seed
-                if "115" in graph:
-                    graph["115"]["inputs"]["aspect_ratio"] = ratio_str
-                if "92" in graph:
-                    graph["92"]["inputs"]["filename_prefix"] = f"video/task_{task_id}"
                 prefix = f"video/task_{task_id}"
+                configure_minimax_h3_graph(
+                    graph,
+                    prompt=payload.prompt,
+                    seed=base_seed,
+                    duration_sec=dur_val,
+                    ratio_str=ratio_str,
+                    prefix=prefix,
+                    effective_steps=effective_steps,
+                    image_filename=staged_i2v_img,
+                )
             else:
-                wf_path = Path("/home/instructeur/ComfyUI/_setup/MiniMax_H3_T2V_Heretic_api.json")
+                wf_path = _COMFYUI_DIR / "_setup/MiniMax_H3_T2V_Heretic_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                if "140:131" in graph:
-                    graph["140:131"]["inputs"]["prompt"] = payload.prompt
-                if "140:129" in graph:
-                    graph["140:129"]["inputs"]["noise_seed"] = base_seed
-                if "140:139" in graph:
-                    graph["140:139"]["inputs"]["value"] = True
-                if "140:133" in graph:
-                    graph["140:133"]["inputs"]["value"] = dur_val
-                if "115" in graph:
-                    graph["115"]["inputs"]["aspect_ratio"] = ratio_str
-                if "92" in graph:
-                    graph["92"]["inputs"]["filename_prefix"] = f"video/task_{task_id}"
                 prefix = f"video/task_{task_id}"
+                configure_minimax_h3_graph(
+                    graph,
+                    prompt=payload.prompt,
+                    seed=base_seed,
+                    duration_sec=dur_val,
+                    ratio_str=ratio_str,
+                    prefix=prefix,
+                    effective_steps=effective_steps,
+                )
         else:
             img_refs = payload.references.get("imageRefs") or []
             src_ref = img_refs[0] if img_refs else payload.references.get("startFrame")
@@ -1404,7 +1488,7 @@ def create_worker_app(
             staged_img_name = None
             p_ref = _resolve_image_source(src_ref) if src_ref else None
             if p_ref and p_ref.is_file():
-                comfy_input_dir = Path("/home/instructeur/ComfyUI/input")
+                comfy_input_dir = _COMFYUI_DIR / "input"
                 await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
                 staged_img_name = f"noctq_in_{task_id}_{p_ref.name}"
                 dest = comfy_input_dir / staged_img_name
@@ -1417,15 +1501,7 @@ def create_worker_app(
             elif src_ref:
                 logger.warning("Référence image non résolue sur le disque: %s", src_ref)
 
-            # Détermination robuste des étapes (steps) : 25 par défaut pour la haute fidélité
-            req_steps = (
-                payload.parameters.get("steps")
-                if isinstance(payload.parameters, dict) and payload.parameters.get("steps")
-                else payload.steps
-            )
-            effective_steps = int(req_steps) if req_steps and int(req_steps) > 0 else 25
-
-            # Détermination du prompt négatif avec protection anti-flou par défaut si omis
+            # Prompt négatif avec protection anti-flou par défaut si omis
             default_neg = (
                 "artifacts, blurry, soft focus, out of focus, low quality, low resolution, "
                 "washed-out colors, AI slop, deviantart, sloppy lines, rough sketch, indistinct, "
@@ -1434,14 +1510,15 @@ def create_worker_app(
             user_neg = (payload.negativePrompt or "").strip()
             effective_neg = user_neg if user_neg else default_neg
 
-            kontext_wf = Path("/home/instructeur/ComfyUI/_setup/Flux1_Kontext_Dev_Edit_api.json")
+            kontext_wf = _COMFYUI_DIR / "_setup/Flux1_Kontext_Dev_Edit_api.json"
             has_kontext = await asyncio.to_thread(
                 lambda: ("kontext" in mid or "flux" in mid)
                 and kontext_wf.is_file()
-                and Path(
-                    "/home/instructeur/ComfyUI/models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors"
+                and (
+                    _COMFYUI_DIR
+                    / "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors"
                 ).is_file()
-                and Path("/home/instructeur/ComfyUI/models/vae/ae.safetensors").is_file()
+                and (_COMFYUI_DIR / "models/vae/ae.safetensors").is_file()
             )
 
             if staged_img_name and has_kontext:
@@ -1457,9 +1534,7 @@ def create_worker_app(
                     graph["13"]["inputs"]["filename_prefix"] = f"task_{task_id}"
                 prefix = f"task_{task_id}"
             elif staged_img_name:
-                wf_path = Path(
-                    "/home/instructeur/ComfyUI/_setup/noctq/NoctQ_V4_Edit_Direct_api.json"
-                )
+                wf_path = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_Edit_Direct_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
                 if "4" in graph:
                     graph["4"]["inputs"]["image"] = staged_img_name
@@ -1473,7 +1548,7 @@ def create_worker_app(
                     graph["8"]["inputs"]["filename_prefix"] = f"task_{task_id}"
                 prefix = f"task_{task_id}"
             else:
-                wf_path = Path("/home/instructeur/ComfyUI/_setup/noctq/NoctQ_V4_api.json")
+                wf_path = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
                 if "4" in graph:
                     graph["4"]["inputs"]["prompt"] = payload.prompt

@@ -200,8 +200,8 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
       <FineSettingsPopover
         negativePrompt={negativePrompt}
         onNegativePromptChange={onNegativePromptChange}
-        steps={steps}
-        onStepsChange={onStepsChange}
+        steps={mode === 'image' || mode === 'video' ? steps : undefined}
+        onStepsChange={mode === 'image' || mode === 'video' ? onStepsChange : undefined}
         guidanceScale={guidanceScale}
         onGuidanceScaleChange={onGuidanceScaleChange}
       />
