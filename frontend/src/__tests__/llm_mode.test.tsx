@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FloatingPromptDock } from '../components/dock/FloatingPromptDock';
 import { LlmChatView } from '../components/dock/LlmChatView';
+import { apiClient } from '../services/apiClient';
 import type { ModelDefinition, BrandKit } from '../types/studio';
 
 const mockModels: ModelDefinition[] = [
@@ -20,7 +21,27 @@ const mockBrandKit: BrandKit = {
 };
 
 describe('LLM Mode & FloatingPromptDock Integration (TDD)', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(apiClient, 'listAgentInstructions').mockResolvedValue([]);
+    vi.spyOn(apiClient, 'listCharacters').mockResolvedValue([]);
+    vi.spyOn(apiClient, 'estimateWorkload').mockResolvedValue({
+      mediaType: 'video',
+      modelId: 'kling-video',
+      numSegments: 1,
+      totalDurationSec: 5,
+      isChained: false,
+      estimatedSecondsGpu: 60,
+      estimatedVramGb: 12,
+      vramTotalGb: 16,
+      detectedCharacters: [],
+      detectedDialoguesCount: 0,
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   describe('LlmChatView', () => {
     it('displays external API integration banner with http://localhost:8000/v1/chat/completions and copyable snippets', () => {
@@ -63,52 +84,38 @@ describe('LLM Mode & FloatingPromptDock Integration (TDD)', () => {
       );
     }
 
-    it('switches to LLM tab, hides media conditioning tray and multimedia pills, but keeps @ Brand Kit button', () => {
+    it('does not render LLM tab in FloatingPromptDock and keeps @ Brand Kit button', () => {
       render(<ControlledDockWrapper />);
+      fireEvent.click(screen.getByTestId('dock-summary-pill'));
       fireEvent.click(screen.getByRole('tab', { name: /Video/i }));
+      expect(screen.queryByRole('tab', { name: /LLM/i })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('dock-add-btn'));
+      fireEvent.click(screen.getByTestId('toggle-refs-strip-btn'));
       expect(screen.getByText(/Start frame/i)).toBeInTheDocument();
-
-      // Switch to the 5th tab [ LLM ]
-      fireEvent.click(screen.getByRole('tab', { name: /LLM/i }));
-      expect(screen.queryByText(/Start frame/i)).not.toBeInTheDocument();
-      expect(screen.queryByText(/End frame/i)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /16:9/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /5s/i })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /@ Brand Kit/i })).toBeInTheDocument();
-    });
-
-    it('filters model selector to text/LLM models in LLM mode', async () => {
-      render(<ControlledDockWrapper />);
-      fireEvent.click(screen.getByRole('tab', { name: /LLM/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Modèle/i }));
-
-      await waitFor(() => {
-        expect(screen.getAllByText('Llama 3 8B Instruct').length).toBeGreaterThanOrEqual(1);
-        expect(screen.getByText('Qwen 2.5 7B')).toBeInTheDocument();
-        expect(screen.queryByText('Kling Video 1.5')).not.toBeInTheDocument();
-      });
     });
 
     it('preserves shallow history [H] without loss of context when switching between modes', () => {
       render(<ControlledDockWrapper />);
+      fireEvent.click(screen.getByTestId('dock-summary-pill'));
       const videoTab = screen.getByRole('tab', { name: /Video/i });
       fireEvent.click(videoTab);
 
-      const textarea = screen.getByPlaceholderText(/Describe what you want to create/i);
+      const textarea = screen.getByPlaceholderText(/Que voulez-vous créer/i);
       fireEvent.change(textarea, { target: { value: 'Epic cinematic space battle in 4K' } });
 
-      const llmTab = screen.getByRole('tab', { name: /LLM/i });
-      fireEvent.click(llmTab);
+      const imageTab = screen.getByRole('tab', { name: /Image/i });
+      fireEvent.click(imageTab);
       expect(textarea).toHaveValue('');
 
-      fireEvent.change(textarea, { target: { value: 'Draft a system prompt for video generation' } });
-      expect(textarea).toHaveValue('Draft a system prompt for video generation');
+      fireEvent.change(textarea, { target: { value: 'Concept art of a futuristic city' } });
+      expect(textarea).toHaveValue('Concept art of a futuristic city');
 
       fireEvent.click(videoTab);
       expect(textarea).toHaveValue('Epic cinematic space battle in 4K');
 
-      fireEvent.click(llmTab);
-      expect(textarea).toHaveValue('Draft a system prompt for video generation');
+      fireEvent.click(imageTab);
+      expect(textarea).toHaveValue('Concept art of a futuristic city');
     });
 
     it('submits generation with exact mode type and catches submission errors', async () => {
@@ -121,8 +128,9 @@ describe('LLM Mode & FloatingPromptDock Integration (TDD)', () => {
       );
 
       // In Image mode
+      fireEvent.click(screen.getByTestId('dock-summary-pill'));
       fireEvent.click(screen.getByRole('tab', { name: /Image/i }));
-      const textarea = screen.getByPlaceholderText(/Describe what you want to create/i);
+      const textarea = screen.getByPlaceholderText(/Que voulez-vous créer/i);
       fireEvent.change(textarea, { target: { value: 'Futuristic city' } });
 
       // Click submit
@@ -150,7 +158,7 @@ describe('LLM Mode & FloatingPromptDock Integration (TDD)', () => {
         />
       );
 
-      const textarea = screen.getByPlaceholderText(/Describe what you want to create/i);
+      const textarea = screen.getByPlaceholderText(/Que voulez-vous créer/i);
       fireEvent.change(textarea, { target: { value: 'Prompt de test pour la vidéo' } });
 
       // Click "Réduire"
@@ -158,7 +166,7 @@ describe('LLM Mode & FloatingPromptDock Integration (TDD)', () => {
       fireEvent.click(reduceBtn);
 
       // Dock is minimized: textarea is hidden, prompt preview and "Restaurer" button appear
-      expect(screen.queryByPlaceholderText(/Describe what you want to create/i)).not.toBeInTheDocument();
+      expect(screen.queryByPlaceholderText(/Que voulez-vous créer/i)).not.toBeInTheDocument();
       expect(screen.getByText('Prompt de test pour la vidéo')).toBeInTheDocument();
       const restoreBtn = screen.getByRole('button', { name: /Restaurer la fenêtre de saisie/i });
       expect(restoreBtn).toBeInTheDocument();
@@ -167,7 +175,7 @@ describe('LLM Mode & FloatingPromptDock Integration (TDD)', () => {
       fireEvent.click(restoreBtn);
 
       // Dock is restored: textarea is back with preserved prompt
-      const restoredTextarea = screen.getByPlaceholderText(/Describe what you want to create/i);
+      const restoredTextarea = screen.getByPlaceholderText(/Que voulez-vous créer/i);
       expect(restoredTextarea).toBeInTheDocument();
       expect(restoredTextarea).toHaveValue('Prompt de test pour la vidéo');
     });

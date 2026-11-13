@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FloatingPromptDock } from '../components/dock/FloatingPromptDock';
 import { apiClient } from '../services/apiClient';
@@ -67,6 +67,10 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
     });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('renders Agent switch and toggles state', async () => {
     render(
       <FloatingPromptDock
@@ -78,13 +82,13 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
 
     const agentToggle = await screen.findByRole('switch', { name: /Basculer Agent/i });
     expect(agentToggle).toBeInTheDocument();
-    expect(screen.getByText(/Agent ON/i)).toBeInTheDocument();
+    expect(agentToggle).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.click(agentToggle);
-    expect(screen.getByText(/Agent OFF/i)).toBeInTheDocument();
+    expect(agentToggle).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('renders EngineSelectorPill and allows switching engine preference', async () => {
+  it('opens Flow add popover (+) and unified settings popover (summary pill)', async () => {
     render(
       <FloatingPromptDock
         models={mockModels}
@@ -92,6 +96,32 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
         onSubmitGeneration={vi.fn()}
       />,
     );
+
+    const addBtn = await screen.findByTestId('dock-add-btn');
+    fireEvent.click(addBtn);
+    expect(screen.getByTestId('dock-add-popover')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-refs-strip-btn')).toBeInTheDocument();
+
+    const summaryPill = screen.getByTestId('dock-summary-pill');
+    fireEvent.click(summaryPill);
+    expect(screen.queryByTestId('dock-add-popover')).not.toBeInTheDocument();
+    expect(screen.getByTestId('dock-settings-popover')).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: /Mode de création/i })).toBeInTheDocument();
+  });
+
+  it('renders EngineSelectorPill when summary pill is expanded and hides LLM tab', async () => {
+    render(
+      <FloatingPromptDock
+        models={mockModels}
+        brandKits={mockBrandKits}
+        onSubmitGeneration={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('tab', { name: 'LLM' })).not.toBeInTheDocument();
+
+    const summaryPill = await screen.findByTestId('dock-summary-pill');
+    fireEvent.click(summaryPill);
 
     const pill = await screen.findByRole('button', { name: /Moteur: Local RTX 5000 Ada/i });
     expect(pill).toBeInTheDocument();
@@ -143,24 +173,47 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
     await screen.findByRole('switch', { name: /Basculer Agent/i });
 
     // Type prompt
-    const textarea = screen.getByPlaceholderText(/Describe what you want to create/i);
+    const textarea = screen.getByPlaceholderText(/Que voulez-vous créer/i);
     fireEvent.change(textarea, { target: { value: 'Epic drone shot of cyberpunk neon city' } });
 
     // Submit
     const submitBtn = screen.getByRole('button', { name: /Submit/i });
     fireEvent.click(submitBtn);
 
-    await waitFor(() => {
-      expect(mockSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({
-          prompt: 'Epic drone shot of cyberpunk neon city',
-          parameters: expect.objectContaining({
-            agentEnabled: true,
-            enginePreference: 'local',
-            activeInstructionIds: ['inst-1'],
+      await waitFor(() => {
+        expect(mockSubmit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            prompt: 'Epic drone shot of cyberpunk neon city',
+            parameters: expect.objectContaining({
+              agentEnabled: true,
+              enginePreference: 'local',
+              activeInstructionIds: ['inst-1'],
+            }),
           }),
-        }),
-      );
+        );
+      });
     });
+
+  it('sanitizes unsafe brand kit logo URLs in FlowAddMenu and disables submit without model', async () => {
+    const unsafeKit: BrandKit = {
+      ...mockBrandKits[0],
+      id: 'bk-unsafe',
+      name: 'UnsafeKit',
+      logos: [{ id: 'logo-1', filePath: 'javascript:alert(1)', label: 'Unsafe' }],
+    };
+    render(
+      <FloatingPromptDock
+        models={[]}
+        brandKits={[unsafeKit]}
+        onSubmitGeneration={vi.fn()}
+      />,
+    );
+    const textarea = await screen.findByPlaceholderText(/Que voulez-vous créer/i);
+    fireEvent.change(textarea, { target: { value: 'Prompt without model' } });
+    expect(screen.getByRole('button', { name: /Submit/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('dock-add-btn'));
+    const imgs = document.querySelectorAll('img[src^="javascript:"]');
+    expect(imgs.length).toBe(0);
   });
 });
