@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AskHelpDrawer } from '../components/header/AskHelpDrawer';
 import { FavoriteFilterToggle } from '../components/header/FavoriteFilterToggle';
 import { NotificationsPopover } from '../components/header/NotificationsPopover';
@@ -18,6 +18,11 @@ vi.mock('../services/apiClient', () => ({
 
 describe('TopNavBar and Header Components', () => {
   beforeEach(() => { vi.clearAllMocks(); });
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    vi.clearAllMocks();
+  });
 
   describe('FavoriteFilterToggle', () => {
     it('renders favorite toggle button and title', () => {
@@ -122,15 +127,84 @@ describe('TopNavBar and Header Components', () => {
   });
 
   describe('TopNavBar', () => {
-    it('renders all sections and propagates favorite toggle', async () => {
+    it('renders all sections without duplicate Projets drawer button', async () => {
       vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'colab' } as StudioConfig);
       vi.mocked(apiClient.getHealth).mockResolvedValue({ worker: { reachable: true } } as HealthResponse);
-      render(<TopNavBar favoritesOnly={false} onToggleFavorites={vi.fn()} activeProjectId={null} onSelectProject={() => {}} />);
+      render(
+        <TopNavBar
+          isProjectView={true}
+          onBackToProjectsHome={vi.fn()}
+          favoritesOnly={false}
+          onToggleFavorites={vi.fn()}
+        />
+      );
 
       await waitFor(() => { expect(screen.getByText('Image & Video')).toBeInTheDocument(); });
       expect(screen.getByRole('button', { name: /ask/i })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /projets/i })).toBeInTheDocument();
+      expect(screen.getByTestId('back-to-projects-btn')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^projets$/i })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /notifications/i })).toBeInTheDocument();
+    });
+
+    it('renders clean home header without project tools when isProjectView is false', async () => {
+      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'colab' } as StudioConfig);
+      vi.mocked(apiClient.getHealth).mockResolvedValue({ worker: { reachable: true } } as HealthResponse);
+      render(
+        <TopNavBar
+          isProjectView={false}
+          onBackToProjectsHome={vi.fn()}
+          onToggleScenebuilder={vi.fn()}
+          onToggleSidePanel={vi.fn()}
+          favoritesOnly={false}
+          onToggleFavorites={vi.fn()}
+        />
+      );
+
+      await waitFor(() => { expect(screen.getByText('Jeremie AI Studio')).toBeInTheDocument(); });
+      expect(screen.queryByTestId('back-to-projects-btn')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('toggle-scenebuilder-btn')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('toggle-ingredients-panel-btn')).not.toBeInTheDocument();
+    });
+
+    it('invokes theme, scenebuilder, and side panel toggles with aria-pressed states', async () => {
+      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'colab' } as StudioConfig);
+      vi.mocked(apiClient.getHealth).mockResolvedValue({ worker: { reachable: true } } as HealthResponse);
+      const onToggleTheme = vi.fn();
+      const onToggleScenebuilder = vi.fn();
+      const onToggleSidePanel = vi.fn();
+
+      render(
+        <TopNavBar
+          isProjectView={true}
+          activeProjectName="Mon Projet"
+          onBackToProjectsHome={vi.fn()}
+          theme="dark"
+          onToggleTheme={onToggleTheme}
+          scenebuilderOpen={true}
+          onToggleScenebuilder={onToggleScenebuilder}
+          sidePanelTab="ingredients"
+          onToggleSidePanel={onToggleSidePanel}
+          favoritesOnly={false}
+          onToggleFavorites={vi.fn()}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('theme-toggle-btn')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('theme-toggle-btn'));
+      expect(onToggleTheme).toHaveBeenCalledTimes(1);
+
+      const sbBtn = screen.getByTestId('toggle-scenebuilder-btn');
+      expect(sbBtn).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(sbBtn);
+      expect(onToggleScenebuilder).toHaveBeenCalledTimes(1);
+
+      expect(screen.getByTestId('toggle-ingredients-panel-btn')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('toggle-assistant-panel-btn')).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(screen.getByTestId('toggle-assistant-panel-btn'));
+      expect(onToggleSidePanel).toHaveBeenCalledWith('assistant');
     });
   });
 });

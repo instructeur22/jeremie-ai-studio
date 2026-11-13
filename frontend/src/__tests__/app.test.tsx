@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
 import { apiClient } from '../services/apiClient';
 import type { Generation, HealthResponse, StudioConfig } from '../types/studio';
@@ -39,12 +39,18 @@ describe('App Integration', () => {
     vi.mocked(apiClient.listGenerations).mockResolvedValue([mockGen]);
   });
 
-  it('renders app with TopNavBar, MediaGallery and opens MediaPlayerModal on card click', async () => {
+  it('renders ProjectsHome strictly alone, enters project to show MediaGallery, and opens MediaPlayerModal on card click', async () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: /Colab AI Studio/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Jeremie AI Studio/i })).toBeInTheDocument();
+
+    const uncategorizedCard = await screen.findByTestId('project-card-proj_uncategorized');
+    expect(screen.queryByTestId('media-card-gen_app_1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('floating-prompt-dock')).not.toBeInTheDocument();
+
+    fireEvent.click(uncategorizedCard);
 
     await waitFor(() => {
-      expect(screen.getByText('Image & Video')).toBeInTheDocument();
+      expect(screen.getByText('Non classé')).toBeInTheDocument();
       expect(screen.getByText('Majestic mountain landscape at sunrise')).toBeInTheDocument();
     });
 
@@ -53,5 +59,11 @@ describe('App Integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /remix/i }));
     await waitFor(() => { expect(screen.queryByRole('button', { name: /remix/i })).not.toBeInTheDocument(); });
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+    vi.clearAllMocks();
   });
 });
