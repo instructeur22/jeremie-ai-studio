@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions d’utilisation
-    url: https://github.com/personnal-agent/colab-ai-studio/discussions
+    url: https://github.com/instructeur22/jeremie-ai-studio/discussions
     about: Replace this placeholder with your project discussion or support channel.
   - name: Signalement de sécurité privé
-    url: https://github.com/personnal-agent/colab-ai-studio/security/advisories/new
+    url: https://github.com/instructeur22/jeremie-ai-studio/security/advisories/new
     about: Replace this placeholder with your private security reporting URL.

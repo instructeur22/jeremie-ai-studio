@@ -1,6 +1,6 @@
-# Gouvernance du Dépôt GitHub — Colab AI Studio
+# Gouvernance du Dépôt GitHub — Jeremie AI Studio
 
-Ce document régit les règles d'automatisation, le cycle de vie des signalements (*issues*), les règles des propositions de modifications (*pull requests*), les publications (*releases*) et la gestion des dépendances sur GitHub pour **Colab AI Studio**. Il constitue la référence lisible par les humains et les agents IA de la configuration active dans `.github/`.
+Ce document régit les règles d'automatisation, le cycle de vie des signalements (*issues*), les règles des propositions de modifications (*pull requests*), les publications (*releases*) et la gestion des dépendances sur GitHub pour **Jeremie AI Studio**. Il constitue la référence lisible par les humains et les agents IA de la configuration active dans `.github/`.
 
 ---
 

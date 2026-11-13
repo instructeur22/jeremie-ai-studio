@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Git Hook: pre-push
-# Barrière avant synchronisation vers origin pour Colab AI Studio :
+# Barrière avant synchronisation vers origin pour Jeremie AI Studio :
 #   1. Scan gitleaks de l'historique complet (_common/detect-secrets.sh, mode history)
 #   2. Exécution des tests unitaires (timeout 5 min) via _common/run-tests.sh
 #   3. Quality Gate complète sur le dépôt entier : QUALITY_GATE_SCOPE=full .githooks/pre-commit

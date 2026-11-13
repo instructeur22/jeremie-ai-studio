@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Git Hook: commit-msg
-# Valide le format Conventional Commits pour Colab AI Studio
+# Valide le format Conventional Commits pour Jeremie AI Studio
 # Format requis : type(scope): description ou type(scope)!: description
 # Types autorisés : feat, fix, chore, docs, refactor, test, ci, perf, build, style, revert
 
