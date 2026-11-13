@@ -56,7 +56,7 @@ npm error A complete log of this run can be found in: /home/vercel-sandbox/.npm/
 
 ```text
 
-> colab-ai-studio-frontend@0.1.0 build
+> jeremie-ai-studio-frontend@0.1.0 build
 > tsc && vite build
 
 vite v6.4.5 building for production...
@@ -74,11 +74,11 @@ dist/assets/index-FJ2Dz8uL.js   350.06 kB │ gzip: 103.80 kB
 
 ```text
 
-> colab-ai-studio-frontend@0.1.0 test
+> jeremie-ai-studio-frontend@0.1.0 test
 > vitest --run
 
 
- RUN  v4.1.12 /home/vercel-sandbox/workspace/repos/github.com/personnal-agent/colab-ai-studio/frontend
+ RUN  v4.1.12 /home/vercel-sandbox/workspace/repos/github.com/personnal-agent/jeremie-ai-studio/frontend
 
 
  Test Files  9 passed (9)
@@ -111,11 +111,11 @@ dist/assets/index-FJ2Dz8uL.js   350.06 kB │ gzip: 103.80 kB
 [0;32m  ✓ Tests Python validés.[0m
 [0;34m  Exécution des tests Frontend (npm test)...[0m
 
-> colab-ai-studio-frontend@0.1.0 test
+> jeremie-ai-studio-frontend@0.1.0 test
 > vitest --run
 
 
- RUN  v4.1.12 /home/vercel-sandbox/workspace/repos/github.com/personnal-agent/colab-ai-studio/frontend
+ RUN  v4.1.12 /home/vercel-sandbox/workspace/repos/github.com/personnal-agent/jeremie-ai-studio/frontend
 
 
  Test Files  9 passed (9)
@@ -246,7 +246,7 @@ found 0 vulnerabilities
 
   Exécution du linter Frontend (zéro warning toléré)...
 
-> colab-ai-studio-frontend@0.1.0 lint
+> jeremie-ai-studio-frontend@0.1.0 lint
 > eslint src/ --max-warnings=0
 
 [0;32m  ✓ Contrôles Frontend validés.[0m
@@ -365,3 +365,93 @@ Commande : `/home/vercel-sandbox/runtime/venv/bin/python /home/vercel-sandbox/wo
 Review spacing check passed: no repeated whitespace in 28 cited source lines (Markdown indentation preserved).
 ```
 Les deux validateurs documentaires ont été réexécutés après correction, mêmes sorties, exit 0. `git diff --check` : sortie vide, exit 0. Bilan du nouveau lot : première session interrompue sans résultat, puis 3 remarques (2 majeures/1 mineure) corrigées, puis 9 mineures (1 corrigée/8 non reproduites). Aucune passe zéro finding revendiquée pour ce lot. Livraison autorisée sur la même PR ; preuve de publication et nouveaux résultats des hooks dans le registre externe.
+
+
+## 2026-11-12 — Refonte UI façon Google Flow (Thème Sombre/Clair, Accueil Projets, Dock Progressif, Caméra, Ingrédients & Assistant)
+
+- **Date**: 2026-11-12
+- **Target**: `app/api/routes_crud.py`, `frontend/src/index.css`, `frontend/tailwind.config.js`, `frontend/src/hooks/useTheme.ts`, `frontend/src/components/projects/ProjectsHome.tsx`, `frontend/src/components/dock/controls/CameraMotionPill.tsx`, `frontend/src/components/studio/StudioSidePanel.tsx`, `frontend/src/components/header/TopNavBar.tsx`, `frontend/src/components/dock/FloatingPromptDock.tsx`, `frontend/src/components/gallery/MediaCard.tsx`, `frontend/src/App.tsx`, `frontend/src/__tests__/flow_ui_refonte.test.tsx`
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  $ python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check .
+  All checks passed!
+
+  $ (cd frontend && npx tsc --noEmit)
+  (0 errors)
+
+  $ (cd frontend && npx eslint --max-warnings=0 src/)
+  (0 errors, 0 warnings)
+
+  $ npx --prefix frontend depcruise frontend/src --config .dependency-cruiser.cjs
+  ✔ no dependency violations found (88 modules, 317 dependencies cruised)
+
+  $ /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q
+  180 passed in 38.21s
+
+  $ npm --prefix frontend test -- --run
+  Test Files  19 passed (19)
+       Tests  133 passed (133)
+  ```
+
+### Run: 2026-11-13 — Lots 1 & 2 Refonte Google Flow + Validation complète pre-push
+- **Date**: 2026-11-13
+- **Target**: Lots 1 & 2 (`App.tsx`, `TopNavBar.tsx`, `CharactersModal.tsx`, `characterArchetypes.ts`, `FlowCharactersView.tsx`, `FlowNavRail.tsx`, `FlowAddMenu.tsx`, `FloatingPromptDock.tsx`, `PromptEditorWithChip.tsx`, `MediaGallery.tsx`, `SearchAndFilterBar.tsx`, `index.html`, `index.css`, tests Vitest associés)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  $ PATH="/home/instructeur/.venvs/colab-ai-studio/bin:$PATH" .githooks/pre-push
+  [1/3] gitleaks 8.24.0 — 91 commits scanned, no leaks found
+  [2/3] pytest : 180 passed in 34.68s
+        vitest : Test Files  20 passed (20), Tests  138 passed (138)
+  [3/3] QUALITY_GATE_SCOPE=full .githooks/pre-commit :
+        All checks passed! (py_compile + ruff)
+        npm audit high/critical (--omit=dev) : found 0 vulnerabilities
+        npx tsc --noEmit : 0 error
+        dependency-cruiser : ✔ no dependency violations found (93 modules, 341 dependencies cruised)
+        eslint src/ --max-warnings=0 : 0 error, 0 warning
+        Semgrep SAST : ✓ Scan SAST Semgrep validé (0 vulnérabilité).
+        verify_workflows.py : ✓ Invariants des workflows GitHub validés.
+  ✅ Pré-push validé (gitleaks history + tests + Quality Gate full). Envoi vers origin autorisé.
+
+  Vérification navigateur (http://127.0.0.1:5173) :
+  - Accueil Projets isolé sans dock ni rail ; espace projet avec FlowNavRail (224px / 68px), FlowAddMenu 3 colonnes, FlowCharactersView (6 archétypes + fallback SVG sans image brisée) et SearchAndFilterBar sans emoji en thème sombre sémantique.
+  - Contrôle visuel final sur capture (final_step_33.png) : bouton Submit entièrement cadré dans FloatingPromptDock à 1920x1200 et 1024x768, 0 erreur JS console.
+  ```
+
+### Run: 2026-11-13 — Correctifs revue locale (`code-reviewer` + `react-reviewer`)
+- **Date**: 2026-11-13
+- **Target**: `app/models/domain.py`, `app/services/task_orchestrator.py`, `tests/unit/test_task_orchestrator.py`, `frontend/index.html`, `frontend/src/index.css`, `frontend/src/hooks/useTheme.ts`, `frontend/src/services/apiClient.ts`, `frontend/src/App.tsx`, `frontend/src/components/characters/characterArchetypes.ts`, `frontend/src/components/characters/CharactersModal.tsx`, `frontend/src/components/characters/FlowCharactersView.tsx`, `frontend/src/components/dock/FloatingPromptDock.tsx`, `frontend/src/components/dock/DockSettingsPopover.tsx`, `frontend/src/components/dock/MinimizedDockBar.tsx`, `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/FlowAddMenu.tsx`, `frontend/src/components/dock/EngineSelectorPill.tsx`, `frontend/src/components/dock/controls/*.tsx`, `frontend/src/components/gallery/*.tsx`, `frontend/src/components/projects/ProjectsHome.tsx`, `frontend/src/components/studio/*.tsx`, `frontend/src/components/header/TopNavBar.tsx`, `frontend/src/components/brand-kit/PromptEditorWithChip.tsx`, `frontend/src/components/agents/AgentsWorkspaceView.tsx`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/flow_ui_refonte.test.tsx`, `frontend/src/__tests__/flow_lot2.test.tsx`
+- **Status**: PASSED
+- **Output / Evidence**:
+  - `pytest` : `181 passed` (inclut `test_submit_generation_compiles_camera_motion_for_video`)
+  - `vitest --run` : `Test Files  20 passed (20)`, `Tests  140 passed (140)` (inclut `resolveCharacterSheetSrc` XSS/backslash/slash et `MediaCard` `<article>` + `<button>`)
+  - Scan emojis `frontend/src/**/*.tsx` : `0 emojis found in frontend/src components`
+  - `wc -l frontend/src/components/dock/FloatingPromptDock.tsx` : `786` (< 800)
+  - Validation complète `.githooks/pre-push` exécutée juste après cette mise à jour.
+
+### Run: 2026-11-13 — Chaîne de livraison en 5 PRs atomiques (PR #12 à PR #16)
+- **Date**: 2026-11-13
+- **Target**: Découpage strict ≤ 2000 LoC et validation isolée par worktree + `.githooks/pre-push` + GitHub Actions CI :
+  - PR #12 (`feat/backend-rebrand-camera-motion`, `873ab4f` -> `main`, `1,694` LoC) — **MERGED** (`8f61381`, release `v1.1.0`)
+  - PR #13 (`feat/electron-theme-and-gallery`, `fe1409b` -> `main`, `1,652` LoC)
+  - PR #14 (`feat/flow-characters-and-dock-helpers`, `dd7c101` -> `feat/electron-theme-and-gallery`, `1,938` LoC)
+  - PR #15 (`feat/flow-dock-redesign`, `ce890a5` -> `feat/flow-characters-and-dock-helpers`, `1,782` LoC)
+  - PR #16 (`feat/flow-app-shell-and-tests`, `e61436f` -> `feat/flow-dock-redesign`, `1,884` LoC)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  PR #16 worktree isolé (e61436f) :
+  - tsc --noEmit : 0 error
+  - eslint src/ --max-warnings=0 : 0 error, 0 warning
+  - vitest run : Test Files  20 passed (20), Tests  143 passed (143)
+
+  PR #16 .githooks/pre-push (e61436f) :
+  - gitleaks 8.24.0 : 96 commits scanned, no leaks found
+  - pytest : 180 passed in 24.53s
+  - vitest --run : 20 files / 143 passed
+  - dependency-cruiser : no dependency violations found (97 modules, 368 dependencies cruised)
+  - eslint src/ --max-warnings=0 : 0 warning
+  - Semgrep SAST : 0 vulnérabilité
+  - verify_workflows.py : OK
+  ```

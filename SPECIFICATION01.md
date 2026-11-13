@@ -1,10 +1,10 @@
-# Spécifications Fonctionnelles & Techniques — Omniforge
+# Spécifications Fonctionnelles & Techniques — Jeremie AI Studio
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Omniforge ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
+> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Jeremie AI Studio ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
 
 ## 1. Vision du Projet
 
-**Omniforge** est un système hybride de création multimédia par intelligence artificielle (image, vidéo UGC et cinématique tous formats réseaux, audio voix/musique/SFX, synchronisation labiale, upscaling et génération 3D) conçu pour fonctionner selon trois modes d'exécution au choix :
+**Jeremie AI Studio** est un système hybride de création multimédia par intelligence artificielle (image, vidéo UGC et cinématique tous formats réseaux, audio voix/musique/SFX, synchronisation labiale, upscaling et génération 3D) conçu pour fonctionner selon trois modes d'exécution au choix :
 1. **`Colab` (GPU & TPU distants orchestrés automatiquement par le Backend)** : connexion directe au **compte Google** de l'utilisateur (OAuth2), détection automatique des accélérateurs disponibles sur le compte (**GPU NVIDIA** : `T4 16 Go`, `L4 24 Go`, `A100 40/80 Go` ; **Google Cloud TPU** : `TPU v5e`, `TPU v6e`, `TPU v2-8` avec mémoire HBM 16 Go à 128 Go, et unités de calcul *Compute Units*), provisionnement et tunnel chiffré orchestrés à 100 % par le backend local (**zéro `ngrok` ou URL/secret à copier-coller par l'utilisateur**), et cache mémoire multi-modèles LRU basé sur la VRAM (CUDA) ou HBM (TPU `torch_xla`) réellement disponible.
 2. **`Local` (GPU PC)** : exécution locale en arrière-plan via **ComfyUI en mode "Headless API"** (`127.0.0.1:8188`) sans jamais ouvrir ni exposer son interface à nœuds.
 3. **`API` (Clés API externes)** : appels directs aux fournisseurs d'inférence distants via les clés API configurées par l'utilisateur.
@@ -155,12 +155,12 @@ Sur PC, ComfyUI est utilisé exclusivement comme **moteur d'exécution en arriè
 
 #### 4.2.1. Gestion Hybride du Processus ComfyUI (`ComfyProcessManager`)
 1. **Connexion à une instance existante** : le backend vérifie si `http://127.0.0.1:8188/system_stats` répond et s'y rattache immédiatement si ComfyUI tourne déjà.
-2. **Lancement / Arrêt en tâche de fond** : si aucune instance n'est active, Omniforge peut lancer et arrêter lui-même le processus ComfyUI en arrière-plan à partir du chemin local configuré (`comfyRootPath`) avec l'option `--disable-auto-launch`.
+2. **Lancement / Arrêt en tâche de fond** : si aucune instance n'est active, Jeremie AI Studio peut lancer et arrêter lui-même le processus ComfyUI en arrière-plan à partir du chemin local configuré (`comfyRootPath`) avec l'option `--disable-auto-launch`.
 3. **Purge VRAM (`POST /free`)** : permet de décharger les poids de la VRAM locale sur simple appel.
 
 #### 4.2.2. Détection et Enregistrement Hybride des Modèles (`LocalModelRegistry`)
 1. **Auto-détection des Modèles Connus** :
-   - Omniforge embarque un catalogue de signatures pour les modèles connus (`data/known_models_catalog.json` : *Wan 2.1/2.2*, *Flux.1*, *SDXL*, *LTX-Video*, *CogVideoX*, *SeedAudio*, *CosyVoice 2*, *F5-TTS*, *ACE-Step*, *MMAudio*, *Hunyuan3D-2*, *TRELLIS*, *TripoSG*, *UniRig*, *Real-ESRGAN*, etc.).
+   - Jeremie AI Studio embarque un catalogue de signatures pour les modèles connus (`data/known_models_catalog.json` : *Wan 2.1/2.2*, *Flux.1*, *SDXL*, *LTX-Video*, *CogVideoX*, *SeedAudio*, *CosyVoice 2*, *F5-TTS*, *ACE-Step*, *MMAudio*, *Hunyuan3D-2*, *TRELLIS*, *TripoSG*, *UniRig*, *Real-ESRGAN*, etc.).
    - En interrogeant `GET http://127.0.0.1:8188/object_info` et les dossiers de poids de ComfyUI, dès que les fichiers `.safetensors` requis d'un modèle connu sont présents, **le modèle s'active automatiquement** avec l'ensemble de ses `capabilities` et de ses workflows pré-câblés (`T2V`, `I2V`, `First+Last Frame`, `Reference/Ingredients`).
 2. **Modale "Add / Map Model" pour les Modèles et Workflows Custom** :
    - Pour tout nouveau modèle ou workflow personnalisé, l'utilisateur importe un fichier `workflow_api.json` (exporté au format API depuis ComfyUI) dans la modale **Add / Map Model**.
@@ -218,7 +218,7 @@ Le futur `ComfyWorkflowCompiler` devra exécuter cinq opérations transparentes 
 **Arborescence cible** : les fichiers de catalogue et LoRA et les champs de configuration étendus restent à implémenter. Toutes les écritures JSON passent exclusivement par `JSONDocumentStore` (`asyncio.Lock` par fichier + écriture `.tmp` + `os.replace`) :
 
 ```
-omniforge/
+jeremie-ai-studio/
 ├── data/
 │   ├── generations.json           # Journal actuel ; extension LoRA et 3D/Audio prévue
 │   ├── brand_kits.json            # Profils de marque

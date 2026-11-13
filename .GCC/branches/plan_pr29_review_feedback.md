@@ -1,7 +1,7 @@
 # Execution Plan: Corrections documentaires de la PR #29
 
 ## 📋 Target Invariant & Pre-requisites
-- **Target Invariant**: Distinguer le contrat actuel du worker des exigences futures Omniforge sans modifier le runtime. Préserver persistance atomique JSON, stockage exclusif par projet et objectif de transfert borné.
+- **Target Invariant**: Distinguer le contrat actuel du worker des exigences futures Jeremie AI Studio sans modifier le runtime. Préserver persistance atomique JSON, stockage exclusif par projet et objectif de transfert borné.
 - **Pre-requisites**: PR head `6d0b949f635a9b4c8a6d132393603d173e24d46a`, 10 remarques majeures et 14 mineures lues. Base précédente `522377906ab86859585dc689ec2be2918c3f5ea2` ; aucune modification du runtime dans la PR.
 
 ## 🛠️ Step-by-Step Sequence

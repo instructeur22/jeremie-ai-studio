@@ -203,7 +203,7 @@
 
   <!-- Panneau d'ingénierie -->
   <rect x="40" y="810" width="1900" height="135" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
-  <text x="60" y="835" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#1E293B">RÈGLES D'INGÉNIERIE DU CYCLE DE VIE DES TÂCHES ASYNCHRONES (OMNIFORGE V01) :</text>
+  <text x="60" y="835" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#1E293B">RÈGLES D'INGÉNIERIE DU CYCLE DE VIE DES TÂCHES ASYNCHRONES (JEREMIE AI STUDIO V01) :</text>
   <text x="60" y="860" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">
     <tspan font-weight="700" fill="#126A78">1. Invariance du cycle de vie sur les 3 moteurs :</tspan> Qu'une tâche s'exécute sur Google Colab, sur ComfyUI Headless Local (127.0.0.1:8188) ou via une clé API externe, elle traverse exactement les mêmes états canoniques TaskStatus.
   </text>

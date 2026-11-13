@@ -25,7 +25,7 @@
   <text x="60" y="42" font-family="Arial, sans-serif" font-size="13.5" font-weight="700" fill="#126A78">sd</text>
   <text x="88" y="42" font-family="Arial, sans-serif" font-size="13.5" font-weight="600" fill="#17212B">Génération Multimédia — Cinématique Métier Canonique</text>
 
-  <text x="48" y="76" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">06 · Diagramme de Séquence — Génération Asynchrone &amp; Contrôle d'Inférence (Omniforge)</text>
+  <text x="48" y="76" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">06 · Diagramme de Séquence — Génération Asynchrone &amp; Contrôle d'Inférence (Jeremie AI Studio)</text>
   <text x="48" y="100" font-family="Arial, sans-serif" font-size="13" fill="#596875">Cinématique canonique UML 2.5 alignée sur le modèle du domaine 04 · SessionPrompt, Generation, GenerationParameter, ModelSpec et systèmes externes stéréotypés</text>
   <line x1="48" y1="114" x2="1912" y2="114" stroke="#D8E0E5" stroke-width="1.5"/>
 

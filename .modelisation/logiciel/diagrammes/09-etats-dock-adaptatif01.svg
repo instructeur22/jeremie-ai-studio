@@ -184,7 +184,7 @@
 
   <!-- Cartouche interne : Règles LoRA 1-clic & Filtrage strict -->
   <rect x="155" y="625" width="1615" height="195" rx="6" fill="#FFF8E8" stroke="#8C6418" stroke-width="1.5" stroke-dasharray="5 4"/>
-  <text x="175" y="650" font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="#8C6418">RÈGLES MÉTIER DU DOCK ADAPTATIF, DES PILULES DYNAMIQUES ET DES LORAS (OMNIFORGE V01) :</text>
+  <text x="175" y="650" font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="#8C6418">RÈGLES MÉTIER DU DOCK ADAPTATIF, DES PILULES DYNAMIQUES ET DES LORAS (JEREMIE AI STUDIO V01) :</text>
   <text x="175" y="673" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">1. Pilule [LoRA] (si capabilities.supportsLora == true) : Affiche uniquement les LoRAs compatibles avec le modèle actif (baseModel). Un clic active/désactive le LoRA avec son poids par défaut (0.8).</text>
   <text x="175" y="693" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">   Plusieurs LoRAs peuvent être actifs simultanément ; le curseur de poids (0.1 à 1.5) reste replié par défaut et ne s'ouvre que si l'utilisateur clique sur le badge de poids pour affiner.</text>
   <text x="175" y="713" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">2. Zéro doublon de champs &amp; Blocage de fichiers incompatibles : Le Prompt principal reçoit aussi les paroles ([verse], [chorus]) et tags vocaux. Les slots existants (Image/Video/Audio/Mesh Refs)</text>

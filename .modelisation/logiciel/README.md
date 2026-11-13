@@ -1,4 +1,4 @@
-# Modélisation UML de Colab AI Studio
+# Modélisation UML de Jeremie AI Studio
 
 > **Statut du modèle : cible spécifiée.** Ces vues décrivent le logiciel prévu dans `SPECIFICATION.md`, `UI_SPECIFICATION.md` et `ARCHITECTURE.md`. Elles ne constituent pas une preuve d’implémentation : les composants applicatifs décrits restent à créer ou à réaliser conformément aux jalons du projet.
 

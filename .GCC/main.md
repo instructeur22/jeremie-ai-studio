@@ -1,19 +1,20 @@
-# Current Project Context — Colab AI Studio
+# Current Project Context — Jeremie AI Studio
 
 ## 🏆 Major Milestones (Archived Epics)
 
 - **2026-10-09** : Déploiement complet du socle de gouvernance et qualité des 6 piliers (`coding-stuff` v3.0).
 - **2026-10-11** : Consolidation et validation formelle du corpus de modélisation logicielle sous `.modelisation/logiciel/` (11 diagrammes UML SVG + PNG, README d'architecture système et matrice de traçabilité des exigences).
 - **2026-10-11** : Harmonisation technique des 11 diagrammes SVG, régénération et validation des 11 rendus PNG, README d'architecture et matrice de traçabilité synchronisés à 100%.
-- **2026-10-15** : Purge intégrale de toutes les citations et justifications théoriques externes dans les diagrammes UML et la documentation d'architecture, recentrage 100% sur le domaine métier et l'ingénierie concrète de Colab AI Studio, formalisation du 5ᵉ mode LLM sur le dock dans les spécifications.
+- **2026-10-15** : Purge intégrale de toutes les citations et justifications théoriques externes dans les diagrammes UML et la documentation d'architecture, recentrage 100% sur le domaine métier et l'ingénierie concrète de Jeremie AI Studio, formalisation du 5ᵉ mode LLM sur le dock dans les spécifications.
 - **2026-10-15** : Approbation formelle à 100% de la Pull Request #6 par Greptile (score 5/5, 0 issue bloquante) et CodeRabbit (statut `APPROVED`, 0 finding résiduel, 16/16 review threads résolus), puis fusion sur `main` (`90f8dcb`).
 - **2026-10-16** : Séquencement complet de l'implémentation logicielle et du backlog de tests TDD en une chaîne de 5 plans d'exécution sous `.GCC/branches/` (PR #7 fusionnée sur `main`, `046b9d9`).
 - **2026-10-16** : Durcissement intégral de la gouvernance anti-mauvais-code sur le modèle de `HIVE-MIND` pour encadrer l'écriture du code par `Gemini 3.8 Flash` (`.coderabbit.yaml` fail-closed `5/5 + 0 findings`, `codecov.yml` `100% patch / 90% project`, `.gitleaks.toml` + `detect-secrets.sh` staged/history, `.dependency-cruiser.cjs`, verrou `ALLOW_CONFIG_EDIT=1`, Semgrep SAST, `<layer_map>` à 5 couches et `codebase-memory-mcp` dans `AGENTS.md` / `CLAUDE.md`).
 - **2026-10-24** : Validation formelle et fusion sur `main` de la PR #10 par Léandre (Plan 01/05 : Socle FastAPI, Modèles de domaine, Persistance atomique JSON & médias, Extracteur Brand Kit avec anti-SSRF/anti-DNS rebinding, Routes CRUD documentaires) avec score Greptile 5/5, 0 issue bloquante, budget < 2000 LoC respecté et 100% des tests verts (`19156a6`).
+- **2026-11-13** : Fusion sur `main` de la PR #12 (`feat/backend-rebrand-camera-motion`, commit `873ab4f` -> merge `8f61381`, release `v1.1.0`) apportant `cameraMotion`, le durcissement worker/uploads et la sérialisation MCP.
 
 ## 🎯 Objective
 
-Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d'implémentation de **Colab AI Studio** sous la barrière de gouvernance durcie (Backend FastAPI & stockage atomique, Compilateur Brand Kit & orchestrateur SSE / Proxy LLM, Socle Frontend React SPA & Galerie, Floating Prompt Dock modulaire & Mode LLM, Worker Google Colab `ModelSwapper` & tests E2E).
+Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d'implémentation de **Jeremie AI Studio** sous la barrière de gouvernance durcie (Backend FastAPI & stockage atomique, Compilateur Brand Kit & orchestrateur SSE / Proxy LLM, Socle Frontend React SPA & Galerie, Floating Prompt Dock modulaire & Mode LLM, Worker Google Colab `ModelSwapper` & tests E2E).
 
 ## 🧠 Decisions Made
 
@@ -25,7 +26,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 - **2026-10-09** : Application du principe de moindre privilège avec interdiction stricte de modification sur `.githooks/**`, `.gouvernance/**`, `.GCC/PROTOCOL.md`, `.env*`.
 - **2026-10-10** : Architecture bi-modale (Colab vs Local) fixée à l'installation dans `data/config.json`. Avatar interactif en Colab (crédits, VRAM/RAM, serveur) et grisé inactif en local (bascule dynamique différée à une issue ultérieure).
 - **2026-10-10** : Isolation physique de stockage pour les projets (`projects.json` via `storagePath`) : si un chemin sur mesure est renseigné, les médias générés y sont stockés exclusivement sans duplication dans `outputs/`.
-- **2026-10-10** : Création de l'issue GitHub [#2](https://github.com/personnal-agent/colab-ai-studio/issues/2) cadrant la bascule dynamique à chaud entre le mode Local et le mode Google Colab.
+- **2026-10-10** : Création de l'issue GitHub [#2](https://github.com/personnal-agent/jeremie-ai-studio/issues/2) cadrant la bascule dynamique à chaud entre le mode Local et le mode Google Colab.
 - **2026-10-10** : Intégration sous contrôle de version Git des 24 captures et maquettes d'écran dans `ui-specifications/` via exception dans `.gitignore`.
 - **2026-10-10** : Sérialisation exclusive des écritures JSON (`data/generations.json`) via `asyncio.Lock` applicatif et renommage atomique POSIX `os.replace`.
 - **2026-10-10** : Contrat d'annulation de tâche asynchrone (`POST /api/tasks/{task_id}/cancel`) avec arrêt worker et état terminal `cancelled`.
@@ -34,7 +35,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 - **2026-10-10** : Sélection du corpus UML cible en 7 types et 11 diagrammes : cas d’utilisation; composants; déploiement; classes; activité; séquences génération/compilation de marque/proxy LLM; états-transitions dock/tâche/Model Swapper.
 - **2026-10-11** : Validation de l'architecture logicielle : délimitation de la boîte système sur l'Application Studio Locale (UI React + Orchestrateur FastAPI) avec `«system» Google Colab (Worker GPU distant)` en acteur secondaire externe à droite (le code local de pilotage Colab restant à l'intérieur du système). Rejet formel des anti-patrons (clics d'IHM en messages, états finaux sur tâches persistées, types primitifs pour cycles de vie finis).
 - **2026-10-15** : Purge intégrale de toutes les citations, mentions académiques et justifications théoriques externes dans les diagrammes UML et la documentation d'architecture.
-  - **Context** : L'utilisateur exige formellement qu'aucun document de cours, norme ou méthodologie d'audit ne soit cité ou nommé dans les livrables finaux, qui doivent contenir exclusivement le domaine métier de Colab AI Studio.
+  - **Context** : L'utilisateur exige formellement qu'aucun document de cours, norme ou méthodologie d'audit ne soit cité ou nommé dans les livrables finaux, qui doivent contenir exclusivement le domaine métier de Jeremie AI Studio.
   - **Discarded Options** : Suppression totale des encadrés de notes (écartée pour préserver les explications techniques utiles sur l'asynchronisme, la VRAM et le streaming).
   - **Rationale** : Reformulation systématique des cartouches, sous-titres et encadrés en principes d'ingénierie logicielle concrets et opérationnels sans référence théorique ni académique.
 - **2026-10-15** : Formalisation du 5ᵉ mode `LLM` sur la barre d'onglets du dock flottant dans `SPECIFICATION.md` et `UI_SPECIFICATION.md` avec masquage dynamique des contrôles multimédia et activation de la vue textuelle conversationnelle.
@@ -44,12 +45,12 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Context** : Les spécifications (`SPECIFICATION.md`, `UI_SPECIFICATION.md`, `DESIGN_SPECIFICATION.md`) et les 11 diagrammes UML sont validés et fusionnés sur `main` ; l'écriture du code doit être séquencée proprement avec ses suites de tests.
   - **Discarded Options** : Plan monolithique unique couvrant Backend + Frontend + Colab (rejeté car il dépasserait la limite de taille de PR et retarderait la validation unitaire de chaque couche).
   - **Rationale** : Une chaîne de 5 plans ordonnés par dépendances (1. Stockage & Modèles $\rightarrow$ 2. Services Backend & SSE/Proxy $\rightarrow$ 3. Socle Frontend & Galerie $\rightarrow$ 4. Dock Modulaire, Brand Kit & Mode LLM $\rightarrow$ 5. Worker Colab `ModelSwapper` & E2E) garantit que chaque étape est immédiatement testable et livrable en PR atomique.
-- **2026-10-16** : Alignement de la gouvernance anti-mauvais-code de `colab-ai-studio` sur l'architecture de défense en profondeur de `HIVE-MIND`.
+- **2026-10-16** : Alignement de la gouvernance anti-mauvais-code de `jeremie-ai-studio` sur l'architecture de défense en profondeur de `HIVE-MIND`.
   - **Context** : Le code va être implémenté par un modèle rapide (`Gemini 3.8 Flash`) qui nécessite des garde-fous techniques automatisés impossibles à contourner localement ou en CI.
   - **Discarded Options** : Conserver des règles uniquement déclaratives dans `AGENTS.md` sans verrouillage des fichiers de configuration de linter ni porte CodeRabbit/Codecov bloquante (rejeté car un modèle rapide peut tenter d'éditer `ruff.toml`/`tsconfig.json` ou d'ajouter des commentaires `# noqa`/`@ts-ignore`).
   - **Rationale** : Ajout de `.coderabbit.yaml` (`5/5 + 0 findings` fail-closed), `codecov.yml` (`100%` patch / `90%` project), `.gitleaks.toml` + `detect-secrets.sh` (staged & history, fail-closed), `.dependency-cruiser.cjs` (`no-circular: error`), verrou `ALLOW_CONFIG_EDIT=1` dans `.githooks/pre-commit`, Semgrep SAST, exclusion des fichiers documentaires du budget de lignes de code dans `governance.yml` (1000/2500 LoC), et synchronisation `AGENTS.md` / `CLAUDE.md` avec `<layer_map>` et `codebase-memory-mcp`.
-- **2026-10-23** : Implémentation de l'issue [#2](https://github.com/personnal-agent/colab-ai-studio/issues/2) par un contrat de worker unique et un runner local GPU.
-  - **Context** : L'utilisateur exécute déjà ses pipelines vidéo/image sur un GPU local 16 Go VRAM (ComfyUI `:8188`, LLM compatible OpenAI `:1234`) et veut que Colab AI Studio remplace son interface locale tout en gardant Google Colab. Le code applicatif n'existant pas encore, la bascule est intégrée à la chaîne : Plan 01 → Plan 02 (sans stub `501`) → Plan 03 (avatar).
+- **2026-10-23** : Implémentation de l'issue [#2](https://github.com/personnal-agent/jeremie-ai-studio/issues/2) par un contrat de worker unique et un runner local GPU.
+  - **Context** : L'utilisateur exécute déjà ses pipelines vidéo/image sur un GPU local 16 Go VRAM (ComfyUI `:8188`, LLM compatible OpenAI `:1234`) et veut que Jeremie AI Studio remplace son interface locale tout en gardant Google Colab. Le code applicatif n'existant pas encore, la bascule est intégrée à la chaîne : Plan 01 → Plan 02 (sans stub `501`) → Plan 03 (avatar).
   - **Discarded Options** : (a) Stub `501` puis runner local ultérieur (rejeté : l'issue #2 est l'étape ouverte) ; (b) inférence locale importée dans le backend FastAPI (rejeté : casse le budget < 80 Mo RAM) ; (c) workflows ComfyUI privés versionnés dans le dépôt (rejeté : contenu personnel hors périmètre public) ; (d) façade sur l'ancien studio local hors dépôt (rejeté : contrat non testé par la CI).
   - **Rationale** : Le backend ne parle qu'au contrat de worker du Plan 05 ; `executionMode` sélectionne l'URL de base (`colab.tunnelUrl` ou nouveau champ `local.workerUrl`) à chaque appel, d'où une bascule à chaud sans redémarrage. `app/local_worker/` (processus séparé) implémente ce contrat via des adaptateurs génériques ComfyUI et OpenAI-compatible, alimentés par un manifeste hors dépôt (`LOCAL_WORKER_MANIFEST`). Bascule refusée en `409` si une tâche est en vol. Les commits sont réalisés par l'utilisateur depuis Windows ; l'agent code et teste dans WSL.
 - **2026-10-25** : Mise à niveau de sécurité des dépendances frontend (`vite@^6.4.5`, `vitest@^4.1.12`, `@vitest/coverage-v8@^4.1.12`, `@vitejs/plugin-react@^4.7.0`, override `postcss-selector-parser@^7.1.6`) et assainissement CodeQL (`py/path-injection` & `py/full-ssrf`).
@@ -60,8 +61,24 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Context** : La review automatisée de Greptile et CodeRabbit sur la PR #27 a identifié des cas limites : rejet des URL valides avec query-only sans slash (`example.com?lang=fr`) ou IDN Unicode, suppression indue des réponses LLM réussies sans tokenizer, et fuite d'annulation si `asyncio.CancelledError` survient pendant l'attente asynchrone du flux.
   - **Discarded Options** : Relancer aveuglément les bots sans corriger la gestion d'erreurs (rejeté : le score 5/5 exige zéro finding bloquant et une robustesse prouvée).
   - **Rationale** : Normalisation IDN en punycode et assouplissement de la regex pour supporter les query-only URLs sans slash et fragments ; isolation de `active_chat_cancels` pour ne marquer que les annulations effectives ; interception explicite de `(Exception, asyncio.CancelledError)` pour signaler immédiatement l'interruption à `NoTokCancelCriteria` avant d'attendre la libération du thread et de `gpu_lock`.
+- **2026-11-12** : Refonte de l'interface sur le modèle de Google Flow (nouvelle cible UI).
+  - **Context** : Le mainteneur veut une interface plus simple, façon Google Flow, sans perte de fonctionnalités. L'ancienne règle `ui_fidelity` imposait une copie trait pour trait des 24 maquettes (`ui-specifications/`), des bannières décoratives et du dock à 6 onglets.
+  - **Discarded Options** : Garder les maquettes et seulement alléger le dock (rejeté : ne règle pas la surcharge de l'accueil ni l'isolement du mode Agents) ; thème clair seul ou sombre seul (rejeté : sombre par défaut + bascule choisi) ; espace « Sans projet » (rejeté : projet obligatoire choisi, avec projet système « Non classé » pour l'existant) ; garder `Studio | Agents` comme deux écrans (rejeté : l'Agent est intégré au Studio en panneau Assistant).
+  - **Rationale** : Divulgation progressive (barre de prompt à 3 niveaux), organisation par projet, Ingrédients et Scenebuilder comme dans Flow, réutilisation des composants existants. Règle `ui_fidelity` réécrite dans `AGENTS.md` et `CLAUDE.md` avec l'accord explicite du mainteneur ; `UI_SPECIFICATION01.md` et `DESIGN_SPECIFICATION01.md` réécrits (jetons sémantiques sombre/clair via variables CSS). Plan : `branches/plan_refonte_ui_flow.md`.
+- **2026-11-13** : Implémentation des Lots 1 & 2 alignés sur l'inspection directe `rea` de Google Flow et extraction du module partagé `characterArchetypes.ts`.
+  - **Context** : Après rétro-ingénierie CDP (`http://127.0.0.1:9223`) de `flow.google.com`, alignement exact sur la `flow-prompt-box`, le rail gauche rétractable (`FlowNavRail`), le menu `+` à 3 colonnes (`FlowAddMenu`) et la vue dédiée `Personnages` (`FlowCharactersView`), tout en conservant `CharactersModal` depuis le panneau `Ingrédients`.
+  - **Discarded Options** : Supprimer `CharactersModal` (rejeté pour conserver l'accès rapide à 1 clic depuis `Ingrédients -> + Gérer`) ou dupliquer les descriptions des 6 archétypes entre la modale et la vue dédiée (rejeté pour zéro duplication).
+  - **Rationale** : Centralisation des constantes `CHARACTER_ARCHETYPES`, `VOICE_STYLE_OPTIONS` et `resolveCharacterSheetSrc` dans `frontend/src/components/characters/characterArchetypes.ts` ; séparation stricte Accueil (`ProjectsHome` seul) / Projet (`FlowNavRail` + contenu + `FloatingPromptDock` + `StudioSidePanel`) et remplacement complet des derniers emojis/couleurs codées en dur (`SearchAndFilterBar`, `FloatingPromptDock`) par des icônes `lucide-react` et des jetons sémantiques.
 
 ## 🌿 Active Branches / Plans
+
+- **Refonte UI façon Google Flow** : [plan_refonte_ui_flow.md](branches/plan_refonte_ui_flow.md). Code découpé et poussé sur une pile de PRs atomiques ≤ 2000 LoC :
+  - PR #12 (`feat/backend-rebrand-camera-motion`, `1,694` LoC) — **MERGED** (`8f61381`, `v1.1.0`)
+  - PR #13 (`feat/electron-theme-and-gallery`, `fe1409b` -> `main`, `1,652` LoC) — ouverte, CI qualité verte
+  - PR #14 (`feat/flow-characters-and-dock-helpers`, `dd7c101` -> `feat/electron-theme-and-gallery`, `1,938` LoC) — ouverte, CI qualité verte
+  - PR #15 (`feat/flow-dock-redesign`, `ce890a5` -> `feat/flow-characters-and-dock-helpers`, `1,782` LoC) — ouverte, CI qualité verte
+  - PR #16 (`feat/flow-app-shell-and-tests`, `e61436f` -> `feat/flow-dock-redesign`, `1,884` LoC) — ouverte (`20` fichiers / `143` tests Vitest, `180` tests Python)
+  - Plan maintenu actif jusqu'à fusion des PRs et confirmation écrite d'archivage par le mainteneur.
 
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
 
@@ -79,12 +96,12 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 📈 Current Status
 
-- **Session du 2026-10-27, PR #29** : premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation utilisateur. Six revues locales terminées, dernière à zéro finding ; CI distante du premier lot verte. Revue distante suivante : cinq remarques directes (quatre majeures, une mineure), un nitpick et un complément, traités dans le nouveau lot documentaire. Validation et livraison de ce lot en cours ; aucun merge ni archivage. Les états historiques ci-dessous décrivent les étapes antérieures.
+- **Session du 2026-11-13 (Livraison en chaîne de PRs atomiques ≤ 2000 LoC)** : PR #12 fusionnée (`8f61381`, `v1.1.0`) ; PRs UI empilées #13 (`fe1409b`), #14 (`dd7c101`), #15 (`ce890a5`) et #16 (`e61436f`) créées, revues localement par `code-reviewer` et validées en worktree isolé + `.githooks/pre-push` (`180` pytest, `20` fichiers / `143` tests Vitest, `depcruise` 97 modules / 368 deps 0 violation, `Semgrep` 0 vulnérabilité, `gitleaks` 96 commits sans fuite). Branche documentaire `docs/flow-ui-and-gcc-sync` (`0` LoC de code) préparée pour PR #17 ; les fichiers protégés (`AGENTS.md`, `CLAUDE.md`, `.githooks/*`, `.github/*`, `.gouvernance/*`, `requirements.txt`, `frontend/package.json`) restent non modifiés/non validés sans autorisation explicite.
 
-- ✅ Terminé : Phase 1 (Spécifications et Modélisation UML fusionnées sur `main`), chaîne des 5 plans d'implémentation TDD, gouvernance anti-mauvais-code, Plan 01/05 fusionné sur `main` (`19156a6`), Plan 02/05 fusionné sur `main` (`7f46de9`), et **Plan 03/05** entièrement exécuté en TDD et validé sous pre-push (31 tests frontend verts, 71 tests backend verts, build Vite OK, ESLint 0 warning, depcruise 0 violation, budget LoC < 2000).
-- 🔄 En cours : Revue et validation de la PR du **Plan 03/05** (`feat/plan-03-frontend-foundation-gallery`).
-- ⏳ En attente : Plans 04/05 et 05/05.
+- ✅ Terminé : PR #12 fusionnée sur `main` ; pile complète PR #13 -> #14 -> #15 -> #16 poussée et vérifiée.
+- 🔄 En cours : Livraison de la PR documentaire `.GCC/` + `*01.md` + diagrammes `.modelisation/` (`0` LoC code) et contrôle CI final.
+- ⏳ En attente : Revue et fusion séquentielle par le mainteneur des PRs #13 → #14 → #15 → #16 (et PR docs), et décision explicite du mainteneur sur les fichiers protégés encore modifiés dans l'arbre de travail.
 
 ## 👉 Next Session Direction
 
-Terminer validation et revue du nouveau lot de corrections de la PR #29, puis le pousser sur sa branche source conformément à l’autorisation Git acquise et vérifier les fils distants ; plan actif sans archivage.
+Examiner et fusionner séquentiellement les PRs ouvertes (#13 → #14 → #15 → #16 et la PR documentaire) sur GitHub, puis statuer explicitement sur les modifications locales des fichiers protégés avant d'archiver `plan_refonte_ui_flow.md`.

@@ -29,7 +29,7 @@
 
 ### Step 3: Génération et validation du notebook `colab_worker.ipynb`
 
-- [ ] **Action**: Construire `colab_worker.ipynb` structuré en cellules exécutables sur Google Colab (vérification GPU Tesla T4 `nvidia-smi`, installation des dépendances, initialisation du `ModelSwapper` et du serveur FastAPI distant, ouverture du tunnel chiffré ngrok / Cloudflare Tunnels et affichage de l'URL publique à copier dans Colab AI Studio) et écrire un test de validation structurelle JSON/nbformat dans `tests/unit/test_notebook_structure.py`.
+- [ ] **Action**: Construire `colab_worker.ipynb` structuré en cellules exécutables sur Google Colab (vérification GPU Tesla T4 `nvidia-smi`, installation des dépendances, initialisation du `ModelSwapper` et du serveur FastAPI distant, ouverture du tunnel chiffré ngrok / Cloudflare Tunnels et affichage de l'URL publique à copier dans Jeremie AI Studio) et écrire un test de validation structurelle JSON/nbformat dans `tests/unit/test_notebook_structure.py`.
 - [ ] **Verify**: `pytest tests/unit/test_notebook_structure.py -q`
 - **Verification Proof**:
 

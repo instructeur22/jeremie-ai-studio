@@ -1,10 +1,10 @@
-# Spécification Fonctionnelle & Ergonomique de l'Interface Utilisateur (UI/UX) — Colab AI Studio
+# Spécification Fonctionnelle & Ergonomique de l'Interface Utilisateur (UI/UX) — Jeremie AI Studio
 
 ---
 
 ## 1. Vision & Architecture Ergonomique Globale
 
-L'interface de **Colab AI Studio** est un studio de création visuelle et multimodale par intelligence artificielle, conçu pour offrir une ergonomie fluide et hautement réactive sur machine locale.
+L'interface de **Jeremie AI Studio** est un studio de création visuelle et multimodale par intelligence artificielle, conçu pour offrir une ergonomie fluide et hautement réactive sur machine locale.
 
 ### 1.1. Principes Ergonomiques Directeurs
 - **Poste de Commande Flottant Unifié (*Floating Prompt Dock*)** : Tout le pilotage créatif (prompt, fentes de conditionnement, modèle, réglages de format et déclenchement) est regroupé dans un dock flottant ancré au centre inférieur de la fenêtre.
@@ -63,7 +63,7 @@ L'interface de **Colab AI Studio** est un studio de création visuelle et multim
 - **Indicateur de Mode & Compte Distant `[👤]` (Avatar / Pastille circulaire)** :
   - *Mode Google Colab (Calcul Déporté)* : Avatar du compte connecté avec pastille active. Clic : popover affichant les crédits Colab restants (*Compute Units*), l'état du serveur, l'usage RAM/VRAM en direct, le GPU alloué (Tesla T4) et le temps de session restant.
   - *Mode Local (Calcul sur Machine Hôte)* : Rond complet en gris neutre uniforme (`#9CA3AF`), clic inactif.
-  - *Note d'évolution* : Bascule dynamique à chaud suivie dans l'issue [#2](https://github.com/personnal-agent/colab-ai-studio/issues/2).
+  - *Note d'évolution* : Bascule dynamique à chaud suivie dans l'issue [#2](https://github.com/instructeur22/jeremie-ai-studio/issues/2).
 
 ---
 

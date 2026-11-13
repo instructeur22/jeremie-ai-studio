@@ -1,7 +1,7 @@
 # Execution Plan: Purge des Références Externes & Théoriques des Diagrammes UML et du README
 
 ## 📋 Target Invariant & Pre-requisites
-- **Target Invariant**: Aucun diagramme SVG/PNG sous `.modelisation/logiciel/diagrammes/` ni le document `.modelisation/logiciel/README.md` ne contient de citation, nommage ou justification théorique externe. Tous les cartouches et sous-titres décrivent exclusivement le domaine métier et l'ingénierie concrète de Colab AI Studio.
+- **Target Invariant**: Aucun diagramme SVG/PNG sous `.modelisation/logiciel/diagrammes/` ni le document `.modelisation/logiciel/README.md` ne contient de citation, nommage ou justification théorique externe. Tous les cartouches et sous-titres décrivent exclusivement le domaine métier et l'ingénierie concrète de Jeremie AI Studio.
 - **Pre-requisites**: 11 diagrammes SVG existants ; ImageMagick `convert` ; parser XML Python `xml.etree.ElementTree`.
 
 ## 🛠️ Step-by-Step Sequence

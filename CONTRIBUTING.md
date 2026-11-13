@@ -1,6 +1,6 @@
-# Contributing to Colab AI Studio
+# Contributing to Jeremie AI Studio
 
-Thank you for your interest in contributing to **Colab AI Studio**!
+Thank you for your interest in contributing to **Jeremie AI Studio**!
 
 ## How to Contribute
 

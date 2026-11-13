@@ -22,7 +22,7 @@
   <path d="M25 25 L650 25 L650 56 L630 82 L25 82 Z" fill="#EDF5F6" stroke="#2C3E50" stroke-width="1.5"/>
   <text x="40" y="48" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#126A78">sd</text>
   <text x="70" y="48" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#2C3E50">Séquence — Proxy LLM Streaming (Inférence distante Colab &amp; Annulation AbortSignal)</text>
-  <text x="40" y="70" font-family="Arial, sans-serif" font-size="12" font-style="italic" fill="#596875">Colab AI Studio · Architecture Proxy OpenAI-compatible, streaming SSE et gestion d'interruption propre</text>
+  <text x="40" y="70" font-family="Arial, sans-serif" font-size="12" font-style="italic" fill="#596875">Jeremie AI Studio · Architecture Proxy OpenAI-compatible, streaming SSE et gestion d'interruption propre</text>
 
   <!-- ========================================== -->
   <!-- LIGNES DE VIE (LIFELINES CONFORMES UML)    -->
