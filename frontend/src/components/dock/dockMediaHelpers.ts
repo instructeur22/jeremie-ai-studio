@@ -28,6 +28,7 @@ const DEFAULT_PARAMS: GenerationParameters = {
   duration: '5s',
   seed: -1,
   enhance: false,
+  steps: 25,
 };
 
 const DEFAULT_REFS: GenerationReferences = { imageRefs: [], videoRefs: [], audioRefs: [] };

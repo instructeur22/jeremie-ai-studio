@@ -10,6 +10,7 @@ import { UpscaleScalePill } from '../components/dock/controls/UpscaleScalePill';
 import { UpscaleQualityPill } from '../components/dock/controls/UpscaleQualityPill';
 import { UpscaleFrameRatePill } from '../components/dock/controls/UpscaleFrameRatePill';
 import { FineSettingsPopover } from '../components/dock/controls/FineSettingsPopover';
+import { createInitialModeState } from '../components/dock/dockMediaHelpers';
 import { ModelSelectorPopover } from '../components/dock/controls/ModelSelectorPopover';
 import { ParameterRegistry } from '../components/dock/ParameterRegistry';
 import type { ModelDefinition, GenerationParameters } from '../types/studio';
@@ -174,5 +175,61 @@ describe('ModelSelectorPopover & ParameterRegistry', () => {
     rerender(<FineSettingsPopover negativePrompt="bad quality" onNegativePromptChange={vi.fn()} steps={25} onStepsChange={vi.fn()} guidanceScale={8} onGuidanceScaleChange={vi.fn()} />);
     expect(screen.getByLabelText(/étapes/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/cfg scale/i)).toBeInTheDocument();
+  });
+
+  it('defaults dock parameters.steps and FineSettingsPopover steps to 25 with min 8', () => {
+    const initial = createInitialModeState();
+    expect(initial.parameters.steps).toBe(25);
+
+    const onStepsChange = vi.fn();
+    const { rerender } = render(<FineSettingsPopover steps={25} onStepsChange={onStepsChange} />);
+    expect(screen.getByRole('button', { name: /réglages fins/i })).toHaveTextContent('Experts · 25');
+
+    fireEvent.click(screen.getByRole('button', { name: /réglages fins/i }));
+    const slider = screen.getByLabelText('Étapes : 25');
+    expect(slider).toHaveAttribute('min', '8');
+    expect(slider).toHaveAttribute('max', '50');
+    expect(slider).toHaveValue('25');
+
+    fireEvent.change(slider, { target: { value: '20' } });
+    expect(onStepsChange).toHaveBeenCalledWith(20);
+
+    rerender(<FineSettingsPopover steps={4} onStepsChange={onStepsChange} />);
+    expect(screen.getByRole('button', { name: /réglages fins/i })).toHaveTextContent('Experts · 8');
+    expect(screen.getByLabelText('Étapes : 8')).toHaveValue('8');
+  });
+
+  it('ParameterRegistry hides steps slider in upscale mode while keeping it in video mode', () => {
+    const params: GenerationParameters = { seed: 42, aspectRatio: '16:9', resolution: '1080p', duration: '5s', steps: 25 };
+    const videoModel: ModelDefinition = { id: 'minimax-h3', name: 'MiniMax H3', type: 'video', capabilities: { aspectRatios: ['16:9'], resolutions: ['1080p'], durations: ['5s'] } };
+    const upscaleModel: ModelDefinition = { id: 'realesrgan', name: 'RealESRGAN', type: 'upscale', capabilities: { resolutions: ['4K'] } };
+
+    const { rerender } = render(
+      <ParameterRegistry
+        mode="video"
+        model={videoModel}
+        models={[videoModel, upscaleModel]}
+        parameters={params}
+        steps={25}
+        onStepsChange={vi.fn()}
+        onParametersChange={() => {}}
+        onModelChange={() => {}}
+      />
+    );
+    expect(screen.getByRole('button', { name: /réglages fins/i })).toHaveTextContent('Experts · 25');
+
+    rerender(
+      <ParameterRegistry
+        mode="upscale"
+        model={upscaleModel}
+        models={[videoModel, upscaleModel]}
+        parameters={params}
+        steps={25}
+        onStepsChange={vi.fn()}
+        onParametersChange={() => {}}
+        onModelChange={() => {}}
+      />
+    );
+    expect(screen.getByRole('button', { name: /réglages fins/i })).not.toHaveTextContent('25');
   });
 });
