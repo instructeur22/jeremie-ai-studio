@@ -407,5 +407,5 @@
 
 <!-- Bas de page -->
 <text x="75" y="1390" text-anchor="start" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#596875">Persistance documentaire atomique (data/*.json) · Les objets métiers encapsulent leur état sans fuite de clés étrangères relationnelles.</text>
-<text x="48" y="1428" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Colab AI Studio · Modèle du domaine métier et persistance documentaire atomique JSON (data/)</text>
+<text x="48" y="1428" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Modèle du domaine métier et persistance documentaire atomique JSON (data/)</text>
 </svg>

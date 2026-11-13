@@ -1,6 +1,6 @@
-# Plan d'Intégration & Feuille de Route d'Ingénierie — Omniforge v3 (Mini Design Hybrid Studio)
+# Plan d'Intégration & Feuille de Route d'Ingénierie — Jeremie AI Studio v3 (Mini Design Hybrid Studio)
 
-Ce document formalise la feuille de route technique, la cartographie réseau déterministe et la stratégie d'implémentation pour unifier **Omniforge** (`colab-ai-studio`) et **Mini Design** (`mini-design-monorepo`) au sein d'une application desktop unifiée et autonome sous Electron 28+.
+Ce document formalise la feuille de route technique, la cartographie réseau déterministe et la stratégie d'implémentation pour unifier **Jeremie AI Studio** (`jeremie-ai-studio`) et **Mini Design** (`mini-design-monorepo`) au sein d'une application desktop unifiée et autonome sous Electron 28+.
 
 ---
 
@@ -9,7 +9,7 @@ Ce document formalise la feuille de route technique, la cartographie réseau dé
 ### 1.1 Verdict de Faisabilité : **OUI, 100 % FAISABLE**
 L'intégration totale des deux environnements est non seulement possible, mais crée une synergie technique optimale :
 1. **Mini Design** apporte la station de travail de conception de pointe : canevas infini WebGPU/2D, orchestrateur multi-agents Hilo (Leader, Planner, Coder), gestion de projet par base locale SQLite (`.hilo/index.sqlite` 46 tables), éditeur de timeline vidéo et protocoles de composition visuelle.
-2. **Omniforge** apporte le moteur d'exécution et d'inférence multimédia haute performance : passerelle de génération 6 pôles (Image, Vidéo, Audio, Lip-sync, Upscaling, 3D Mesh), orchestration automatique de sessions GPU/TPU distantes sur Google Colab (sans clé payante), contrôle local ComfyUI Headless (`:8188`), gestion des adaptateurs LoRA (toggle 1-clic, curseurs repliables) et proxy LLM OpenAI standardisé (`/v1/chat/completions`).
+2. **Jeremie AI Studio** apporte le moteur d'exécution et d'inférence multimédia haute performance : passerelle de génération 6 pôles (Image, Vidéo, Audio, Lip-sync, Upscaling, 3D Mesh), orchestration automatique de sessions GPU/TPU distantes sur Google Colab (sans clé payante), contrôle local ComfyUI Headless (`:8188`), gestion des adaptateurs LoRA (toggle 1-clic, curseurs repliables) et proxy LLM OpenAI standardisé (`/v1/chat/completions`).
 
 ### 1.2 Topologie d'Exécution Cible & Cartographie des Ports
 
@@ -66,7 +66,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 
 | Port Réseau | Transport / Protocole | Composant Source | Composant Destination | Description du Service & Contrat d'Interface |
 | :---: | :---: | :--- | :--- | :--- |
-| **`:5173`** | HTTP / WS (Vite HMR) | BrowserView 1 | SPA React Omniforge | Dev Server Vite distribuant la SPA Studio (React 18, Tailwind v3). |
+| **`:5173`** | HTTP / WS (Vite HMR) | BrowserView 1 | SPA React Jeremie AI Studio | Dev Server Vite distribuant la SPA Studio (React 18, Tailwind v3). |
 | **`:8000`** | HTTP / REST / SSE | BrowserView 1 & NestJS Gateway | Backend Local FastAPI | Point d'entrée unique d'inférence multimodale, proxy standardisé `/v1/chat/completions` et flux SSE `/api/tasks/{task_id}/status`. |
 | **`:8001`** | HTTP (Serveur Statique) | BrowserView 2 | Mini Design Workbench | Distribution des bundles désobfusqués et composants du canevas infini. |
 | **`:8002`** | HTTP / WebSocket | Mini Design Workbench | Mini Design Local Service | Communication synchrone du Workbench avec les services de documents locaux. |
@@ -104,12 +104,12 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 ---
 
 ### Phase 2 : Interface Unifiée Multi-Vues & Commutateur `[ Studio | Agents ]`
-- **Objectif** : Faire coexister les 1,3M de lignes désobfusquées de Mini Design et la SPA Omniforge dans la même fenêtre native avec 0ms de latence de bascule.
+- **Objectif** : Faire coexister les 1,3M de lignes désobfusquées de Mini Design et la SPA Jeremie AI Studio dans la même fenêtre native avec 0ms de latence de bascule.
 - **Tâches d'ingénierie** :
   1. Configuration du `MultiViewWindowManager` avec deux instances `BrowserView` :
      - `viewStudio` : attachée à `http://127.0.0.1:5173`.
      - `viewAgents` : attachée à `http://127.0.0.1:8001`.
-  2. Intégration du composant `AppModeSwitch` dans la `TopNavBar` Omniforge.
+  2. Intégration du composant `AppModeSwitch` dans la `TopNavBar` Jeremie AI Studio.
   3. Routage IPC bidirectionnel via `NativeIPCBridge` :
      - Envoi de l'événement `'switch-mode'` avec payload `{ mode: 'Studio' | 'Agents' }`.
      - Permutation atomique des vues via `win.setTopBrowserView()`.
@@ -121,13 +121,13 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 ---
 
 ### Phase 3 : Passerelle d'Inférence, Proxy LLM & Streaming SSE
-- **Objectif** : Découpler Mini Design des services cloud fermés payants (MiniMax) et raccorder l'ensemble des agents au moteur d'inférence unifié d'Omniforge.
+- **Objectif** : Découpler Mini Design des services cloud fermés payants (MiniMax) et raccorder l'ensemble des agents au moteur d'inférence unifié de Jeremie AI Studio.
 - **Tâches d'ingénierie** :
   1. Redirection du client LLM Mini Design (`packages/gateway/src/llm/`) :
      - Base URL fixée sur `http://127.0.0.1:8000/v1`.
      - Utilisation de `OpenAIProxy` (`/v1/chat/completions`) avec relai SSE en streaming continu.
      - Gestion des interruptions de streaming via `AbortSignal`.
-  2. Implémentation de l'`OmniforgeInferenceDelegatorAdapter` dans NestJS :
+  2. Implémentation du delegator d'inférence Jeremie AI Studio dans NestJS :
      - Traduction de la requête de conception en tâche multimédia `POST http://127.0.0.1:8000/api/generate/media`.
      - Écoute du bus d'événements `/api/tasks/{task_id}/status` pour relayer la progression (pourcentage, étape de meshing/sampling) vers la barre d'état du canevas.
   3. Validation des contraintes de contrats :
@@ -141,7 +141,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 ---
 
 ### Phase 4 : Persistance Partagée, Transaction SQLite & Synchronisation des Fichiers
-- **Objectif** : Assurer l'accès partagé et cohérent aux assets entre Omniforge et Mini Design.
+- **Objectif** : Assurer l'accès partagé et cohérent aux assets entre Jeremie AI Studio et Mini Design.
 - **Tâches d'ingénierie** :
   1. Unification des répertoires de sortie :
      - Prévoir le streaming par fragments de 64 Ko via `MediaFileStore64k` ; le téléchargement actuel accumule le binaire entier. Respecter le dossier résolu par `MediaFileStore` (`storagePath` exclusif ou `outputs/`) ; la table `resource_v3` de `.hilo/index.sqlite` indexe ce chemin sans dupliquer le fichier.

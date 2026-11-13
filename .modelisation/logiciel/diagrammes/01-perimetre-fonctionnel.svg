@@ -11,7 +11,7 @@
 
 <!-- Limite du système cible (Application Studio Locale) -->
 <rect x="300" y="140" width="1000" height="740" rx="0" fill="#FBFCFD" stroke="#17212B" stroke-width="2"/>
-<text x="322" y="171" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">«system» Colab AI Studio (Application Locale)</text>
+<text x="322" y="171" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">«system» Jeremie AI Studio (Application Locale)</text>
 
 <!-- Cas d'utilisation métier (valeur observable) -->
 <!-- 1. Produire un média -->
@@ -111,5 +111,5 @@
 
 <!-- Notes d'ingénierie et légendes -->
 <text x="50" y="930" text-anchor="start" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#596875">Frontière système : l'application locale pilote le worker distant Google Colab (acteur secondaire externe de calcul GPU).</text>
-<text x="48" y="958" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Colab AI Studio · Architecture hybride : déclenchement par les acteurs locaux et exécution déportée vers les services distants</text>
+<text x="48" y="958" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture hybride : déclenchement par les acteurs locaux et exécution déportée vers les services distants</text>
 </svg>

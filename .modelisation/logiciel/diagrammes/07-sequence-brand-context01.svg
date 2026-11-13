@@ -19,7 +19,7 @@
   <text x="60" y="46" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#126A78">sd</text>
   <text x="90" y="46" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#17212B">Compilation ADN Marque, LoRA &amp; Arbitrage Références</text>
 
-  <text x="48" y="80" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">07 · Diagramme de Séquence — Contexte de Marque &amp; Injection LoRA (Omniforge)</text>
+  <text x="48" y="80" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">07 · Diagramme de Séquence — Contexte de Marque &amp; Injection LoRA (Jeremie AI Studio)</text>
   <text x="50" y="104" font-family="Arial, sans-serif" font-size="13" fill="#596875">Cinématique canonique UML 2.5 alignée sur les entités du Domaine 04 · SessionPrompt, Generation, BrandKit, GenerationReference, LoraSelection, LoraConfig et FournisseurLLM</text>
   <line x1="48" y1="118" x2="1832" y2="118" stroke="#D8E0E5" stroke-width="1.5"/>
 

@@ -297,5 +297,5 @@
 <text x="65" y="976" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">• Gestion documentaire et médias : JSONDocumentStore assure la persistance atomique JSON dans data/ (asyncio.Lock), tandis que MediaFileStore gère le stockage binaire dans outputs/.</text>
 <text x="65" y="993" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="400" fill="#596875">• Déport de charge GPU : l'Orchestrateur Asynchrone gère la file d'attente locale et relaie les inférences lourdes au worker distant Google Colab via tunnel chiffré.</text>
 
-<text x="48" y="1060" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Colab AI Studio · Architecture logique distribuée (SPA React locale, backend FastAPI asynchrone et worker distant)</text>
+<text x="48" y="1060" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture logique distribuée (SPA React locale, backend FastAPI asynchrone et worker distant)</text>
 </svg>

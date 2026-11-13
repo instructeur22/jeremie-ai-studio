@@ -1,7 +1,7 @@
 # Execution Plan: Modélisation UML
 
 ## 📋 Target Invariant & Pre-requisites
-- **Target Invariant**: `.modelisation/logiciel/` contient un README explicatif et uniquement des vues UML justifiées décrivant le modèle cible spécifié, chaque diagramme étant livré en SVG éditable et en PNG lisible. Tous les diagrammes décrivent rigoureusement l'architecture et les exigences du système Colab AI Studio.
+- **Target Invariant**: `.modelisation/logiciel/` contient un README explicatif et uniquement des vues UML justifiées décrivant le modèle cible spécifié, chaque diagramme étant livré en SVG éditable et en PNG lisible. Tous les diagrammes décrivent rigoureusement l'architecture et les exigences du système Jeremie AI Studio.
 - **Pre-requisites**: Spécifications `ARCHITECTURE.md`, `SPECIFICATION.md`, `UI_SPECIFICATION.md`; aucune dépendance logicielle nouvelle. Changements Git préexistants préservés.
 
 ## 🛠️ Step-by-Step Sequence
@@ -47,7 +47,7 @@ $ ls -lh .modelisation/logiciel/diagrammes/*.png | head -n 4
 
 ### Step 4: Revue contradictoire rigoureuse multi-agents & remédiation en boucle
 
-- [x] **Action**: Déployer un workflow multi-agents (`remediation-uml-worker-auditor-loop`) évaluant l'intégralité des artefacts face aux exigences du système Colab AI Studio. Boucler Worker -> Reviewer jusqu'à validation sans réserve sur l'ensemble des artefacts.
+- [x] **Action**: Déployer un workflow multi-agents (`remediation-uml-worker-auditor-loop`) évaluant l'intégralité des artefacts face aux exigences du système Jeremie AI Studio. Boucler Worker -> Reviewer jusqu'à validation sans réserve sur l'ensemble des artefacts.
 - [x] **Verify**: Contrôler que 100% des anomalies sont résolues, que les 11 SVG sont valides et que les 11 PNG ont été régénérés et contrôlés.
 - **Verification Proof**:
 

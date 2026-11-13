@@ -7,7 +7,7 @@
   <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF"/>
 
   <!-- En-tête -->
-  <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">03 · Topologie de déploiement hybride — Omniforge</text>
+  <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">03 · Topologie de déploiement hybride — Jeremie AI Studio</text>
   <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Déploiement UML 2.5 · Poste de travail local (SPA + FastAPI + ComfyUI Headless :8188), Worker Google Colab (GPU &amp; TPU) et Cloud API</text>
   <line x1="48" y1="82" x2="1852" y2="82" stroke="#D5DEE5" stroke-width="1.5"/>
 
@@ -24,7 +24,7 @@
   <text x="320" y="196" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">«executionEnvironment» Navigateur Web (Port :5173)</text>
 
   <rect x="95" y="222" width="450" height="180" rx="5" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="1.4"/>
-  <text x="110" y="244" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» omniforge-spa-bundle (React 18 / Vite 5 / Three.js 3D)</text>
+  <text x="110" y="244" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» jeremie-ai-studio-spa-bundle (React 18 / Vite 5 / Three.js 3D)</text>
   <text x="110" y="268" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• TopNavBar avec sélecteur de mode [ Studio | Agents ]</text>
   <text x="110" y="288" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• FloatingPromptDock : 6 onglets média + pilule LoRA</text>
   <text x="110" y="308" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• MediaGallery : 7 types de cartes + lecteur Audio + viewer 3D (.glb)</text>
@@ -37,7 +37,7 @@
   <text x="320" y="471" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">«executionEnvironment» Python 3.10+ / Uvicorn (Port :8000)</text>
 
   <rect x="95" y="497" width="450" height="280" rx="5" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="1.4"/>
-  <text x="110" y="519" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» app/main.py (Orchestrateur Local Omniforge)</text>
+  <text x="110" y="519" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» app/main.py (Orchestrateur Local Jeremie AI Studio)</text>
   <text x="110" y="542" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• TaskOrchestrator &amp; WorkerGateway (routage Colab / Local / API)</text>
   <text x="110" y="562" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• ComfyWorkflowCompiler (compilation dynamique .api.json + LoRAs)</text>
   <text x="110" y="582" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• LocalModelRegistry &amp; LoraRegistry (auto-détection + custom mapping)</text>
@@ -90,7 +90,7 @@
   <rect x="625" y="825" width="455" height="210" rx="5" fill="#DCFCE7" stroke="#166534" stroke-width="1.2"/>
   <text x="640" y="848" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#14532D">Politique de Gestion Hybride du Processus ComfyUI :</text>
   <text x="640" y="872" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">1. Attachement externe : Si GET 127.0.0.1:8188/system_stats répond déjà,</text>
-  <text x="640" y="890" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">   Omniforge s'y connecte sans créer de processus doublon.</text>
+  <text x="640" y="890" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">   Jeremie AI Studio s'y connecte sans créer de processus doublon.</text>
   <text x="640" y="914" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">2. Démon géré (autoManageProcess = true) : Sinon, FastAPI lance</text>
   <text x="640" y="932" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">   ComfyUI en sous-processus silencieux depuis comfyRootPath et l'arrête</text>
   <text x="640" y="950" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">   proprement à la fermeture ou via le bouton Stop de l'interface.</text>
@@ -180,7 +180,7 @@
   <!-- CARTOUCHE DE SYNTHÈSE DE DÉPLOIEMENT                                  -->
   <!-- ===================================================================== -->
   <rect x="48" y="1100" width="1802" height="90" rx="6" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.4"/>
-  <text x="68" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">GARANTIES OPÉRATIONNELLES DE LA TOPOLOGIE TRI-MODE (OMNIFORGE V01) :</text>
+  <text x="68" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">GARANTIES OPÉRATIONNELLES DE LA TOPOLOGIE TRI-MODE (JEREMIE AI STUDIO V01) :</text>
   <text x="68" y="1147" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">1. Souveraineté des données : Quel que soit le nœud de calcul choisi (Colab, ComfyUI Local ou Cloud API), 100 % des métadonnées (data/*.json) et des fichiers générés (outputs/**) résident sur le poste local.</text>
   <text x="68" y="1166" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">2. Isolation mémoire du processus FastAPI : Le serveur FastAPI (:8000) reste sous 80 Mo de RAM. En mode Local, toute l'allocation VRAM/CUDA est déléguée au démon séparé ComfyUI Headless (:8188).</text>
   <text x="68" y="1185" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">3. Bascule à chaud sans redémarrage : L'utilisateur peut commuter entre Colab, Local et API directement depuis l'interface ; WorkerGateway route chaque nouvelle tâche selon la configuration active.</text>

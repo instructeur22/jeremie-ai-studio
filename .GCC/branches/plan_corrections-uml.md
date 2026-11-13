@@ -1,7 +1,7 @@
 # Execution Plan: Retouche Normative des Diagrammes UML (11/11) & Documentation
 
 ## 📋 Target Invariant & Pre-requisites
-- **Target Invariant**: Les 11 diagrammes SVG et PNG sous `.modelisation/logiciel/diagrammes/` ainsi que `.modelisation/logiciel/README.md` respectent rigoureusement les arbitrages d'ingénierie logicielle de Colab AI Studio. Aucune modification hors périmètre n'est introduite.
+- **Target Invariant**: Les 11 diagrammes SVG et PNG sous `.modelisation/logiciel/diagrammes/` ainsi que `.modelisation/logiciel/README.md` respectent rigoureusement les arbitrages d'ingénierie logicielle de Jeremie AI Studio. Aucune modification hors périmètre n'est introduite.
 - **Pre-requisites**: Convertisseur ImageMagick/GraphicsMagick disponible (`convert -density 150`); analyseur XML Python (`xml.etree.ElementTree`); intégrité du dépôt préservée.
 
 ## 🛠️ Step-by-Step Sequence

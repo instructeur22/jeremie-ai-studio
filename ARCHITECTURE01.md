@@ -1,12 +1,12 @@
-# Architecture & Cartographie du Projet — Omniforge
+# Architecture & Cartographie du Projet — Jeremie AI Studio
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Omniforge ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
+> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Jeremie AI Studio ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
 
 **Catalogue cible** : le sélecteur lit uniquement `data/models.json` ; scans Local et imports custom y écrivent via `JSONDocumentStore`. Les signatures de `known_models_catalog.json` servent de gabarits en lecture seule. Voir le contrat détaillé dans [SPECIFICATION01.md](SPECIFICATION01.md).
 
 ## 1. Vue d'Ensemble du Système
 
-**Omniforge** est une plateforme de création multimédia assistée par IA structurée autour d'un backend local FastAPI ultra-léger (< 80 Mo de RAM) et d'une application monopage React (SPA) exposant un commutateur global **`[ Studio | Agents ]`**, un catalogue utilisateur cible (`data/models.json`, disponibilité hors-ligne à implémenter ; actuellement `GET /api/models` interroge le worker et peut retourner 503), et, dans l’architecture cible, trois moteurs d’exécution distincts (`api` indisponible actuellement) :
+**Jeremie AI Studio** est une plateforme de création multimédia assistée par IA structurée autour d'un backend local FastAPI ultra-léger (< 80 Mo de RAM) et d'une application monopage React (SPA) exposant un commutateur global **`[ Studio | Agents ]`**, un catalogue utilisateur cible (`data/models.json`, disponibilité hors-ligne à implémenter ; actuellement `GET /api/models` interroge le worker et peut retourner 503), et, dans l’architecture cible, trois moteurs d’exécution distincts (`api` indisponible actuellement) :
 1. **`Colab` (GPU & TPU distants orchestrés par le Backend)** : connexion directe au compte Google (OAuth2), provisionnement et tunnel gérés automatiquement par `ColabSessionOrchestrator` (zéro `ngrok` ou URL/secret manuel), détection matérielle réelle sur **GPU CUDA** (`torch.cuda.mem_get_info()` : T4 16 Go, L4 24 Go, A100 40/80 Go) comme sur **Google Cloud TPU** (`torch_xla` HBM : TPU v5e, v6e, v2-8) et cache mémoire multi-modèles LRU (`ModelSwapper`).
 2. **`Local` (GPU PC)** : exécute les modèles en arrière-plan via **ComfyUI en mode "Headless API"** (`127.0.0.1:8188`, mode hybride : connexion à une instance active ou lancement/arrêt en tâche de fond sans ouvrir son interface à nœuds).
 3. **`API` (Clés API)** : effectue des appels directs aux fournisseurs externes configurés par l'utilisateur.
@@ -44,8 +44,8 @@
 ## 2. Cartographie des Répertoires
 
 ```
-omniforge/
-├── SPECIFICATION01.md             # Spécifications fonctionnelles et techniques Omniforge
+jeremie-ai-studio/
+├── SPECIFICATION01.md             # Spécifications fonctionnelles et techniques Jeremie AI Studio
 ├── UI_SPECIFICATION01.md          # Spécifications ergonomiques (6 pôles, LoRA, Local, Switch)
 ├── DESIGN_SPECIFICATION01.md      # Tokens de design, pilule LoRA, switch Studio/Agents
 ├── ARCHITECTURE01.md              # Cartographie d'architecture et flux du système (ce fichier)

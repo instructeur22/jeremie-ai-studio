@@ -29,7 +29,7 @@
 
 ### Step 3: Serveur du worker local `app/local_worker/` conforme au contrat (TDD, ComfyUI simulé)
 
-- [ ] **Action**: Écrire `tests/api/test_local_worker_api.py` (ComfyUI et serveur LLM simulés via `httpx.MockTransport`) puis implémenter `app/local_worker/server.py` (processus séparé, `uvicorn app.local_worker.server:app --port 8190`) exposant le contrat complet. Les modèles et leurs `capabilities` proviennent d'un **manifeste local hors dépôt** (`LOCAL_WORKER_MANIFEST`, défaut `~/.colab-ai-studio/local_models.json`) validé par Pydantic ; seul `app/local_worker/local_models.example.json` (générique, sans workflow privé) est versionné. `/health` lit les métriques GPU via `nvidia-smi --query-gpu` (repli `gpu: null` sans GPU).
+- [ ] **Action**: Écrire `tests/api/test_local_worker_api.py` (ComfyUI et serveur LLM simulés via `httpx.MockTransport`) puis implémenter `app/local_worker/server.py` (processus séparé, `uvicorn app.local_worker.server:app --port 8190`) exposant le contrat complet. Les modèles et leurs `capabilities` proviennent d'un **manifeste local hors dépôt** (`LOCAL_WORKER_MANIFEST`, défaut `~/.jeremie-ai-studio/local_models.json`) validé par Pydantic ; seul `app/local_worker/local_models.example.json` (générique, sans workflow privé) est versionné. `/health` lit les métriques GPU via `nvidia-smi --query-gpu` (repli `gpu: null` sans GPU).
 - [ ] **Verify**: `pytest tests/api/test_local_worker_api.py -q`
 - **Verification Proof**:
 
@@ -49,7 +49,7 @@
 
 ### Step 5: Validation réelle sur la machine hôte GPU (manuelle, hors CI)
 
-- [ ] **Action**: Rédiger `~/.colab-ai-studio/local_models.json` (hors dépôt) déclarant les gabarits vidéo et image locaux de l'utilisateur et le LLM local ; démarrer `app/local_worker` sur `:8190` et le backend sur `:8000` ; enchaîner `POST /api/config/execution-mode local` → `POST /api/generate/media` (vidéo puis image) → SSE → rapatriement dans `storagePath` → `POST /api/config/execution-mode colab` (refus `409` pendant une tâche, succès après).
+- [ ] **Action**: Rédiger `~/.jeremie-ai-studio/local_models.json` (hors dépôt) déclarant les gabarits vidéo et image locaux de l'utilisateur et le LLM local ; démarrer `app/local_worker` sur `:8190` et le backend sur `:8000` ; enchaîner `POST /api/config/execution-mode local` → `POST /api/generate/media` (vidéo puis image) → SSE → rapatriement dans `storagePath` → `POST /api/config/execution-mode colab` (refus `409` pendant une tâche, succès après).
 - [ ] **Verify**: Journal `curl` brut + présence des fichiers et de leur entrée dans `data/generations.json`.
 - **Verification Proof**:
 

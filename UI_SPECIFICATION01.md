@@ -1,207 +1,235 @@
-# Spécification Fonctionnelle & Ergonomique de l'Interface Utilisateur (UI/UX) — Omniforge
+# Spécification Fonctionnelle & Ergonomique de l'Interface (UI/UX) — Jeremie AI Studio (cible « Flow »)
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Omniforge ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
-
----
-
-**Catalogue cible** : le sélecteur lit uniquement `data/models.json` ; scans Local et imports custom y écrivent via `JSONDocumentStore`. Les signatures de `known_models_catalog.json` servent de gabarits en lecture seule. Voir le contrat détaillé dans [SPECIFICATION01.md](SPECIFICATION01.md).
-
-## 1. Vision & Principes Ergonomiques Directeurs
-
-- **Fidélité Visuelle Trait pour Trait aux Maquettes (`ui-specifications/`)** :
-  - L'interface DOIT reproduire à l'identique la géométrie, les espacements, les nuances de gris (`#F9FAFB`, `#EFEFEF`, `#EAECEF`, `#FFFFFF` translucide `backdrop-blur-xl`) et les composants des 24 captures de référence dans [`ui-specifications/`](./ui-specifications/).
-  - **Zéro Emoji Clavier / Unicode dans l'UI** : Les emojis utilisés dans les schémas ASCII de ce document ont une valeur purement illustrative. Dans le code React (`frontend/src/`), **aucun emoji Unicode n'est toléré** : chaque icône est un tracé vectoriel SVG filaire (`stroke-width: 1.5` / `1.75`).
-- **Habillage Décoratif Dès le Premier Lancement (*Zero Bare Empty State*)** :
-  - Au démarrage de l'application (lorsqu'aucune génération personnelle n'existe encore) ou dans la vue `Explore`, l'interface n'affiche **jamais** une page vide ou un cadre en pointillés.
-  - Elle présente immédiatement :
-    1. Les **2 cartes bannières décoratives d'en-tête** (`Avatars — Keep characters consistent [View all]` et `Brand kit — Add logos, colors, fonts and assets to keep generations on-brand [Create new]`) illustrées par leurs vignettes photographiques/graphiques à droite (`ui-spec_image_model-selector.png`).
-    2. Les **7 cartes illustratives de référence** sur fond `#EFEFEF` (`Image generated`, `Video generated`, `Audio generated`, `Upscaled image [4K]`, `Upscaled video [4K]`, `Lip sync`, plus `3D generated` dans la cible Omniforge, comme sur `ui-spec-page.jpg`) accompagnées d'une **galerie de créations décoratives haute esthétique** (portraits éditoriaux, affiches typographiques, visuels produits, scènes 3D, comme sur `ui-spec_image_model-selector.png` et `Brand01.png`).
-    3. Les **puces d'inspiration de prompt** (`Surreal Dreamscape`, `Cyberpunk Alleyway`, `Enchanted Forest`) au-dessus du dock (`ui-spec_image_aspect-ratio.png`).
-- **Switch Global `[ Studio | Agents ]`** : Commutateur segmenté sobre en barre supérieure permettant de basculer entre `Studio` et `Agents` (sans sous-écran superflu côté Studio).
-- **Orchestration 100 % Backend des 3 Moteurs (`Colab` | `Local` | `API`)** :
-  - **Google Colab (GPU & TPU)** : Connexion directe au **compte Google** (OAuth) depuis le popover `[👤]`. Le backend orchestre **automatiquement** l'allocation du runtime Colab (**GPU** : `T4 16 Go`, `L4 24 Go`, `A100 40/80 Go` ; **TPU** : `TPU v5e`, `TPU v6e`, `TPU v2-8` selon la capacité disponible sur le compte Google AI Pro) et le pont réseau chiffré — **dans ce parcours automatique, l'utilisateur n'a pas à lancer `ngrok` ni à copier-coller une URL ou un secret**.
-    - **Accès automatique conditionnel** : projet autorisé sur l’allowlist de l’API Colab bêta, service `colaboratory.googleapis.com` activé et consentement OAuth `https://www.googleapis.com/auth/colaboratory`. Vérifier `runtimespecs.list` et `eligible: true` avant de proposer un accélérateur ; l’abonnement seul ne garantit pas GPU/TPU. Le backend renouvelle le proxy-token éphémère via `runtimes.get` avant `expireTime`, sans le montrer ni le journaliser. En cas d’accès refusé, de quota/accélérateur indisponible ou d’échec de renouvellement, afficher la cause et proposer le Colab manuel uniquement si l’URL `colab.tunnelUrl` et le secret effectif (`colab.secret` ou repli `COLAB_STUDIO_SECRET`) sont déjà configurés et le worker joignable ; sinon proposer uniquement le worker Local déjà configuré et joignable. Si aucun repli n’est prêt, afficher « Configuration requise » sans lancer de génération ni inventer un parcours de configuration automatique. Aucun basculement silencieux. Voir [SPECIFICATION01.md §4.1](SPECIFICATION01.md) pour le contrat et les sources API officielles.
-  - **Local (PC)** : Exécution en arrière-plan via **ComfyUI Headless API (`:8188`)** sans jamais exposer le graphe de nœuds.
-  - **API** : Exécution via les clés API configurées par l'utilisateur.
-- **Catalogue de Modèles Personnalisable & Disponible Hors-Ligne — cible non implémentée** :
-  - La liste des modèles n'est **jamais codée en dur** dans le code Python : elle est stockée dans `data/models.json` sur le PC local, reste consultable même lorsque Colab est déconnecté, et permet à l'utilisateur d'**ajouter ou retirer librement ses propres modèles** (Hugging Face `repo_id` / Safetensors pour Colab, modèles connus auto-détectés ou workflows `.api.json` mappés pour Local, ou endpoints API).
+> **Statut documentaire — cible à implémenter.** Ce document décrit l'interface cible de Jeremie AI Studio, inspirée de Google Flow (décision du mainteneur du 2026-11-12, voir `.GCC/main.md`). Il ne prouve pas la disponibilité des fonctions : l'état réel est suivi dans le tableau du §12 et dans `.GCC/branches/plan_refonte_ui_flow.md`. Côté moteurs, le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`) ; OAuth Colab automatique, TPU/LRU, mode API, catalogue hors-ligne et validation `acceptedInputTypes` restent des objectifs (voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api)).
+>
+> Les 24 captures de [`ui-specifications/`](./ui-specifications/) ne définissent plus la mise en page. Elles restent la référence pour les icônes, les menus déroulants des pilules (§6.5) et le sélecteur de modèles (§11).
 
 ---
 
-## 2. Disposition Spatiale de l'Écran (Layout Global — Conforme à `ui-spec-page.jpg` & `ui-spec_image_model-selector.png`)
+## 1. Principes directeurs
 
-```
-┌────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ [◧] Image & Video                    [ Studio | Agents ]                  [▶ Ask]  [📁]  [🔔]  [👤] │
-│     Explore   History                                                                              │
-├────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ ┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐ │
-│ │ Avatars                        [Visuels déco]│  │ Brand kit                      [Visuels déco]│ │
-│ │ Keep characters consistent        [View all] │  │ Add logos, colors, fonts...     [Create new] │ │
-│ └──────────────────────────────────────────────┘  └──────────────────────────────────────────────┘ │
-│ ┌────────────────────────────────────────────────────────────────────────────────────────────────┐ │
-│ │ 🔍 Search images, videos, audio, lip syncs, and 3D                                             │ │
-│ └────────────────────────────────────────────────────────────────────────────────────────────────┘ │
-│ [ + Image ]  [ + Video ]  [ + Audio ]  [ + Lip sync ]  [ + 3D ]                                    │
-├────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ GRILLE DE LA GALERIE (CRÉATIONS UTILISATEUR + CARTES DÉCORATIVES AU PREMIER LANCEMENT) :           │
-│ ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐ ┌─────────────────────┐ │
-│ │      [SVG Image]     │ │      [SVG Video]     │ │      [SVG Audio]     │ │              [4K]   │ │
-│ │   Image generated    │ │   Video generated    │ │   Audio generated    │ │   Upscaled image    │ │
-│ └──────────────────────┘ └──────────────────────┘ └──────────────────────┘ └─────────────────────┘ │
-│                                                                                                    │
-│            ┌──────────────────────────────────────────────────────────────────────────┐            │
-│            │ [≡+ Surreal Dreamscape]  [≡+ Cyberpunk Alleyway]  [≡+ Enchanted Forest]  │            │
-│            │ ┌────────────────────────────────────────────────────┐   [@ Brand Kit]   │            │
-│            │ │ [Image] [Video] [Audio] [Lip sync] [Upscaling] [3D]│                   │            │
-│            │ └────────────────────────────────────────────────────┘                   │            │
-│            │ [Start frame]  [End frame]  [Image refs]  [Video refs]  [Audio refs]     │            │
-│            │ Describe your video or reference by using @...                           │            │
-│            │ 🎞 Seedance 2.5   🧩 LoRA   ▭ 16:9   ⤢ 720p   ◷ 5s   🔊 On   ⬦ 1   ✦ On   [52 left] [↑]│
-│            └──────────────────────────────────────────────────────────────────────────┘            │
-└────────────────────────────────────────────────────────────────────────────────────────────────────┘
+1. **Le contenu d'abord.** Les médias générés occupent l'écran. Les outils apparaissent au survol, à la sélection ou à la demande. Aucun bandeau décoratif permanent.
+2. **Simplicité par divulgation progressive, sans perte de fonction.** Chaque fonction existante reste accessible, au plus à deux clics. Rien n'est supprimé : les fonctions sont regroupées ou masquées jusqu'à ce qu'on en ait besoin.
+3. **Un seul point d'entrée de création.** Toute génération part de la **barre de prompt** en bas de l'espace projet (§6). Les actions sur une carte (Extend, Upscale, Lip sync, Remix…) ne font que pré-remplir cette barre.
+4. **Projet obligatoire.** L'accueil est la grille des projets. Toute génération, tout ingrédient de projet et toute scène appartient à un projet.
+5. **Assistant intégré, pas de mode séparé.** Le mode `Agents` disparaît en tant qu'écran distinct. L'orchestrateur multi-agents devient un **panneau Assistant** dans l'espace projet (§9), et son canevas / storyboard devient le **Scenebuilder** (§8).
+6. **Thème sombre par défaut**, avec bascule vers le clair. Les couleurs passent exclusivement par les jetons de [`DESIGN_SPECIFICATION01.md`](DESIGN_SPECIFICATION01.md).
+7. **Zéro emoji Unicode** dans le code React : uniquement des icônes SVG filaires (`lucide-react` ou SVG dédiés). Les symboles des schémas ci-dessous sont purement illustratifs.
+8. **Jamais d'écran nu.** Premier lancement sans projet : invitation « Créer votre premier projet » et galerie d'exemples à remixer. Projet vide : invitation centrée et exemples. Jamais une grille vide ni un simple cadre en pointillés.
+
+---
+
+## 2. Architecture des écrans
+
+```mermaid
+flowchart LR
+  A["Accueil : grille des projets"] -->|ouvrir / créer| B["Espace projet"]
+  B --> C["Grille des médias"]
+  B --> D["Barre de prompt"]
+  B --> E["Panneau latéral : Ingrédients | Assistant"]
+  B --> F["Scenebuilder repliable"]
+  C -->|clic| G["Visionneuse plein écran"]
+  B -->|← fil d'Ariane| A
 ```
 
----
-
-## 3. Barre Supérieure, Navigation & Bannières Décoratives
-
-*Captures de référence :* [`ui-spec-page.jpg`](./ui-specifications/ui-spec-page.jpg), [`ui-spec_image_model-selector.png`](./ui-specifications/ui-spec_image_model-selector.png)
-
-### 3.1. Bloc Gauche & Sous-Navigation
-- **Bouton Volet / Favoris (`PanelLeft` / `Star` SVG)** : Icône carrée à bords arrondis (`w-8 h-8`) à gauche du titre `Image & Video`.
-- **Titre `Image & Video`** : Typographie `20px`/`24px` (`font-semibold text-[#111827]`).
-- **Onglets de Sous-Navigation `Explore` | `History`** :
-  - **`Explore`** : Affiche les bannières décoratives (`Avatars`, `Brand kit`), les créations de démonstration décoratives et les cartes illustratives des pôles lorsque l'utilisateur débute ou explore les capacités du studio.
-  - **`History`** : Filtre la galerie uniquement sur l'historique personnel des générations enregistrées dans `data/generations.json` (avec filtre favoris).
-- **Switch Global `[ Studio | Agents ]`** : Commutateur segmenté sur piste `#EFEFEF` avec segment actif blanc `#FFFFFF` ombré.
-
-### 3.2. Bannières Décoratives d'Accès Rapide (`Avatars` & `Brand kit`)
-Présentes en haut de la vue `Explore` (`ui-spec_image_model-selector.png`, `ui-spec_video_model-selector.png`) :
-1. **Carte `Avatars`** :
-   - Titre `Avatars`, sous-titre `Keep characters consistent`, bouton pilule blanc bordé `[ View all ]`, et illustrations de portraits cohérents sur la moitié droite.
-2. **Carte `Brand kit`** :
-   - Titre `Brand kit`, sous-titre `Add logos, colors, fonts and assets to keep generations on-brand`, bouton pilule blanc bordé `[ Create new ]` (ouvre directement la modale de création Brand Kit `Brand02.png`), et collage visuel décoratif (packaging, nuancier, logo `NITRO`) sur la moitié droite.
-
-### 3.3. Bloc Droit (Aide, Projets, Notifications, Compte & Moteur)
-- **Bouton Pilule `[▶ Ask]`** : Pilule bordée `bg-white border-[#E5E7EB]` avec icône triangle/play multicolore SVG + texte `Ask`.
-- **Bouton Projets & Dossiers (`Folder` SVG)** : Bouton icône `w-9 h-9 rounded-full border border-[#E5E7EB] bg-white`. Gère les projets (`outputs/projects/<id>/` ou chemin isolé `storagePath`).
-- **Bouton Notifications (`Bell` SVG)** : Bouton icône `w-9 h-9 rounded-full border border-[#E5E7EB] bg-white` avec pastille bleue (`#2563EB`) en cas de notification active.
-- **Avatar Compte & Sélecteur de Moteur (`[👤]`)** :
-  - Cercle avatar (`w-9 h-9 rounded-full`) avec anneau de statut. Un clic ouvre le popover de pilotage du moteur (`Colab` | `Local` | `API`) :
-    1. **Onglet `Colab` (Connexion Compte Google, Choix GPU / TPU & Orchestration Automatique)** :
-       - **Aucun champ d'URL ngrok/Cloudflare ni de `worker_secret` manuel**.
-       - Si non connecté : bouton **`[ Se connecter avec Google ]`** (flux OAuth2 Google / Colab géré par le backend).
-       - Si connecté : affiche la photo et l'email du compte Google, le palier détecté (`Free` / `Colab Pro` / `Google AI Pro`), le solde d'**unités de calcul (*Compute Units*)**, le **sélecteur d'accélérateur cible (GPU & TPU)** (`Auto — Meilleur dispo`, `GPU : NVIDIA A100 40/80 Go`, `GPU : NVIDIA L4 24 Go`, `GPU : Tesla T4 16 Go`, `TPU : Google TPU v5e / v6e`, `TPU : TPU v2-8 64 Go HBM` selon les capacités réelles du compte), la **vraie capacité mémoire VRAM (GPU) ou HBM (TPU) détectée dynamiquement** (ex. `8.4 Go / 40.0 Go VRAM — A100` ou `12.0 Go / 64.0 Go HBM — TPU v5e`), le temps de session et un bouton `Démarrer / Arrêter le Runtime`.
-    2. **Onglet `Local` (ComfyUI Headless `:8188`)** :
-       - État du moteur ComfyUI en tâche de fond (`Running` / `Stopped`), bouton `Start / Stop`, chemin local `comfyRootPath`, jauge VRAM réelle du GPU PC, bouton `Purger VRAM` et bouton `Scanner les modèles locaux`.
-    3. **Onglet `API`** :
-       - Gestion sécurisée des clés API des fournisseurs externes.
+Il n'y a que deux écrans de premier niveau (Accueil, Espace projet). Tout le reste se fait par panneaux, popovers ou la visionneuse.
 
 ---
 
-## 4. Barre de Recherche & Puces de Filtrage Rapide
+## 3. Barre supérieure
 
-*Captures de référence :* [`ui-spec-page.jpg`](./ui-specifications/ui-spec-page.jpg), [`ui-spec_image_aspect-ratio.png`](./ui-specifications/ui-spec_image_aspect-ratio.png)
+```
+Accueil : │ ◆ Jeremie AI Studio                                   [◐] (●)[avatar] │
+Projet  : │ ← Pub Nitro ▾                     [Ingrédients] [Assistant] [◐] (●)[avatar] │
+```
 
-- **Champ de Recherche Pleine Largeur** : Conteneur `h-11 w-full rounded-xl border border-[#E5E7EB] bg-white px-3.5 flex items-center gap-2.5` avec icône loupe SVG (`#9CA3AF`) et placeholder `Search images, videos, and lip syncs` (`text-sm text-[#6B7280]`).
-- **Rangée de Puces de Filtrage Sous la Recherche** :
-  - Placées **sur une ligne dédiée juste en dessous du champ de recherche**, alignées à gauche (`flex items-center gap-2 mt-2.5`).
-  - Pilules compactes : `+ Image`, `+ Video`, `+ Audio`, `+ Lip sync`, `+ 3D` (`h-7 px-2.5 rounded-lg border border-[#E5E7EB] bg-white text-xs font-medium text-[#374151] hover:bg-[#F3F4F6]`).
+| Élément | Comportement |
+| :--- | :--- |
+| Logo / fil d'Ariane | À l'accueil : logo et nom de l'application. Dans un projet : flèche retour vers l'accueil, puis nom du projet avec un menu (renommer, dupliquer, dossier de stockage `storagePath`, supprimer). |
+| `Ingrédients`, `Assistant` | Ouvrent le panneau latéral droit sur l'onglet correspondant (§7, §9). Visibles seulement dans un projet. |
+| Bascule de thème `[◐]` | Sombre ↔ clair, mémorisée localement. |
+| Voyant moteur `(●)` | Pastille intégrée à l'avatar : vert = worker joignable, orange = occupé ou lent, rouge = injoignable. Couleur de l'anneau selon le moteur (`Local`, `Colab`, `API`). |
+| Avatar | Menu : moteur et compte (§10), notifications (point bleu s'il y en a), aide `Ask`, préférences. Remplace les anciens boutons `Ask`, Dossiers et Notifications. |
 
----
-
-## 5. Grille de la Galerie, Cartes Décoratives Initiales & Types de Médias
-
-*Captures de référence :* [`ui-spec-page.jpg`](./ui-specifications/ui-spec-page.jpg), [`ui-spec_image_model-selector.png`](./ui-specifications/ui-spec_image_model-selector.png), [`Brand01.png`](./ui-specifications/Brand01.png)
-
-### 5.1. État Initial & Galerie Décorative (*Zero Bare Empty State*)
-Lorsque l'application démarre sans génération utilisateur (ou dans l'onglet `Explore`), la grille affiche deux strates complémentaires :
-1. **Cartes Illustratives des Pôles sur Fond `#EFEFEF`** (exactement comme sur `ui-spec-page.jpg`) :
-   - Cartes rectangulaires `rounded-2xl bg-[#EFEFEF] border border-black/[0.04] aspect-[16/10]` centrant une grande icône vectorielle SVG en gris anthracite (`#4B5563`, `stroke-width: 1.75`) et son libellé (`15px font-medium text-[#111827]`) :
-     - `Image generated` (icône cadre montagne/soleil)
-     - `Video generated` (icône cercle lecture)
-     - `Audio generated` (icône barres d'onde acoustique verticales)
-     - `Upscaled image` (icône double flèche diagonale d'agrandissement + badge d'angle supérieur droit `[4K]` bordé `#374151`)
-     - `Upscaled video` (icône cercle lecture + badge d'angle supérieur droit `[4K]`)
-     - `Lip sync` (icône lèvres parlantes avec ondes sonores latérales)
-     - `3D generated` (icône cube isométrique vectoriel + badge `[GLB]`)
-2. **Créations Décoratives d'Inspiration (*Showcase Cards*)** (comme sur `ui-spec_image_model-selector.png` et `Brand01.png`) :
-   - Cartes visuelles haute définition pré-embarquées illustrant la qualité studio (portrait triptyque éditorial, affiche gouttes de pluie `-20% OFF`, photographie macro beauté `UMBERLY`, carte menu illustrée `ESPRESSO & BREW`, rendu produit 3D).
-   - Cliquer sur une carte décorative permet d'inspecter son prompt et ses paramètres et de cliquer sur **`Remix`** pour pré-remplir immédiatement le *Floating Prompt Dock*.
-
-### 5.2. Comportement des Cartes Générées
-- Aperçu HD, lecture vidéo muette au survol, lecteur d'onde sonore pour l'audio, rotation interactive pour la 3D, bouton favori SVG et ouverture de la modale d'inspection plein format avec bouton **Remix** et export local (`storagePath`, `outputs/projects/<id>/` ou `outputs/YYYY-MM-DD/`).
+Hauteur `h-14`, fond `surface-base`, séparation par `border-subtle`.
 
 ---
 
-## 6. Station de Commande Flottante (*Floating Prompt Dock*)
+## 4. Accueil : grille des projets
 
-*Captures de référence :* [`ui-spec_video.png`](./ui-specifications/ui-spec_video.png), [`ui-spec_image.png`](./ui-specifications/ui-spec_image.png), [`ui-spec_lip-sync.png`](./ui-specifications/ui-spec_lip-sync.png), [`ui-spec_image_aspect-ratio.png`](./ui-specifications/ui-spec_image_aspect-ratio.png)
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│  Mes projets                         🔍 Rechercher   [ + Nouveau projet ] │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐                     │
+│  │ miniature│ │ miniature│ │ ░░ 42 %  │ │    +     │                     │
+│  │ Pub Nitro│ │ Clip Mia │ │ Teaser   │ │ Nouveau  │                     │
+│  │ il y a 2h│ │ hier     │ │ en cours │ │ projet   │                     │
+│  └──────────┘ └──────────┘ └──────────┘ └──────────┘                     │
+│  Exemples à remixer  ▾                                                   │
+└──────────────────────────────────────────────────────────────────────────┘
+```
 
-### 6.1. Puces d'Inspiration de Prompt (Au-dessus des Onglets)
-- Lorsque la zone de prompt est vide et reçoit le focus (comme sur `ui-spec_image_aspect-ratio.png`), une rangée horizontale de puces de suggestions apparaît en haut du dock :
-  - Pilules `h-8 px-3 rounded-full bg-white border border-[#E5E7EB] text-xs font-medium text-[#111827] flex items-center gap-1.5 shadow-sm` avec l'icône SVG `ListSparkles` (`≡+`) : ex. `Surreal Dreamscape`, `Cyberpunk Alleyway`, `Enchanted Forest`.
-
-### 6.2. Rail des 6 Onglets de Catégorie & Bouton `@ Brand Kit`
-- **Rail d'Onglets (`TabsList`)** :
-  - Piste gris très doux `bg-[#EFEFEF] p-1 rounded-[14px] inline-flex items-center gap-0.5`.
-  - 6 onglets : `Image`, `Video`, `Audio`, `Lip sync`, `Upscaling`, `3D Gen`.
-  - **Onglet actif** : pilule blanche `bg-white text-[#111827] font-semibold shadow-sm rounded-[10px] px-3.5 py-1.5 text-[13px]`.
-  - **Onglet inactif** : `bg-transparent text-[#6B7280] hover:text-[#111827] font-medium px-3.5 py-1.5 text-[13px]`.
-- **Bloc Droit de l'En-tête du Dock** :
-  - Conteneur `bg-[#F4F4F5] p-1 rounded-[14px] inline-flex items-center gap-1` accueillant :
-    - La pilule blanche **`@ Brand Kit`** (`bg-white border border-[#E5E7EB] rounded-[10px] px-3 py-1 text-xs font-semibold text-[#111827] flex items-center gap-1.5`).
-    - Le bouton carré d'options/suggestions (`w-7 h-7 rounded-[10px] bg-white border border-[#E5E7EB] flex items-center justify-center` avec icône `×` ou `ListSparkles` `≡+` selon l'état, exactement comme sur `ui-spec_image.png` et `Brand01.png`).
-
-### 6.3. Fentes de Conditionnement (`ReferenceSlot`) & Validation Stricte des Formats
-- **Style visuel exact (`ui-spec_video.png`)** :
-  - Tuiles rectangulaires `w-[104px] h-[74px] rounded-2xl bg-[#EFEFEF] hover:bg-[#E6E6E8] transition-colors flex flex-col items-center justify-center gap-1.5 cursor-pointer`.
-  - Icône SVG centrale (`w-[18px] h-[18px] text-[#4B5563] stroke-[1.6]`) au-dessus du libellé (`text-[12px] font-medium text-[#4B5563]`).
-- **Fentes par mode** :
-  - `Video` : `Start frame`, `End frame`, `Image refs`, `Video refs`, `Audio refs`.
-  - `Image` : `Image refs`.
-  - `Audio` : `Audio refs` (timbre à cloner / audio source), `Video refs` (vidéo à sonoriser pour Video-to-SFX / Foley).
-  - `Lip sync` : `Face ref` (image/vidéo portrait), `Audio ref` (voix).
-  - `Upscaling` : fente média source (image ou vidéo).
-  - `3D Gen` : `Image refs` (1 à 4 vues d'un objet), `Mesh ref` (`.glb`, `.obj`, `.fbx` à rigger/animer).
-- **Blocage automatique des fichiers incompatibles (`acceptedInputTypes`)** : **contrat cible à implémenter** : `acceptedInputTypes` accepte des classes (`image`, `video`, `audio`, `mesh`), des MIME exacts (`image/png`) ou génériques (`image/*`), et des extensions (`.glb`, `.obj`, `.fbx`). Normaliser casse, espaces et extension (point initial), puis comparer MIME et extension à une table partagée de formats connus. Si `File.type` est vide ou générique, résoudre le type par l'extension ; ne pas rejeter un `.glb` valide pour son seul MIME vide. Une classe correspond aux formats connus de cette classe ; un MIME générique ne couvre que son préfixe. Si aucun critère ne correspond, refuser le dépôt avec une explication. Le serveur doit vérifier le type réel et les capacités avant soumission (422 prévu), sans faire confiance au MIME client.
-
-### 6.4. Rangée Inférieure de Pilules Sans Bordure (*Ghost Parameter Pills*)
-Comme visible sur `ui-spec_video.png`, `ui-spec_image.png` et `ui-spec_image_resolution.png` :
-- **Style au repos** : **aucune bordure** (`bg-transparent border-transparent text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] h-8 px-2.5 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5`).
-- **Style ouvert / actif** : fond gris doux `bg-[#EAECEF] text-[#111827] font-semibold rounded-lg` (voir pilule `1K` ouverte dans `ui-spec_image_resolution.png` ou `2:3` dans `ui-spec_image_aspect-ratio.png`).
-- **Icônes SVG exactes par pilule (Zéro Emoji)** :
-  - **Modèle (`ModelSelectorPopover`)** : icône `Film` (pellicule) en Vidéo, `Image` (cadre paysage) en Image, `AudioWaveform` en Audio, `UserSparkles` en Lip sync, `Box` en 3D + nom du modèle.
-  - **LoRA (`LoraPillControl`)** : icône `Layers2` / `Puzzle` SVG + `LoRA` (ou `LoRA · N` quand $N$ LoRAs sont activés). Affichée uniquement si `capabilities.supportsLora === true`.
-  - **Format (`AspectRatioControl`)** : icône rectangle proportionnel SVG + ratio (`16:9`, `2:3`, `9:16`, `1:1`, etc.).
-  - **Résolution (`ResolutionControl`)** : icône cadre d'agrandissement à coins pointillés SVG + résolution (`720p`, `1080p`, `1K`, `2K`, `4K`).
-  - **Qualité (`QualityControl`)** : icône étiquette losange (`Tag` SVG) + qualité (`High`, `Fast`, `Precise`).
-  - **Durée (`DurationControl`)** : icône horloge (`Clock` SVG) + durée (`5s`, `10s`, ou curseur `range`).
-  - **Audio Natif (`AudioToggleControl`)** : icône haut-parleur (`Volume2` SVG) + `On` / `Off`.
-  - **Style d'Élocution (`TalkingStyleControl`)** : icône onde d'antenne (`Radio` SVG) + `Stable` / `Expressive`.
-  - **Tirages Parallèles (`GenerationsCountControl`)** : icône losanges superposés (`Layers` SVG) + `1` à `4`.
-  - **Amélioration de Prompt (`PromptEnhanceControl`)** : icône baguette étoilée (`WandSparkles` SVG) + `On` / `Off`.
-  - **Pilules spécifiques `Audio` & `3D Gen`** : affichées dynamiquement selon `capabilities` (Sous-mode `[Voice | Music | SFX]`, Voix, `[Vocal | Instrumental]`, Résolution 3D `256/384/512`, Polycount, `[PBR On/Off]`, `[Tri/Quad]`, Squelette/Animation, Format `.GLB/.FBX`).
-- **Badge de Capacité Restante & Bouton d'Envoi (`↑`)** :
-  - À l'extrême droite de la barre inférieure (`ui-spec_image.png`, `Brand01.png`), un conteneur pilule `bg-[#F3F4F6] rounded-full pl-3 pr-1 py-1 flex items-center gap-2` regroupe l'indicateur de capacité/quota restant (ou VRAM libre) et le bouton rond noir `w-9 h-9 rounded-full bg-[#111827] text-white flex items-center justify-center` avec la flèche montante SVG `↑`.
+- **Carte projet** : miniature (dernier média ou couverture choisie), nom, date relative, nombre de médias, indicateur de génération en cours. Menu `⋯` : renommer, dupliquer, supprimer (avec confirmation).
+- **Nouveau projet** : popover avec nom (obligatoire), dossier de stockage optionnel, Brand Kit optionnel. Après validation, ouverture directe de l'espace projet.
+- **Exemples à remixer** : galerie repliable de créations d'exemple. Un clic ouvre la visionneuse, et `Remix` crée un projet pré-rempli avec ce prompt.
+- **Générations orphelines** : les générations existantes sans `projectId` sont regroupées dans un projet système **« Non classé »**, créé automatiquement. Ses médias peuvent être déplacés vers un autre projet. Aucune donnée n'est perdue ni masquée.
 
 ---
 
-## 7. Sélecteur de Modèles & Gestionnaire de Liste Utilisateur (`ModelSelectorPopover`)
+## 5. Espace projet : grille des médias
 
-*Captures de référence :* [`ui-spec_image_model-selector.png`](./ui-specifications/ui-spec_image_model-selector.png), [`ui-spec_video_model-selector.png`](./ui-specifications/ui-spec_video_model-selector.png), [`ui-spec_lip-sync_model-selector.png`](./ui-specifications/ui-spec_lip-sync_model-selector.png)
+```
+┌──────────────────────────────────────────────────────────────┬───────────┐
+│  [Tout] [Images] [Vidéos] [Audio] [Lip sync] [3D]  [★]  🔍   │ Panneau   │
+│  ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐                 │ latéral   │
+│  │ média  │ │ média  │ │ ░░ 42% │ │ média  │                 │ (§7 / §9) │
+│  └────────┘ └────────┘ └────────┘ └────────┘                 │           │
+├──────────────────────────────────────────────────────────────┴───────────┤
+│  Scenebuilder (§8)                                                       │
+├──────────────────────────────────────────────────────────────────────────┤
+│  Barre de prompt (§6)                                                    │
+└──────────────────────────────────────────────────────────────────────────┘
+```
 
-1. **En-tête du Popover** :
-   - Champ de recherche `Search all models...` (`bg-[#F3F4F6] rounded-lg h-9 px-3 text-xs`) à gauche + sélecteur segmenté de catégorie (`Image | Video | Audio | Lip sync | Upscaling | 3D`) à droite.
-   - Rangée de puces de filtrage rapide par tags sous la recherche : `Realistic`, `Upscaling`, `Editing`, `Audio`, `Fast`, `Low Cost` (`rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[11px] font-medium text-[#374151]`).
-2. **Cartes de Modèles dans la Liste** :
-   - Vignette icône/logo carrée `w-10 h-10 rounded-xl bg-[#F3F4F6]` à gauche.
-   - Titre du modèle en gras (`text-sm font-semibold text-[#111827]`), badges de statut (`Beta` sur fond `#F3F4F6`, `New` sur fond `#EEF2FF`, `! Slower than usual` sur fond ambre `#FEF3C7` texte `#B45309`, badge de coût/VRAM `426` / `14 GB`), et description sur une ligne (`text-xs text-[#6B7280]`).
-3. **Gestion Dynamique de la Liste par l'Utilisateur (Ajout / Suppression — Zéro Liste Figée)** :
-   - L'utilisateur n'est **jamais bloqué** sur une liste figée dans le code Python :
-     - **Bouton `[ + Add Model ]`** en bas du sélecteur permettant d'ajouter un modèle :
-       - **Pour `Colab`** : saisie de l'identifiant Hugging Face (`hf_repo_id`, ex. `Wan-AI/Wan2.1-T2V-14B-Diffusers`), URL de poids `.safetensors` / Civitai, ou chemin Google Drive, choix de la catégorie et des `capabilities` (avec estimation automatique de la VRAM requise via `hf-mem`).
-       - **Pour `Local` (ComfyUI Headless)** : auto-détection immédiate des modèles connus présents dans ComfyUI + onglet **`Add / Map Custom Workflow`** permettant de déposer un fichier `workflow_api.json` et de mapper ses nœuds (`prompt`, `seed`, `dimensions`, `startFrame`, `endFrame`, `references`, `outputNode`).
-     - **Action `Remove / Hide` sur chaque modèle** : l'utilisateur peut retirer n'importe quel modèle qu'il n'utilise pas ou réinitialiser les modèles par défaut.
-     - **Disponibilité 100 % Hors-Ligne — cible non implémentée** : le catalogue est lu depuis `data/models.json` sur le PC local ; même si Colab ou ComfyUI est éteint, l'utilisateur peut parcourir, configurer et modifier sa liste de modèles.
+### 5.1 Filtres et recherche
+- Rangée de filtres en segments (`Tout`, `Images`, `Vidéos`, `Audio`, `Lip sync`, `3D`), favoris `★`, recherche sur le prompt. Remplace les puces `+ Image…` et la sous-navigation `Explore | History`.
+
+### 5.2 Carte média
+- Aperçu plein cadre, sans libellé permanent. Vidéo : lecture muette au survol. Audio : forme d'onde. 3D : rotation au survol.
+- **Barre d'actions au survol** (icônes avec infobulle) :
+  - Vidéo : `Extend`, `Jump to`, `Ajouter à la scène`, `Upscale`, `Lip sync`, `Remix`, `★`, `⋯`.
+  - Image : `Animer` (→ Vidéo, image de départ), `Éditer` (→ Image > Éditer), `Ajouter comme ingrédient`, `Upscale`, `Remix`, `★`, `⋯`.
+  - Audio : `Utiliser pour un lip sync`, `Remix`, `★`, `⋯`.
+  - Menu `⋯` : télécharger, ouvrir le dossier, déplacer vers un projet, copier le prompt, supprimer.
+- **Génération en cours** : la carte affiche sa propre progression (pourcentage, étape, bouton annuler). La grande bannière de progression globale est supprimée. Plusieurs générations peuvent apparaître en même temps.
+- **Échec** : la carte affiche la cause et un bouton `Réessayer`.
+- **Clic** : ouvre la visionneuse plein écran (prompt, paramètres, modèle, durée de calcul, mêmes actions, navigation ← → entre médias, historique des versions issues d'Extend / Remix).
+
+### 5.3 Projet vide
+- Invitation centrée « Décrivez votre premier plan », 3 exemples de prompts cliquables (ils remplissent la barre) et lien vers les exemples à remixer.
+
+---
+
+## 6. Barre de prompt
+
+### 6.1 Disposition (niveau 1 : toujours visible)
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ [Vidéo ▾]  [+]  Décrivez votre plan, citez @Mia…                       │
+│ Wan 2.2 · 16:9 · 5s · 720p · ×1                       ⚙        [↑]    │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+- Largeur `max-w-3xl`, centrée, ancrée en bas de l'espace projet, fond `surface-raised` translucide (`backdrop-blur-xl`), coins `rounded-3xl`.
+- **Sélecteur de mode** `[Vidéo ▾]` : liste des modes et de leurs sous-modes (§6.2). Remplace le rail de 6 onglets.
+- **Bouton `[+]`** : ajouter un ingrédient (§7), une image de départ / de fin, ou importer un fichier (image, vidéo, audio, maillage). Les fichiers peuvent aussi être glissés sur la barre.
+- **Zone de texte** : extensible jusqu'à 6 lignes. `@` ouvre l'autocomplétion des ingrédients (puces insérées dans le texte). `Entrée` envoie, `Maj+Entrée` passe à la ligne.
+- **Ligne de résumé** : les réglages actifs en texte lisible. Un clic sur le résumé ou sur `⚙` ouvre le panneau de réglages (niveau 2).
+- **Bouton d'envoi** `[↑]` : rond, `action-primary`. Désactivé, avec infobulle explicative, si le prompt est vide, si un réglage requis manque ou si le moteur est injoignable.
+- **Bandeau Remix** : lorsqu'une action de carte pré-remplit la barre, une puce « Remix de … ✕ » apparaît au-dessus du texte.
+
+### 6.2 Modes et sous-modes
+
+| Mode | Sous-modes | Fentes affichées automatiquement |
+| :--- | :--- | :--- |
+| Vidéo | `Texte`, `Images de départ / fin`, `Ingrédients`, `Extend`, `Jump to` | Image de départ / fin (sous-mode Images), clip source (Extend / Jump to) |
+| Image | `Créer`, `Éditer` | Image source (Éditer) |
+| Audio | `Voix`, `Musique`, `Effets sonores` | Échantillon de voix à cloner (optionnel), vidéo à sonoriser (Effets sonores) |
+| Lip sync | `Portrait parlant`, `Doublage vidéo` | Visage (image) ou vidéo, puis audio ou texte à dire |
+| Upscale | `Image`, `Vidéo` | Média source |
+| 3D | `Depuis une image`, `Depuis un texte` | Jusqu'à 4 vues ou un maillage |
+
+Changer de mode conserve le texte du prompt et les ingrédients compatibles.
+
+### 6.3 Fentes de référence (niveau 3 : seulement si utile)
+- Elles apparaissent au-dessus du texte sous forme de **vignettes compactes** (`h-14`, coins `rounded-xl`, bouton ✕) quand le sous-mode l'exige, quand un fichier est glissé, ou via `[+]`. Une fente vide requise s'affiche en pointillé avec son libellé (« Image de départ »).
+- Validation `acceptedInputTypes` (cible) : refus avec explication si le fichier n'est pas compatible. Le serveur revérifie avant soumission.
+
+### 6.4 Panneau de réglages (niveau 2)
+Popover ancré au-dessus de la barre, sections repliables. Seuls les réglages prévus par le modèle choisi (`capabilities`) sont affichés :
+
+| Section | Réglages (composants existants réutilisés) |
+| :--- | :--- |
+| Modèle | `ModelSelectorPopover` (§11), LoRA si `supportsLora` |
+| Cadre | Format (`AspectRatioPill`), Résolution (`ResolutionPill`), Durée (`DurationControlPill`), Caméra (préréglages : fixe, pan gauche / droite, tilt, travelling avant / arrière, orbite, zoom) |
+| Son | Audio natif (`NativeAudioPill`), Style d'élocution (`TalkingStylePill`) |
+| Upscale | Facteur (`UpscaleScalePill`), Qualité (`UpscaleQualityPill`), Images par seconde (`UpscaleFrameRatePill`) |
+| Sortie | Nombre de tirages 1–4 (`BatchCountPill`), Amélioration du prompt (`EnhancePromptPill`), Seed (`SeedControlPill`), réglages fins (`FineSettingsPopover`) |
+| Marque | Brand Kit actif (sélecteur, aperçu au survol) |
+| Moteur | Moteur ciblé (`EngineSelectorPill`) et capacité restante (VRAM libre ou quota) |
+
+### 6.5 Menus des réglages
+Les menus déroulants gardent le gabarit des captures (`ui-spec_image_aspect-ratio.png`, `ui-spec_image_resolution.png`, `ui-spec_upscaling-video_quality.png`) : titre de section, items arrondis, coche à droite sur l'item sélectionné, couleurs issues des jetons du thème actif.
+
+---
+
+## 7. Panneau latéral : Ingrédients
+
+- Panneau droit repliable (`w-80`), onglet **Ingrédients**. Regroupe ce qui était dispersé entre Personnages, Ingrédients et Brand Kit.
+- Sections : **Personnages** (ancres de cohérence), **Objets**, **Décors / styles**, **Brand Kit** du projet.
+- Chaque ingrédient : vignette, nom `@Nom`, type, menu (renommer, remplacer l'image, supprimer). Glisser un ingrédient sur la barre ou cliquer `Utiliser` l'insère dans le prompt.
+- `+ Nouvel ingrédient` : depuis un fichier, depuis un média du projet (« Ajouter comme ingrédient » sur une carte) ou génération dédiée.
+- Les ingrédients sont propres au projet, avec une option « Bibliothèque globale » pour les réutiliser ailleurs.
+- Le Brand Kit garde ses modales de création et d'inspection existantes (`BrandKitCreateModal`, `BrandKitInspectorModal`).
+
+---
+
+## 8. Scenebuilder
+
+```
+│ Scenebuilder ▾   [plan 1 · 5s]─[plan 2 · 5s]─[plan 3 · 8s]─[ + ]   ▶ 0:18   Exporter │
+```
+
+- Bande repliable entre la grille et la barre de prompt. Repliée par défaut tant que la scène est vide. Elle s'ouvre automatiquement au premier « Ajouter à la scène ».
+- Plans glissables (réordonner), rognage début / fin, suppression, lecture enchaînée, durée totale.
+- Sur un plan : `Extend` (prolonger ce plan), `Jump to` (nouveau plan qui démarre sur la dernière image de celui-ci), `Remplacer` (régénérer avec le même prompt).
+- `[ + ]` en fin de piste ouvre la barre de prompt en sous-mode `Jump to` à partir du dernier plan.
+- `Exporter` : assemblage FFmpeg en un seul fichier dans le dossier du projet.
+- Repose sur `StoryboardTimeline` et sur l'enchaînement de segments existant (`sequenceId`, `segment_completed`, ancres de personnage).
+
+---
+
+## 9. Panneau latéral : Assistant (ex-mode Agents)
+
+- Onglet **Assistant** du panneau droit. Il remplace l'écran `Agents` et le sélecteur `[ Studio | Agents ]`.
+- Conversation avec le LLM local (Qwen3-30B-A3B via LM Studio, proxy `/v1/chat/completions`) dans le contexte du projet (ingrédients, scène, Brand Kit).
+- Capacités reprises de `AgentsWorkspaceView` et du Story Director : découper une idée en plans, proposer les prompts, puis **créer les plans dans le Scenebuilder** et lancer les générations après confirmation. Instructions d'agent (`AgentInstructionsDrawer`) accessibles depuis l'en-tête du panneau.
+- Chaque proposition de l'assistant est une carte avec `Appliquer` / `Modifier` / `Ignorer`. Rien n'est généré sans validation explicite.
+
+---
+
+## 10. Moteur et compte (menu de l'avatar)
+
+Popover à trois onglets. Contenu fonctionnel inchangé par rapport à la spécification précédente :
+
+1. **Local (ComfyUI headless `:8188` et worker `:8190`)** : état du worker et de ComfyUI, GPU et VRAM libre réels, `Purger la VRAM`, `Scanner les modèles locaux`.
+2. **Colab** : cible connexion par compte Google (OAuth, sans URL ngrok ni secret manuel). Accès conditionnel : projet sur l'allowlist de l'API Colab bêta, service `colaboratory.googleapis.com` activé, consentement `https://www.googleapis.com/auth/colaboratory`, accélérateurs `eligible: true` via `runtimespecs.list`. En cas d'échec, afficher la cause. Ne proposer le Colab manuel que si `colab.tunnelUrl` et le secret effectif sont déjà configurés et le worker joignable, sinon seulement le Local joignable. Sinon « Configuration requise ». Aucun basculement silencieux (détails : [SPECIFICATION01.md §4.1](SPECIFICATION01.md)).
+3. **API** : gestion des clés des fournisseurs externes (jamais affichées en clair).
+
+---
+
+## 11. Sélecteur de modèles (`ModelSelectorPopover`)
+
+Inchangé sur le fond (référence visuelle : `ui-spec_image_model-selector.png`, `ui-spec_video_model-selector.png`, `ui-spec_lip-sync_model-selector.png`) :
+
+1. En-tête : recherche `Rechercher un modèle…`. Filtre de catégorie calé sur le mode actif de la barre. Puces de tags (`Réaliste`, `Édition`, `Rapide`, `Local`…).
+2. Carte modèle : vignette, nom, badges (`Local`, `Beta`, `New`, `Plus lent que d'habitude`, VRAM requise), description sur une ligne.
+3. Liste modifiable par l'utilisateur (cible) : `+ Ajouter un modèle` (Hugging Face / Safetensors pour Colab, workflow `.api.json` mappé pour Local, endpoint pour API), `Masquer` sur chaque modèle, réinitialisation. Catalogue lu depuis `data/models.json` (cible, disponible hors-ligne).
+
+---
+
+## 12. Correspondance avec l'existant et état d'implémentation
+
+| Cible | Point de départ dans le code | État |
+| :--- | :--- | :--- |
+| Barre supérieure réduite, bascule de thème | `TopNavBar`, `WorkerStatusAvatar`, `NotificationsPopover`, `AskHelpDrawer` | À faire (étape 1) |
+| Accueil Projets, projet obligatoire, « Non classé » | `ProjectsDrawer`, `/api/projects` | À faire (étape 1) |
+| Barre de prompt sur 3 niveaux, modes et sous-modes | `FloatingPromptDock`, `ParameterRegistry`, `ConditioningTray`, `ReferenceSlot`, pilules `dock/controls/*` | À faire (étape 2) |
+| Grille filtrée, actions au survol, progression dans la carte | `MediaGallery`, `MediaCard`, `TaskProgressCard`, `MediaPlayerModal` | À faire (étape 3) |
+| Panneau Ingrédients | `IngredientsPopover`, `CharactersModal`, `PromptEditorWithChip`, `brand-kit/*` | À faire (étape 4) |
+| Scenebuilder, Extend, Jump to | `StoryboardTimeline`, chaînage `sequenceId` | À faire (étape 5) |
+| Panneau Assistant (fin du mode Agents) | `AgentsWorkspaceView`, `LlmChatView`, `AgentInstructionsDrawer`, `routes_story_director` | À faire (étape 6) |
+| Préréglages de caméra | Nouveau (paramètre `cameraMotion` vers le prompt) | À faire (étape 2 ou 6) |
+
+Le découpage détaillé, les commandes de validation et les preuves sont tenus dans `.GCC/branches/plan_refonte_ui_flow.md`.

@@ -18,7 +18,7 @@
   <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF"/>
 
   <!-- En-tête -->
-  <text x="48" y="46" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#17212B">05 · Flux d’activité — Génération média tri-mode &amp; compilation ComfyUI (Omniforge)</text>
+  <text x="48" y="46" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#17212B">05 · Flux d’activité — Génération média tri-mode &amp; compilation ComfyUI (Jeremie AI Studio)</text>
   <text x="48" y="74" font-family="Arial, sans-serif" font-size="14" fill="#596875">Diagramme d'Activité UML 2.5 · Validation acceptedInputTypes, injection LoRA, routage Local ComfyUI Headless / Colab / API et région interruptible</text>
   <line x1="48" y1="90" x2="1892" y2="90" stroke="#D8E0E5" stroke-width="1.5"/>
 
@@ -30,7 +30,7 @@
   <rect x="48" y="115" width="330" height="50" fill="#EDF5F6" stroke="#126A78" stroke-width="1.4"/>
   <text x="213" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17212B">Créateur de contenu (Humain)</text>
 
-  <!-- Couloir 2 : React SPA (Client Omniforge) -->
+  <!-- Couloir 2 : React SPA (Client Jeremie AI Studio) -->
   <rect x="378" y="115" width="340" height="1290" fill="#FCFDFD" stroke="#C8D3DB" stroke-width="1.2"/>
   <rect x="378" y="115" width="340" height="50" fill="#EDF5F6" stroke="#126A78" stroke-width="1.4"/>
   <text x="548" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17212B">React SPA (Client Studio)</text>
@@ -314,6 +314,6 @@
   <!-- Note de bas de page -->
   <rect x="48" y="1420" width="1844" height="38" rx="4" fill="#F8FAFB" stroke="#C8D3DB" stroke-width="1"/>
   <text x="64" y="1444" font-family="Arial, sans-serif" font-size="12" fill="#596875">
-    Omniforge (Version 01) · Le mode [local] compile un graphe ComfyUI Headless (.api.json + LoraLoader) sans exposer de nœuds à l'utilisateur ; [colab] et [api] partagent le même contrat SSE et la même persistance locale.
+    Jeremie AI Studio (Version 01) · Le mode [local] compile un graphe ComfyUI Headless (.api.json + LoraLoader) sans exposer de nœuds à l'utilisateur ; [colab] et [api] partagent le même contrat SSE et la même persistance locale.
   </text>
 </svg>

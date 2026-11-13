@@ -24,7 +24,7 @@
   <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF"/>
 
   <!-- En-tête -->
-  <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">06 · Séquence d'exécution &amp; délégation d'inférence (v3) — Omniforge &amp; Mini Design</text>
+  <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">06 · Séquence d'exécution &amp; délégation d'inférence (v3) — Jeremie AI Studio &amp; Mini Design</text>
   <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Séquence UML 2.5.1 · Fragment Loop Normé avec Cartouche Pentagonal, Sens Requête/Réponse Corrigé, Barres et Sous-Barres Réflexives</text>
   <line x1="48" y1="82" x2="2152" y2="82" stroke="#D5DEE5" stroke-width="1.5"/>
 
@@ -124,7 +124,7 @@
   <text x="977" y="482" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#475569">Rendu temps réel incrémental dans chat Hilo</text>
 
   <!-- ===================================================================== -->
-  <!-- SECONDE PHASE : GÉNÉRATION DU MÉDIA (3D / IMAGE) PAR OMNIFORGE       -->
+  <!-- SECONDE PHASE : GÉNÉRATION DU MÉDIA (3D / IMAGE) PAR JEREMIE AI STUDIO       -->
   <!-- ===================================================================== -->
 
   <!-- Étape 6 : L'agent Hilo déclenche un outil de génération média -->
@@ -134,7 +134,7 @@
   <line x1="807" y1="610" x2="1148" y2="610" stroke="#5B21B6" stroke-width="1.5" marker-end="url(#syncArrow)"/>
   <text x="977" y="602" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#5B21B6">7: invokeTool('generate_media', {type: '3d', prompt: '...'})</text>
 
-  <!-- Étape 7 : NestJS Gateway appelle POST /api/generate/media d'Omniforge -->
+  <!-- Étape 7 : NestJS Gateway appelle POST /api/generate/media d'Jeremie AI Studio -->
   <rect x="1513" y="630" width="14" height="390" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.4"/>
   <line x1="1162" y1="640" x2="1513" y2="640" stroke="#475569" stroke-width="1.5" marker-end="url(#syncArrow)"/>
   <text x="1337" y="632" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">8: POST /api/generate/media (type='3d', model='TripoSR')</text>

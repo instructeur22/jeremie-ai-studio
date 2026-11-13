@@ -1,8 +1,8 @@
-# Modélisation Logicielle UML 2.5 — Omniforge (Version 01)
+# Modélisation Logicielle UML 2.5 — Jeremie AI Studio (Version 01)
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Omniforge ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
+> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Jeremie AI Studio ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
 
-Ce dossier regroupe les diagrammes d’architecture et le dossier de conception d’Omniforge, évolution de Colab AI Studio.
+Ce dossier regroupe les diagrammes d’architecture et le dossier de conception d’Jeremie AI Studio, évolution de Jeremie AI Studio.
 
 L'ensemble de la modélisation `01` formalise :
 - L'architecture d'exécution tri-mode (**Google Colab GPU CUDA & TPU XLA**, **ComfyUI en "Headless API" locale sur PC `127.0.0.1:8188`** et **Fournisseurs Clés API distants**).
@@ -29,11 +29,11 @@ L'ensemble de la modélisation `01` formalise :
 
 ---
 
-## 2. Typologie des 14 Diagrammes UML & Couverture Omniforge
+## 2. Typologie des 14 Diagrammes UML & Couverture Jeremie AI Studio
 
 La cartographie distingue 14 types de diagrammes : sept types retenus produisent onze vues concrètes, et sept types sont exclus lorsque leur apport est déjà couvert. Les types structurels décrivent les entités et leurs liens ; les types comportementaux décrivent les cycles et les interactions.
 
-| N° | Type de Diagramme UML | Catégorie | Statut Omniforge | Justification Formelle de Retenue ou d'Exclusion | Fichiers Livrés |
+| N° | Type de Diagramme UML | Catégorie | Statut Jeremie AI Studio | Justification Formelle de Retenue ou d'Exclusion | Fichiers Livrés |
 | :-: | :--- | :---: | :---: | :--- | :--- |
 | **1** | **Diagramme de Cas d'Utilisation** (*Use Case*) | Comportement | **RETENU** | Délimite le périmètre fonctionnel du système, les 4 pôles métiers et les relations de dépendance (`«include»`, `«extend»`). | [`01-perimetre-fonctionnel01.svg`](diagrammes/01-perimetre-fonctionnel01.svg) |
 | **2** | **Diagramme de Composants** (*Component*) | Structure | **RETENU** | Modélise l'architecture logicielle modulaire en 4 couches, les interfaces formelles sucette/douille et les connecteurs d'assemblage. | [`02-composants01.svg`](diagrammes/02-composants01.svg) |
@@ -102,7 +102,7 @@ La cartographie distingue 14 types de diagrammes : sept types retenus produisent
 
 Les fiches ci-dessous définissent les critères futurs ; elles ne sont pas des parcours validés de l’application actuelle. Actuellement, seuls les moteurs `colab` et `local` utilisent le contrat worker commun ; la validation par capacités et le transfert en 64 Ko ne sont pas implémentés.
 
-Les cas d’utilisation critiques d’Omniforge sont décrits en cinq sections : identification, déclencheur, scénario nominal cible, alternatives et exceptions.
+Les cas d’utilisation critiques d’Jeremie AI Studio sont décrits en cinq sections : identification, déclencheur, scénario nominal cible, alternatives et exceptions.
 
 ### 5.1. Fiche CU-01 : Générer un média IA
 
@@ -120,7 +120,7 @@ FICHE DESCRIPTIVE DE CAS D'UTILISATION : CU-01
    - Acteur principal : Créateur de contenu
    - Acteurs secondaires : Google Colab, ComfyUI Headless Local :8188, Fournisseurs API Cloud
    - Préconditions :
-     * L'application Omniforge est lancée sur le poste local (FastAPI :8000 opérationnel).
+     * L'application Jeremie AI Studio est lancée sur le poste local (FastAPI :8000 opérationnel).
      * Au moins un moteur d'inférence est actif et joignable (Colab connecté, ComfyUI
        démarré sur :8188 ou clé API cloud configurée).
      * Le projet actif est chargé ou le projet par défaut est sélectionné.
@@ -284,7 +284,7 @@ Le croisement entre priorité métier et risque technique définit les lots d’
 | Réf. | Cas d'Utilisation Métier | Priorité Métier | Risque Technique | Lot d'Implémentation | Justification Architecturale |
 | :---: | :--- | :---: | :---: | :---: | :--- |
 | **CU-01** | **Générer un média IA** (6 types multimédias) | **Haute** | **Élevé** | **Lot 1 (Prioritaire)** | Fonctionnalité vitale du système. Objectifs non implémentés : ComfyUI direct, moteur API, compilation dynamique de graphes et rapatriement streaming 64 Ko. Le contrat actuel reste celui du worker colab/local. |
-| **CU-02** | **Compiler et injecter le contexte de marque** | **Haute** | **Moyen** | **Lot 1 (Prioritaire)** | Élément différenciant d'Omniforge. Résolution sous contrainte des priorités de références visuelles (`P1 > P2 > P3`) et injection déterministe. |
+| **CU-02** | **Compiler et injecter le contexte de marque** | **Haute** | **Moyen** | **Lot 1 (Prioritaire)** | Élément différenciant d'Jeremie AI Studio. Résolution sous contrainte des priorités de références visuelles (`P1 > P2 > P3`) et injection déterministe. |
 | **CU-03** | **Dialoguer avec l'assistant IA créatif** | **Haute** | **Faible** | **Lot 1 (Prioritaire)** | Espace conversationnel structurant du mode `[ Agents ]`. Passerelle proxy OpenAI standardisée avec streaming SSE et interruption `AbortSignal`. |
 | **CU-04** | **Superviser la santé VRAM et les workers** | **Haute** | **Élevé** | **Lot 1 (Prioritaire)** | Prévention critique des saturations mémoire GPU (CUDA OOM), détection dynamique VRAM/HBM et coordination des bascules d'état. |
 | **CU-05** | **Gérer les configurations LoRA** | **Haute** | **Moyen** | **Lot 1 (Prioritaire)** | Expérience utilisateur 1-clic, vérification de compatibilité de modèle de base et chaînage de nœuds `LoraLoader` dans ComfyUI. |
@@ -298,7 +298,7 @@ Le croisement entre priorité métier et risque technique définit les lots d’
 
 ## 7. Tableau des Candidats et Éliminations de Classes (Règle DOC-03)
 
-Le tableau ci-dessous explique le filtrage des classes candidates du domaine Omniforge et les responsabilités conservées.
+Le tableau ci-dessous explique le filtrage des classes candidates du domaine Jeremie AI Studio et les responsabilités conservées.
 
 | Candidat Analysé | Nature Initiale | Décision d'Ingénierie | Motif d’Élimination ou de Retenue dans le Domaine |
 | :--- | :--- | :---: | :--- |
@@ -345,7 +345,7 @@ Les contraintes métier qui ne figurent pas dans les diagrammes sont détaillée
 | **RG-02** | **Priorité Déterministe d'Injection des Références Visuelles** | Lorsque le nombre total de références visuelles transmises dépasse la capacité maximale admise par le modèle (`ModelCapability.maxImageRefs`), le compilateur de contexte applique une préséance stricte : `P1 (Images utilisateur fournies dans le Dock)` **>** `P2 (Images d'ambiance du Brand Kit actif)` **>** `P3 (Logo vectoriel de la marque)`. Les références de niveau inférieur excédentaires sont tronquées avec avertissement dans le journal. | Diagrammes `04`, `05`, `07` |
 | **RG-03** | **Plafond Mémoire Strict de l'Hôte Local (FastAPI < 80 Mo)** | Le processus serveur local Python / FastAPI (`:8000`) ne doit sous aucun prétexte instancier de runtime de calcul tensoriel local lourd (interdiction formelle d'importer `torch`, `diffusers` ou `transformers` dans l'orchestrateur). Sa mémoire résidente mesurée via `psutil` doit demeurer strictement inférieure à **80 Mo de RAM**, garantissant l'exécution fluide sur toute machine dépourvue de GPU dédié. | Diagrammes `02`, `03` |
 | **RG-04** | **Éviction de VRAM Distante sous Politique LRU Stricte** | Sur le worker d'inférence distant (Google Colab GPU CUDA ou TPU XLA), un modèle déjà présent dans le cache mémoire (`SlotMemoireModele`) n'est évincé que si et seulement si la mémoire physique libre est insuffisante pour charger le modèle requis par la nouvelle tâche. L'éviction libère les poids (`del active_pipeline`), force le ramasse-miettes (`gc.collect()`) et purge le cache mémoire (CUDA : `torch.cuda.empty_cache()` ; TPU : terminer les opérations, supprimer les références, `gc.collect()` puis attendre leur achèvement et relire la mémoire — voir `SPECIFICATION01.md` §4.1 ; `xm.mark_step()` ne purge pas le cache). | Diagrammes `04`, `11` |
-| **RG-05** | **Isolation du Démon ComfyUI et Démarrage Non-Intrusif** | Lorsque le mode d'exécution local est sollicité, le gestionnaire de processus teste en premier lieu la présence d'une instance ComfyUI déjà active sur `127.0.0.1:8188`. Si aucune instance ne répond et que `autoManageProcess = true`, le sous-processus est spawné avec le flag obligatoire `--disable-auto-launch` pour interdire l'ouverture intempestive du navigateur. À l'arrêt d'Omniforge, le sous-processus ainsi créé est proprement arrêté (signal SIGTERM). | Diagrammes `02`, `03`, `06` |
+| **RG-05** | **Isolation du Démon ComfyUI et Démarrage Non-Intrusif** | Lorsque le mode d'exécution local est sollicité, le gestionnaire de processus teste en premier lieu la présence d'une instance ComfyUI déjà active sur `127.0.0.1:8188`. Si aucune instance ne répond et que `autoManageProcess = true`, le sous-processus est spawné avec le flag obligatoire `--disable-auto-launch` pour interdire l'ouverture intempestive du navigateur. À l'arrêt d'Jeremie AI Studio, le sous-processus ainsi créé est proprement arrêté (signal SIGTERM). | Diagrammes `02`, `03`, `06` |
 | **RG-06** | **Validation Stricte des Types MIME d'Ingrédients (`acceptedInputTypes`)** | **Validation cible, non implémentée actuellement** (normalisation classe/MIME/extension selon `UI_SPECIFICATION01.md` §6.3). Dès réception d’une requête de génération comportant des ingrédients multimédias, le serveur valide l'adéquation exacte entre les types MIME des fichiers fournis et la liste autorisée par la capacité du modèle (`ModelCapability.acceptedInputTypes`). Tout écart déclenche un rejet immédiat avec le code standardisé **HTTP 422 Unprocessable Entity** sans aucune mobilisation de ressource GPU. | Diagrammes `04`, `05`, `09` |
 | **RG-07** | **Rapatriement Streaming en Chunks de 64 Ko et Souveraineté Locale** | **Prévu, non garanti actuellement** : `WorkerGateway.download_file` lit `resp.content` en entier et `MediaFileStore` reçoit des `bytes`. Lectures HTTP et écritures incrémentales restent à implémenter avant de garantir le budget RAM. Quel que soit le moteur d’exécution cible (Colab distant ou passerelle API cloud), tout média final produit est intégralement rapatrié vers le poste de travail local **à terme** par streaming réseau séquentiel par blocs d’au plus **64 Ko**, garantissant qu'aucun binaire volumineux n'est accumulé en mémoire RAM dans le serveur FastAPI avant son écriture disque définitive dans `outputs/`. | Diagrammes `02`, `03`, `06` |
 
@@ -358,4 +358,4 @@ Les contrôles de conception portent sur :
 2. La cohérence des entités métier, l’absence de duplication des clés de persistance et la continuité des scénarios.
 3. Les exigences du projet : fidélité aux maquettes, icônes vectorielles, persistance JSON atomique, isolation du stockage et objectifs mémoire.
 
-Ces documents définissent la cible Omniforge ; les notes de statut distinguent les exigences à implémenter du contrat disponible. La présence d’un diagramme ne prouve pas l’implémentation ni la validation matérielle de sa cible.
+Ces documents définissent la cible Jeremie AI Studio ; les notes de statut distinguent les exigences à implémenter du contrat disponible. La présence d’un diagramme ne prouve pas l’implémentation ni la validation matérielle de sa cible.

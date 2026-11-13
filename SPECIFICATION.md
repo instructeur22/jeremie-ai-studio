@@ -1,8 +1,8 @@
-# Spécifications Fonctionnelles & Techniques — Colab AI Studio
+# Spécifications Fonctionnelles & Techniques — Jeremie AI Studio
 
 ## 1. Vision du Projet
 
-**Colab AI Studio** est un système hybride conçu pour transformer une machine locale modeste (ex. Intel Core i5, 8 Go de RAM, pas de GPU dédié) en une station de travail IA avancée, en déportant l'ensemble des calculs lourds (inférence vidéo, image et LLM) sur le GPU distant de Google Colab via un tunnel sécurisé (**ngrok** ou **Cloudflare Tunnels**).
+**Jeremie AI Studio** est un système hybride conçu pour transformer une machine locale modeste (ex. Intel Core i5, 8 Go de RAM, pas de GPU dédié) en une station de travail IA avancée, en déportant l'ensemble des calculs lourds (inférence vidéo, image et LLM) sur le GPU distant de Google Colab via un tunnel sécurisé (**ngrok** ou **Cloudflare Tunnels**).
 
 Le système se compose de trois éléments majeurs :
 1. **Un backend local ultra-léger (FastAPI)** : Consommation mémoire minimale (< 80 Mo de RAM), servant de tour de contrôle, d'orchestrateur de tâches, de cache local de médias et de proxy API.

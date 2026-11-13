@@ -18,7 +18,7 @@
   <rect x="0" y="0" width="100%" height="100%" fill="#FFFFFF"/>
 
   <!-- En-tête -->
-  <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">02 · Architecture logique des composants unifiés (v3) — Omniforge &amp; Mini Design</text>
+  <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">02 · Architecture logique des composants unifiés (v3) — Jeremie AI Studio &amp; Mini Design</text>
   <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Composants UML 2.5.1 · Conteneur Desktop Electron, Double Backend (FastAPI + NestJS), Commutateur [ Studio | Agents ], Connecteurs d'Assemblage &amp; Granularité Sous-Systèmes</text>
   <line x1="48" y1="82" x2="2152" y2="82" stroke="#D5DEE5" stroke-width="1.5"/>
 
@@ -60,11 +60,11 @@
   <text x="1140" y="285" font-family="Arial, sans-serif" font-size="11.5" font-weight="600" fill="#166534">• Sécurisation IPC par canal typé et validation des payloads</text>
 
   <!-- ===================================================================== -->
-  <!-- SOUS-SYSTÈME 1 : FRONTEND HYBRIDE MULTI-VUES - STUDIO OMNIFORGE        -->
+  <!-- SOUS-SYSTÈME 1 : FRONTEND HYBRIDE MULTI-VUES - STUDIO JEREMIE AI STUDIO        -->
   <!-- ===================================================================== -->
   <rect x="48" y="360" width="1030" height="580" rx="8" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="2.2"/>
   <rect x="48" y="360" width="1030" height="38" rx="8" fill="#EBF3F5" stroke="#1E4E5F" stroke-width="1.5"/>
-  <text x="563" y="384" text-anchor="middle" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#123C4A">«subsystem» Vue 1 : Omniforge Studio UI (React 18 / Vite 5 / Tailwind v3 · Port :5173)</text>
+  <text x="563" y="384" text-anchor="middle" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#123C4A">«subsystem» Vue 1 : Jeremie AI Studio Studio UI (React 18 / Vite 5 / Tailwind v3 · Port :5173)</text>
 
   <!-- 1.1 TopNavBar & AppModeSwitch -->
   <rect x="70" y="410" width="460" height="120" rx="6" fill="#FFFFFF" stroke="#2C3E50" stroke-width="1.6"/>
@@ -152,7 +152,7 @@
   <text x="1665" y="450" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">Timeline &amp; Séquenceur d'Animation</text>
   <text x="1665" y="470" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Montage multipistes (vidéos, audio, éléments vectoriels, textes)</text>
   <text x="1665" y="488" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Gestion des keyframes, interpolations bézier et transitions d'opacité</text>
-  <text x="1665" y="506" font-family="Arial, sans-serif" font-size="11" fill="#166534">• Rendu direct des assets .mp4 générés par les modèles vidéo Omniforge</text>
+  <text x="1665" y="506" font-family="Arial, sans-serif" font-size="11" fill="#166534">• Rendu direct des assets .mp4 générés par les modèles vidéo Jeremie AI Studio</text>
 
   <!-- 2.3 HiloChatPanel -->
   <rect x="1650" y="545" width="480" height="260" rx="6" fill="#FFFFFF" stroke="#5B21B6" stroke-width="1.6"/>

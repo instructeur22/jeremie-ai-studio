@@ -316,6 +316,6 @@
 <!-- Note d'ingénierie système -->
 <rect x="55" y="1378" width="1300" height="36" rx="4" fill="#F8FAFB" stroke="#C8D3DB" stroke-width="1"/>
 <text x="65" y="1401" font-family="Arial, sans-serif" font-size="12" fill="#596875">
-  Colab AI Studio · Gestion asynchrone : région d'activité interruptible avec signal d'annulation immédiat vers le worker et persistance de statut.
+  Jeremie AI Studio · Gestion asynchrone : région d'activité interruptible avec signal d'annulation immédiat vers le worker et persistance de statut.
 </text>
 </svg>

@@ -1,10 +1,10 @@
-# Spécifications Graphiques & Design System (Tokens) — Colab AI Studio
+# Spécifications Graphiques & Design System (Tokens) — Jeremie AI Studio
 
 ---
 
 ## 1. Philosophie Visuelle & Fondations
 
-Le Design System de **Colab AI Studio** s'inspire directement des studios de création générative professionnels modernes (Wan 2.5, Runway, Kling AI, Luma Dream Machine).
+Le Design System de **Jeremie AI Studio** s'inspire directement des studios de création générative professionnels modernes (Wan 2.5, Runway, Kling AI, Luma Dream Machine).
 Adapté à une architecture **React + Vite + Tailwind CSS**, il allie :
 - **Une clarté optique maximale** : Fond clair, hiérarchie visuelle contrastée, absence de bruit graphique superflu.
 - **Une géométrie adoucie et organique** : Composants en pilules (*pill-shaped*), fentes de conditionnement aux angles arrondis, dock flottant surélevé.

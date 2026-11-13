@@ -1,4 +1,4 @@
-# 🎬 Colab AI Studio
+# 🎬 Jeremie AI Studio
 
 > **Transformez un PC modeste en studio de création IA complet (Vidéo, Image, Lip Sync, LLM) grâce à une application locale React moderne, une inférence déportée sur Google Colab et un tunnel sécurisé.**
 
@@ -76,8 +76,8 @@ Le projet dispose d'une documentation technique et ergonomique complète :
 #### A. Backend FastAPI *(Phase 2)*
 ```bash
 # 1. Cloner le dépôt
-git clone https://github.com/personnal-agent/colab-ai-studio.git
-cd colab-ai-studio
+git clone https://github.com/instructeur22/jeremie-ai-studio.git
+cd jeremie-ai-studio
 
 # 2. Créer un environnement virtuel Python
 python3 -m venv .venv
@@ -117,7 +117,7 @@ L'interface sera accessible sur `http://localhost:8000`.
 ## 📂 Structure du Projet
 
 ```
-colab-ai-studio/
+jeremie-ai-studio/
 ├── README.md                  # Présentation générale et guide de démarrage
 ├── SPECIFICATION.md           # Spécifications fonctionnelles globales du système
 ├── UI_SPECIFICATION.md        # Spécifications détaillées de l'interface React & flux UI/UX

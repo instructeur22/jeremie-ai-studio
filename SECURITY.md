@@ -1,4 +1,4 @@
-# Politique de Sécurité — Colab AI Studio
+# Politique de Sécurité — Jeremie AI Studio
 
 ## Versions Prises en Charge
 
@@ -13,7 +13,7 @@ Seule la version active sur la branche principale (`main`) reçoit des correctif
 
 **Ne signalez JAMAIS de vulnérabilité de sécurité via une issue publique ou une discussion ouverte.**
 
-Nous prenons la sécurité de Colab AI Studio très au sérieux. Si vous découvrez une faille de sécurité ou une vulnérabilité potentielle :
+Nous prenons la sécurité de Jeremie AI Studio très au sérieux. Si vous découvrez une faille de sécurité ou une vulnérabilité potentielle :
 
 ### 1. Procédure de Divulgation Privée
 

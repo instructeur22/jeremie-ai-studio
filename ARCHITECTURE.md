@@ -1,8 +1,8 @@
-# Architecture & Cartographie du Projet — Colab AI Studio
+# Architecture & Cartographie du Projet — Jeremie AI Studio
 
 ## 1. Vue d'Ensemble du Système
 
-**Colab AI Studio** est une plateforme de création multimédia assistée par IA conçue pour opérer sur une machine locale modeste (sans carte graphique dédiée) en déléguant l'inférence lourde à un environnement distant Google Colab équipé d'un GPU T4 (16 Go VRAM) via un tunnel chiffré (ngrok / Cloudflare Tunnels).
+**Jeremie AI Studio** est une plateforme de création multimédia assistée par IA conçue pour opérer sur une machine locale modeste (sans carte graphique dédiée) en déléguant l'inférence lourde à un environnement distant Google Colab équipé d'un GPU T4 (16 Go VRAM) via un tunnel chiffré (ngrok / Cloudflare Tunnels).
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -41,7 +41,7 @@
 ## 2. Cartographie des Répertoires
 
 ```
-colab-ai-studio/
+jeremie-ai-studio/
 ├── README.md                      # Présentation générale et guide de démarrage
 ├── SPECIFICATION.md               # Spécifications fonctionnelles et techniques système
 ├── UI_SPECIFICATION.md            # Spécifications ergonomiques, composants et maquettes UI
