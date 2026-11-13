@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Git Hook: pre-commit
-# Quality Gate de Colab AI Studio (Python FastAPI & React TypeScript)
+# Quality Gate de Jeremie AI Studio (Python FastAPI & React TypeScript)
 # Périmètre dynamique (Scope-Aware) :
 #   - par défaut SCOPE=staged : contrôle de la version indexée uniquement (rapide)
 #   - QUALITY_GATE_SCOPE=full : audit complet du dépôt (appelé par pre-push)

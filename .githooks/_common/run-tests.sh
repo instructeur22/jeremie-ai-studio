@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exécution ciblée des tests unitaires pour Colab AI Studio
+# Exécution ciblée des tests unitaires pour Jeremie AI Studio
 # Timeout : 5 minutes (300 secondes) pour préserver les ressources CPU/RAM
 
 set -e
