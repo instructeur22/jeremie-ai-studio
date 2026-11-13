@@ -476,3 +476,31 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
        Tests  143 passed (143)
     Duration  37.55s
   ```
+
+### Run: 2026-11-13 — Correctif vidéo MiniMax H3 25 steps (PR #23, `120f90c` -> `main` `e54e2ed`)
+- **Date**: 2026-11-13
+- **Target**: `app/colab_worker/server.py`, `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/controls/FineSettingsPopover.tsx`, `frontend/src/components/dock/ParameterRegistry.tsx`, `tests/unit/test_minimax_video_steps.py`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  $ python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check . && (cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0)
+  All checks passed!
+
+  $ /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q
+  210 passed in 28.87s
+
+  $ npm --prefix frontend test -- --run
+  Test Files  20 passed (20)
+       Tests  145 passed (145)
+    Duration  38.72s
+
+  CI GitHub PR #23 (commit 120f90c) :
+  - Backend Quality Gate (Python) : success
+  - Frontend Quality Gate (Node.js) : success
+  - Validate title, commits and protected paths : success
+  - Workflow & Security Hygiene : success
+  - Verify action pins and workflow invariants : success
+  - Apply pull request labels : success
+  - CodeRabbit : success (0 commentaire actionnable)
+  - Note repo : Review dependency changes & CodeQL upload échouent uniquement car Dependency graph / Code scanning ne sont pas activés sur le dépôt.
+  ```
