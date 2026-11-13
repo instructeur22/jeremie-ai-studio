@@ -12,6 +12,7 @@ export interface ActiveTaskState {
 
 export interface MediaGalleryProps {
   favoritesOnly: boolean; activeProjectId: string | null;
+  railMediaFilter?: 'all' | 'image' | 'video';
   onSelectGeneration: (generation: Generation) => void;
   activeTask?: ActiveTaskState | null; onTaskCancelled?: (taskId: string) => void;
   generations?: Generation[];
@@ -19,12 +20,18 @@ export interface MediaGalleryProps {
   onFavoriteToggled?: (updated: Generation) => void;
   onDeleteGeneration?: (generation: Generation) => void;
   onInjectToCanvas?: (generation: Generation) => void;
+  onExtendClip?: (generation: Generation) => void;
+  onJumpToClip?: (generation: Generation) => void;
+  onUpscaleMedia?: (generation: Generation) => void;
+  onLipSyncMedia?: (generation: Generation) => void;
+  onRemixMedia?: (generation: Generation) => void;
+  onAddToScene?: (generation: Generation) => void;
 }
 
 export const MediaGallery: React.FC<MediaGalleryProps> = ({
-  favoritesOnly, activeProjectId, onSelectGeneration, activeTask, onTaskCancelled,
+  favoritesOnly, activeProjectId, railMediaFilter = 'all', onSelectGeneration, activeTask, onTaskCancelled,
   generations: propGenerations, onGenerationsChange, onFavoriteToggled, onDeleteGeneration,
-  onInjectToCanvas,
+  onInjectToCanvas, onExtendClip, onJumpToClip, onUpscaleMedia, onLipSyncMedia, onRemixMedia, onAddToScene,
 }) => {
   const [localGenerations, setLocalGenerations] = useState<Generation[]>([]);
   const generations = propGenerations !== undefined ? propGenerations : localGenerations;
@@ -91,6 +98,8 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
   const filteredGenerations = useMemo(() => {
     return generations.filter((gen) => {
       if (favoritesOnly && !gen.isFavorite) return false;
+      if (railMediaFilter === 'image' && gen.mediaType !== 'image' && gen.mediaType !== 'upscale') return false;
+      if (railMediaFilter === 'video' && gen.mediaType !== 'video' && gen.mediaType !== 'lip_sync') return false;
       if (searchValue.trim()) {
         const query = searchValue.toLowerCase().trim();
         if (!gen.prompt?.toLowerCase().includes(query) && !gen.modelName?.toLowerCase().includes(query)) return false;
@@ -108,7 +117,7 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
       }
       return true;
     });
-  }, [generations, favoritesOnly, searchValue, activePills]);
+  }, [generations, favoritesOnly, railMediaFilter, searchValue, activePills]);
 
   const handleLocalFavorite = (updated: Generation) => {
     updateGenerations((prev) => prev.map((g) => (g.id === updated.id ? { ...g, isFavorite: updated.isFavorite } : g)));
@@ -121,13 +130,13 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
       <div className="w-full min-h-[300px]">
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((i) => <div key={i} className="aspect-video bg-gray-100 rounded-dock animate-pulse border border-studio-border" />)}
+            {[1, 2, 3, 4].map((i) => <div key={i} className="aspect-video bg-surface-card rounded-dock animate-pulse border border-border-subtle" />)}
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
-            <AlertCircle className="w-10 h-10 text-rose-500 mb-3" />
-            <h3 className="text-sm font-semibold text-gray-800">{error}</h3>
-            <button type="button" onClick={() => setRetryTrigger((c) => c + 1)} className="mt-4 px-4 py-2 text-xs font-medium rounded-lg bg-gray-900 text-white hover:bg-gray-800 transition-colors flex items-center gap-1.5 shadow-sm">
+            <AlertCircle className="w-10 h-10 text-status-error mb-3" />
+            <h3 className="text-sm font-semibold text-content-primary">{error}</h3>
+            <button type="button" onClick={() => setRetryTrigger((c) => c + 1)} className="mt-4 px-4 py-2 text-xs font-medium rounded-lg bg-accent text-content-on-accent hover:opacity-90 transition-opacity flex items-center gap-1.5 shadow-sm">
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Réessayer</span>
             </button>
@@ -145,15 +154,21 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
                 onFavoriteToggled={handleLocalFavorite}
                 onDelete={handleLocalDelete}
                 onInjectToCanvas={onInjectToCanvas}
+                onExtendClip={onExtendClip}
+                onJumpToClip={onJumpToClip}
+                onUpscaleMedia={onUpscaleMedia}
+                onLipSyncMedia={onLipSyncMedia}
+                onRemixMedia={onRemixMedia}
+                onAddToScene={onAddToScene}
               />
             ))}
           </div>
         )}
         {!loading && !error && !activeTask && filteredGenerations.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-16 text-center text-gray-500">
-            <Layers className="w-12 h-12 text-gray-300 mb-3 stroke-[1.5]" />
-            <h3 className="text-sm font-semibold text-gray-700">Aucune création</h3>
-            <p className="text-xs text-gray-400 mt-1 max-w-sm">Aucun média ne correspond à vos critères de recherche ou de filtre.</p>
+          <div className="flex flex-col items-center justify-center py-16 text-center text-content-muted">
+            <Layers className="w-12 h-12 text-content-muted/50 mb-3 stroke-[1.5]" />
+            <h3 className="text-sm font-semibold text-content-primary">Aucune création</h3>
+            <p className="text-xs text-content-secondary mt-1 max-w-sm">Aucun média ne correspond à vos critères de recherche ou de filtre.</p>
           </div>
         )}
       </div>

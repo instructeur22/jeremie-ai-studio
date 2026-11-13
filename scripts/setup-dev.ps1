@@ -1,5 +1,5 @@
 # ==============================================================================
-# Colab AI Studio - Setup de l'environnement de developpement (Windows PowerShell)
+# Jeremie AI Studio - Setup de l'environnement de developpement (Windows PowerShell)
 # ==============================================================================
 
 [CmdletBinding()]
@@ -10,7 +10,7 @@ $RepoRoot = (Get-Item $PSScriptRoot).Parent.FullName
 Set-Location $RepoRoot
 
 Write-Host "======================================================================" -ForegroundColor Cyan
-Write-Host "  Colab AI Studio - Setup de l'environnement de developpement (Windows)" -ForegroundColor Cyan
+Write-Host "  Jeremie AI Studio - Setup de l'environnement de developpement (Windows)" -ForegroundColor Cyan
 Write-Host "======================================================================" -ForegroundColor Cyan
 
 # 1. Configuration des Git Hooks locaux

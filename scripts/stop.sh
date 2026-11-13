@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 
 echo "=========================================================="
-echo "      COLAB AI STUDIO - ARRET DES SERVICES"
+echo "      JEREMIE AI STUDIO - ARRET DES SERVICES"
 echo "=========================================================="
 
-echo "Arret des services Colab AI Studio..."
-systemctl --user stop colab-frontend colab-backend colab-worker 2>/dev/null || true
+echo "Arret des services Jeremie AI Studio..."
+systemctl --user stop jeremie-frontend jeremie-backend jeremie-worker colab-frontend colab-backend colab-worker 2>/dev/null || true
 
 # Liberation stricte des ports reseau
 fuser -k 5173/tcp 8000/tcp 8190/tcp 2>/dev/null || true

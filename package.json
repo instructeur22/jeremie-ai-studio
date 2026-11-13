@@ -1,7 +1,7 @@
 {
-  "name": "omniforge",
+  "name": "jeremie-ai-studio",
   "version": "1.3.0",
-  "description": "Omniforge — Studio IA hybride & Orchestrateur Multi-Agents",
+  "description": "Jeremie AI Studio — Studio IA hybride & Orchestrateur Multi-Agents",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
@@ -12,7 +12,7 @@
     "electron:dev": "npm run build:electron && electron dist-electron/main.js",
     "electron:start": "npm run build:electron && electron dist-electron/main.js",
     "test:frontend": "npm --prefix frontend test -- --run",
-    "test:backend": "/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/",
+    "test:backend": "sh -c 'if [ -x /home/instructeur/.venvs/colab-ai-studio/bin/pytest ]; then /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/; else python3 -m pytest tests/; fi'",
     "lint:frontend": "npm --prefix frontend run lint",
     "lint:backend": "ruff check app/ tests/ scripts/"
   },

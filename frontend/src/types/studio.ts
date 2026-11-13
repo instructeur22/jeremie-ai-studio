@@ -1,5 +1,5 @@
 /**
- * Contrats TypeScript pour Colab AI Studio (frontend/src/types/studio.ts).
+ * Contrats TypeScript pour Jeremie AI Studio (frontend/src/types/studio.ts).
  * Miroir exact des modèles Pydantic v2 (app/models/domain.py) et des payloads de l'API.
  */
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -36,6 +36,7 @@ export interface GenerationParameters {
   agentEnabled?: boolean | null;
   enginePreference?: EnginePreference | null;
   activeInstructionIds?: string[] | null;
+  cameraMotion?: string | null;
 }
 export interface GenerationReferences {
   startFrame?: string | null; endFrame?: string | null; imageRefs?: string[];

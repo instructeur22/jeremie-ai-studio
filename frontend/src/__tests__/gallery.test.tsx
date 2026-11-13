@@ -26,7 +26,8 @@ describe('Gallery and Media Components', () => {
 
       const input = screen.getByPlaceholderText('Search images, videos, and lip syncs');
       expect(input).toBeInTheDocument();
-      expect(input).toHaveClass('placeholder-[#4B5563]');
+      expect(input).toHaveClass('placeholder:text-content-muted');
+      expect(screen.queryByText(/🎬|🎥/)).not.toBeInTheDocument();
 
       fireEvent.change(input, { target: { value: 'cyberpunk' } });
       expect(onSearchChange).toHaveBeenCalledWith('cyberpunk');
