@@ -74,11 +74,12 @@ export const MediaCard: React.FC<MediaCardProps> = ({
     } catch (err) { console.error('Failed to delete generation:', err); }
   };
 
+  const _videoExtRe = /\.(?:mp4|mov|webm|mkv|avi)(?:$|[?#])/i;
   const isVideoMedia =
     generation.mediaType === 'video' ||
     generation.mediaType === 'lip_sync' ||
     (generation.mediaType === 'upscale' && (
-      Boolean(generation.filePath?.endsWith('.mp4')) ||
+      Boolean(generation.filePath && _videoExtRe.test(generation.filePath)) ||
       generation.references?.upscaleSourceType === 'video'
     ));
 
@@ -87,6 +88,11 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   const is4K = generation.mediaType === 'upscale' || generation.parameters?.resolution?.toLowerCase().includes('4k');
   const fileUrl = getMediaFileUrl(generation);
   const thumbUrl = getMediaThumbnailUrl(generation);
+  const hasImagePoster = Boolean(
+    thumbUrl &&
+      !_videoExtRe.test(thumbUrl) &&
+      (Boolean(generation.thumbnailPath) || thumbUrl !== fileUrl),
+  );
 
   return (
     <article
@@ -116,7 +122,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           </div>
         ) : (
           <>
-            {!isVideoMedia && (
+            {!isVideoMedia && generation.mediaType !== 'audio' && (
               imgFailed ? (
                 <div className="w-full h-full flex flex-col items-center justify-center bg-surface-slot text-content-muted p-4 text-center">
                   <Film className="w-7 h-7 opacity-50 mb-1" />
@@ -134,7 +140,16 @@ export const MediaCard: React.FC<MediaCardProps> = ({
             )}
             {isVideoMedia && (
               <div className="relative w-full h-full">
-                <video ref={videoRef} src={fileUrl} poster={thumbUrl} preload="none" muted loop playsInline className="w-full h-full object-cover" />
+                <video
+                  ref={videoRef}
+                  src={fileUrl}
+                  poster={hasImagePoster ? thumbUrl : undefined}
+                  preload={hasImagePoster ? 'none' : 'metadata'}
+                  muted
+                  loop
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
                 {generation.mediaType === 'lip_sync' && (
                   <div className="absolute top-2 left-2 bg-purple-600/90 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm"><Mic className="w-3 h-3" /><span>Lip Sync</span></div>
                 )}

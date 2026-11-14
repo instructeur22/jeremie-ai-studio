@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiClient } from '../services/apiClient';
+import { apiClient, getMediaThumbnailUrl } from '../services/apiClient';
 import type { TaskStatusEvent } from '../types/studio';
 
 describe('apiClient', () => {
@@ -209,5 +209,20 @@ describe('apiClient', () => {
   it('throws API error with response message on failure', async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ detail: 'Custom error detail' }) });
     await expect(apiClient.getConfig()).rejects.toThrow('Custom error detail');
+  });
+
+  it('resolves video thumbnail endpoint even when thumbnailPath is null', () => {
+    expect(getMediaThumbnailUrl({ id: 'v1', mediaType: 'video', filePath: '/outputs/a.mp4', thumbnailPath: null }))
+      .toBe('/api/generations/v1/thumbnail');
+    expect(getMediaThumbnailUrl({ id: 'ls1', mediaType: 'lip_sync', filePath: '/outputs/b.mp4', thumbnailPath: null }))
+      .toBe('/api/generations/ls1/thumbnail');
+    expect(getMediaThumbnailUrl({ id: 'i1', mediaType: 'image', filePath: '/outputs/c.png', thumbnailPath: null }))
+      .toBe('/api/generations/i1/file');
+    expect(getMediaThumbnailUrl({ id: 'v2', mediaType: 'video', filePath: '/outputs/d.mp4', thumbnailPath: '/outputs/d.jpg' }))
+      .toBe('/api/generations/v2/thumbnail');
+    expect(getMediaThumbnailUrl({ id: 'up1', mediaType: 'upscale', filePath: '/outputs/u.mp4', thumbnailPath: null }))
+      .toBe('/api/generations/up1/thumbnail');
+    expect(getMediaThumbnailUrl({ id: 'svg1', mediaType: 'image', filePath: '/outputs/x.png', thumbnailPath: 'data:image/svg+xml,<svg></svg>' }))
+      .toBe('/api/generations/svg1/thumbnail');
   });
 });

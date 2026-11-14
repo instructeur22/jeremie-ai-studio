@@ -12,6 +12,8 @@ vi.mock('../services/apiClient', () => ({
     listCharacters: vi.fn(),
     breakdownStory: vi.fn(),
   },
+  getMediaThumbnailUrl: (g: { id: string; mediaType?: string; thumbnailPath?: string | null; filePath?: string | null }) =>
+    g.thumbnailPath ? `/api/generations/${g.id}/thumbnail` : (g.mediaType === 'video' ? `/api/generations/${g.id}/thumbnail` : `/api/generations/${g.id}/file`),
 }));
 
 describe('Google Flow UI Refonte — Nouveaux Composants', () => {
@@ -172,6 +174,50 @@ describe('Google Flow UI Refonte — Nouveaux Composants', () => {
     });
     fireEvent.click(screen.getByTestId('apply-to-scenebuilder-btn'));
     expect(onApplyStoryboardSegments).toHaveBeenCalledTimes(1);
+  });
+
+  it('ProjectsHome choisit la miniature d’un média terminé plutôt qu’un rendu échoué sans fichier', async () => {
+    const onOpenProject = vi.fn();
+    render(
+      <ProjectsHome
+        onOpenProject={onOpenProject}
+        onRemixExample={vi.fn()}
+        generations={[
+          {
+            id: 'gen_fail',
+            projectId: 'proj_cinema_1',
+            status: 'failed',
+            mediaType: 'video',
+            prompt: 'Échec sans fichier',
+            modelId: 'wan-2.2-i2v',
+            modelName: 'Wan 2.2',
+            isFavorite: false,
+            parameters: { seed: 1, aspectRatio: '16:9', resolution: '1080p', duration: '5s' },
+            references: {},
+            createdAt: '2026-11-14T12:00:00Z',
+          },
+          {
+            id: 'gen_ok',
+            projectId: 'proj_cinema_1',
+            status: 'completed',
+            mediaType: 'video',
+            prompt: 'Plan réussi',
+            filePath: '/outputs/ok.mp4',
+            modelId: 'wan-2.2-i2v',
+            modelName: 'Wan 2.2',
+            isFavorite: false,
+            parameters: { seed: 2, aspectRatio: '16:9', resolution: '1080p', duration: '5s' },
+            references: {},
+            createdAt: '2026-11-14T11:00:00Z',
+          },
+        ]}
+      />
+    );
+
+    const card = await screen.findByTestId('project-card-proj_cinema_1');
+    const img = card.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('src')).toBe('/api/generations/gen_ok/thumbnail');
   });
 });
 

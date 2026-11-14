@@ -43,6 +43,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.colab_worker.model_swapper import ModelSwapper
+from app.services.prompt_sanitizer import (
+    ANTI_TEXT_NEGATIVE_TOKENS,
+    sanitize_diffusion_prompt,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -804,8 +808,9 @@ def configure_minimax_h3_graph(
     """Paramètre un graphe ComfyUI MiniMax H3 (T2V ou I2V) et pilote le switch Turbo/Qualité."""
     spec = _MINIMAX_GRAPH_NODES["i2v" if image_filename else "t2v"]
     clamped_steps = max(1, min(50, int(effective_steps)))
+    clean_prompt = sanitize_diffusion_prompt(prompt)
 
-    _set_node_input(graph, spec["prompt_node"], spec["prompt_key"], prompt)
+    _set_node_input(graph, spec["prompt_node"], spec["prompt_key"], clean_prompt)
     if image_filename:
         _set_node_input(graph, "114", "image", image_filename)
     _set_node_input(graph, spec["duration_node"], "value", duration_sec)
@@ -894,8 +899,13 @@ def configure_noctq_graph(
     """Configure un graphe ComfyUI NoctQ V4 pour génération T2I ou keyframe I2V."""
     dims_map = _NOCTQ_I2V_BRIDGE_DIMS if for_i2v_bridge else _NOCTQ_DIMS
     width, height = dims_map.get(ratio, (1344, 768) if for_i2v_bridge else (1024, 1536))
-    _set_node_input(graph, "4", "prompt", prompt)
-    _set_node_input(graph, "4", "negative_prompt", negative_prompt or DEFAULT_NEGATIVE_PROMPT)
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    effective_neg = (negative_prompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
+    neg_lower = effective_neg.lower()
+    if for_i2v_bridge and ("typography" not in neg_lower or "watermark" not in neg_lower):
+        effective_neg = f"{effective_neg}, {ANTI_TEXT_NEGATIVE_TOKENS}"
+    _set_node_input(graph, "4", "prompt", clean_prompt)
+    _set_node_input(graph, "4", "negative_prompt", effective_neg)
     _set_node_input(graph, "5", "width", width)
     _set_node_input(graph, "5", "height", height)
     _set_node_input(graph, "6", "seed", seed)
@@ -918,7 +928,8 @@ def configure_wan22_graph(
     if not start_image_filename:
         raise ValueError("Wan 2.2 I2V requiert une start_image (nœud 11 LoadImage)")
     width, height = _WAN22_DIMS.get(ratio, (832, 480))
-    _set_node_input(graph, "9", "text", prompt)
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    _set_node_input(graph, "9", "text", clean_prompt)
     if negative_prompt and negative_prompt.strip():
         _set_node_input(graph, "10", "text", negative_prompt.strip())
     _set_node_input(graph, "12", "width", width)
@@ -1297,9 +1308,10 @@ def create_worker_app(
                 )
             kf_prefix = f"keyframe_{task_id}"
             kf_graph = await asyncio.to_thread(_load_workflow_graph, noctq_wf)
+            clean_kf_prompt = sanitize_diffusion_prompt(prompt_text)
             configure_noctq_graph(
                 kf_graph,
-                prompt=prompt_text,
+                prompt=clean_kf_prompt,
                 negative_prompt=(neg_prompt or "").strip() or DEFAULT_NEGATIVE_PROMPT,
                 ratio=ratio,
                 seed=seed_val,
@@ -1316,6 +1328,29 @@ def create_worker_app(
             await asyncio.to_thread(shutil.copy2, kf_out, in_dir / staged_name)
             logger.info("1ʳᵉ image clé NoctQ V4 injectée pour Wan 2.2 : %s", staged_name)
             return staged_name
+
+        _video_start_exts = frozenset({".mp4", ".webm", ".mov", ".mkv", ".avi"})
+
+        async def _stage_comfy_start_image(src_str: str | None, *, prefix: str) -> str | None:
+            """Résout et copie une image (ou extrait la dernière frame d'une vidéo) pour ComfyUI."""
+            if not src_str:
+                return None
+            src_path = _resolve_allowed_media_path(src_str, output_dir)
+            if not src_path or not await asyncio.to_thread(src_path.is_file):
+                logger.warning("Référence média non résolue sur le disque : %s", src_str)
+                return None
+            comfy_in = _COMFYUI_DIR / "input"
+            await asyncio.to_thread(comfy_in.mkdir, parents=True, exist_ok=True)
+            if src_path.suffix.lower() in _video_start_exts:
+                staged = f"{prefix}_chain_{task_id}.png"
+                dest = comfy_in / staged
+                await _extract_last_frame_ffmpeg(src_path, dest)
+            else:
+                staged = f"{prefix}_{task_id}_{src_path.name}"
+                dest = comfy_in / staged
+                await asyncio.to_thread(shutil.copy2, src_path, dest)
+            logger.info("Référence injectée dans ComfyUI : %s -> %s", src_path, dest)
+            return staged
 
         ratio = payload.parameters.get("aspectRatio", "16:9")
         ratio_map = {
@@ -1403,17 +1438,9 @@ def create_worker_app(
             # Module C : Prise en charge d'une Start Frame initiale fournie par l'utilisateur
             initial_start_frame = payload.references.get("startFrame")
             if initial_start_frame:
-
-                def _stage_start_frame(src_str: str) -> str | None:
-                    p = _resolve_allowed_media_path(src_str, output_dir)
-                    if p and p.is_file():
-                        fname = f"init_{task_id}_{p.name}"
-                        dest = comfy_input_dir / fname
-                        shutil.copy2(p, dest)
-                        return fname
-                    return None
-
-                staged_name = await asyncio.to_thread(_stage_start_frame, initial_start_frame)
+                staged_name = await _stage_comfy_start_image(
+                    initial_start_frame, prefix="init"
+                )
                 if staged_name:
                     prev_frame_filename = staged_name
 
@@ -1445,8 +1472,9 @@ def create_worker_app(
                 tasks[task_id]["sequenceIndex"] = seg_idx
                 tasks[task_id]["sequenceTotal"] = total_segs
                 actual_seg_dur = min(5.0, seg_dur) if wan22_ready else seg_dur
+                seg_preview = sanitize_diffusion_prompt(seg_action) or seg_action
                 tasks[task_id]["step"] = (
-                    f"Plan {seg_idx}/{total_segs} ({actual_seg_dur:.0f}s) : « {seg_action[:55]} »"
+                    f"Plan {seg_idx}/{total_segs} ({actual_seg_dur:.0f}s) : « {seg_preview[:55]} »"
                 )
                 tasks[task_id]["progress"] = int(round((seg_idx - 1) / total_segs * 100))
 
@@ -1570,39 +1598,12 @@ def create_worker_app(
         # -----------------------------------------------------------
         # Cas 2 : Génération Standard Simple (1 seul clip ou Image)
         # -----------------------------------------------------------
-        def _resolve_image_source(raw_src: str | None) -> Path | None:
-            return _resolve_allowed_media_path(raw_src, output_dir)
-
         if is_video_task and "noctq" not in mid:
             user_img_refs = payload.references.get("imageRefs") or []
             start_frame_ref = payload.references.get("startFrame") or (
                 user_img_refs[0] if user_img_refs else None
             )
-            staged_i2v_img = None
-            if start_frame_ref:
-                p_i2v = _resolve_image_source(start_frame_ref)
-                if p_i2v and p_i2v.is_file():
-                    comfy_input_dir = _COMFYUI_DIR / "input"
-                    await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
-                    if p_i2v.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}:
-                        # Chaînage inter-plans : on part de la dernière image du plan précédent
-                        staged_i2v_img = f"i2v_chain_{task_id}.png"
-                        dest_i2v = comfy_input_dir / staged_i2v_img
-                        await _extract_last_frame_ffmpeg(p_i2v, dest_i2v)
-                    else:
-                        staged_i2v_img = f"i2v_in_{task_id}_{p_i2v.name}"
-                        dest_i2v = comfy_input_dir / staged_i2v_img
-                        await asyncio.to_thread(shutil.copy2, p_i2v, dest_i2v)
-                    logger.info(
-                        "Image de référence I2V injectée dans ComfyUI : %s -> %s",
-                        p_i2v,
-                        dest_i2v,
-                    )
-                else:
-                    logger.warning(
-                        "Référence image I2V non résolue sur disque : %s (repli T2V)",
-                        start_frame_ref,
-                    )
+            staged_i2v_img = await _stage_comfy_start_image(start_frame_ref, prefix="i2v_in")
 
             dur_raw = str(payload.parameters.get("duration", "5s")).replace("s", "")
             try:
@@ -1733,21 +1734,7 @@ def create_worker_app(
             img_refs = payload.references.get("imageRefs") or []
             src_ref = img_refs[0] if img_refs else payload.references.get("startFrame")
 
-            staged_img_name = None
-            p_ref = _resolve_image_source(src_ref) if src_ref else None
-            if p_ref and p_ref.is_file():
-                comfy_input_dir = _COMFYUI_DIR / "input"
-                await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
-                staged_img_name = f"noctq_in_{task_id}_{p_ref.name}"
-                dest = comfy_input_dir / staged_img_name
-                await asyncio.to_thread(shutil.copy2, p_ref, dest)
-                logger.info(
-                    "Référence image identifiée et injectée dans ComfyUI: %s -> %s",
-                    p_ref,
-                    dest,
-                )
-            elif src_ref:
-                logger.warning("Référence image non résolue sur le disque: %s", src_ref)
+            staged_img_name = await _stage_comfy_start_image(src_ref, prefix="noctq_in")
 
             user_neg = (payload.negativePrompt or "").strip()
             effective_neg = user_neg if user_neg else DEFAULT_NEGATIVE_PROMPT
@@ -1763,12 +1750,13 @@ def create_worker_app(
                 and (_COMFYUI_DIR / "models/vae/ae.safetensors").is_file()
             )
 
+            clean_image_prompt = sanitize_diffusion_prompt(payload.prompt)
             if staged_img_name and has_kontext:
                 graph = await asyncio.to_thread(_load_workflow_graph, kontext_wf)
                 if "4" in graph:
                     graph["4"]["inputs"]["image"] = staged_img_name
                 if "7" in graph:
-                    graph["7"]["inputs"]["text"] = payload.prompt
+                    graph["7"]["inputs"]["text"] = clean_image_prompt
                 if "11" in graph:
                     graph["11"]["inputs"]["seed"] = base_seed
                     graph["11"]["inputs"]["steps"] = min(35, effective_steps)
@@ -1781,7 +1769,7 @@ def create_worker_app(
                 if "4" in graph:
                     graph["4"]["inputs"]["image"] = staged_img_name
                 if "5" in graph:
-                    graph["5"]["inputs"]["prompt"] = payload.prompt
+                    graph["5"]["inputs"]["prompt"] = clean_image_prompt
                     graph["5"]["inputs"]["negative_prompt"] = effective_neg
                 if "6" in graph:
                     graph["6"]["inputs"]["seed"] = base_seed

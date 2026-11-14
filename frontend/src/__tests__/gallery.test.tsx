@@ -103,6 +103,21 @@ describe('Gallery and Media Components', () => {
       fireEvent.mouseLeave(card);
       expect(pauseSpy).toHaveBeenCalled();
     });
+
+    it('never passes an mp4 URL into video poster and enables metadata preload when no image poster is available', () => {
+      const videoWithoutThumb: Generation = {
+        ...baseGen,
+        id: 'gen_104',
+        mediaType: 'video',
+        filePath: '/outputs/clip.mp4',
+        thumbnailPath: null,
+      };
+      const { container } = render(<MediaCard generation={videoWithoutThumb} onSelect={() => {}} />);
+      const videoEl = container.querySelector('video');
+      expect(videoEl).not.toBeNull();
+      expect(videoEl?.getAttribute('poster')).toBeNull();
+      expect(videoEl?.getAttribute('preload')).toBe('metadata');
+    });
   });
 
   describe('MediaGallery', () => {

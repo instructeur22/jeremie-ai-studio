@@ -534,5 +534,50 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` → `240 passed, 1 warning in 45.91s`
   - `(cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0)` → exit `0`
   - `npm --prefix frontend test -- --run` → `Test Files 20 passed (20)`, `Tests 148 passed (148)` in `45.80s`
-  - `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs` → `✔ no dependency violations found (97 modules, 369 dependencies cruised)`
+- `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs` → `✔ no dependency violations found (97 modules, 369 dependencies cruised)`
   - `npm run build:frontend` → `✓ built in 21.48s` (`dist/assets/index-Dtpm6YzZ.js`)
+
+### Run: 2026-11-14 — Tests E2E Réels depuis l'interface Live (`http://127.0.0.1:8000/`, GPU RTX 5000 Ada)
+- **Date**: 2026-11-14
+- **Target**: Validation bout-en-bout UI réelle via Chrome headless + Playwright `1.64.1` et contrôle `ffprobe.exe` / `ffmpeg.exe volumedetect`
+- **Status**: PARTIAL (fonctionnalités principales validées, 2 défauts visuels/UI découverts)
+- **Output / Evidence**:
+  ```text
+  1. MiniMax H3 5s (48fps, 25 steps, Agent OFF, sans dialogue) -> gen_8d525b056b (290s)
+     - Modale : 864x480, 5.167s, readyState=4, paused=false, webkitAudioDecodedByteCount=44287, webkitVideoDecodedByteCount=1347498
+     - ffprobe : h264 48/1 fps (245 frames, 5.104s), audio aac stéréo 32000 Hz (mean=-36.4 dB, max=-15.1 dB)
+  2. Réutiliser (Remix) sur gen_8d525b056b -> prompt restauré, refSlotsCount=0, Steps=25 et 48fps préservés
+  3. Wan 2.2 5s sans image de départ (Agent OFF) -> gen_5e2a3d6285 (171s)
+     - Modale : 832x480, 5.035s, voiture de sport réaliste (aucun bruit en damier), webkitVideoDecodedByteCount=541387
+     - ffprobe : h264 48/1 fps (238 frames, 4.958s), audio aac mono 24000 Hz
+  4. Wan 2.2 10s chaîné sans image de départ (Agent OFF) -> gen_15681cc74e (283s)
+     - Modale : 832x480, 10.112s, renard roux réaliste dans la neige, webkitVideoDecodedByteCount=2911910
+     - ffprobe : h264 48/1 fps (481 frames, 10.021s), audio aac mono 24000 Hz
+  5. Wan 2.2 Auto (Scénarisé) + Agent ON -> gen_97b149731e (Plan 1/2) & gen_97b149731e_p02 (Plan 2/2) (292s)
+     - Aucun 404 sur /api/generations/*/file, 2 vidéos 832x480 48/1 fps lisibles en modale
+  - Défauts découverts :
+    [BUG-E2E-01] Plan 1/2 (gen_97b149731e) incruste en blanc le texte "[Active Agent Directives: - Éclairage volumétrique doux: ...]" dans l'image NoctQ V4.
+    [BUG-E2E-02] Les cartes vidéo nouvellement créées restent noires dans MediaCard (poster=.mp4 + preload="none") et ProjectsHome tombe en repli "Projet prêt" tant que thumbnailPath est null (+ 404 /vite.svg).
+  ```
+
+### Run: 2026-11-14 — Validation complète & E2E Live Post-Correctifs (`BUG-E2E-01` / `BUG-E2E-02` / `code-reviewer APPROVED`)
+- **Date**: 2026-11-14
+- **Target**: Suite statique/unitaire complète + vérification en conditions réelles sur `http://127.0.0.1:8000/` (`jeremie-worker` + `jeremie-backend` redémarrés, bundle `frontend/dist` reconstruit)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - python3 -m py_compile .github/scripts/*.py app/services/*.py app/api/*.py app/colab_worker/*.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 248 passed, 1 warning in 65.02s (0:01:05)
+  - cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0 -> exit 0
+  - npm --prefix frontend test -- --run -> Test Files 20 passed (20), Tests 151 passed (151) in 45.67s
+  - ./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs && npm --prefix frontend run build -> ✔ no dependency violations found (97 modules, 369 dependencies cruised), ✓ built in 23.14s (dist/assets/index-Cao_1V_Q.js)
+  - GET http://127.0.0.1:8000/api/generations/gen_97b149731e/thumbnail -> 200 OK (image/jpeg, 640x370, x-content-type-options: nosniff)
+  - Live UI E2E (Playwright + GPU RTX 5000 Ada) :
+    - ProjectsHome -> miniature /api/generations/gen_97b149731e/thumbnail (640x370, complete=true, zéro "Projet prêt")
+    - MediaCard galerie -> existingVideoPostersCount=9, anyMp4PosterBefore=false, zéro 404 /vite.svg
+    - Wan 2.2 5s + Agent ON (gen_24e6dc8d38, 162s) :
+      - prompt = "Plan large d'un phare isolé sur un cap rocheux battu par les vagues au crépuscule"
+      - compiledPrompt = "... . Focale 35mm anamorphique, lumière naturelle tamisée"
+      - cardHasRawDirectives = false, thumbnailPath présent (.mp4.thumb.jpg), poster="/api/generations/gen_24e6dc8d38/thumbnail" affiché avant ouverture de modale
+      - Modale 832x480, 5.035s, readyState=4, zéro texte incrusté dans le ciel/océan
+  ```
