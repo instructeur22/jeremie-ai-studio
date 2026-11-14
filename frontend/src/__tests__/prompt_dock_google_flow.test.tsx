@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FloatingPromptDock } from '../components/dock/FloatingPromptDock';
 import { apiClient } from '../services/apiClient';
-import type { ModelDefinition, BrandKit } from '../types/studio';
+import type { ModelDefinition, BrandKit, Generation } from '../types/studio';
 
 const mockModels: ModelDefinition[] = [
   {
@@ -216,5 +216,120 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
     fireEvent.click(screen.getByTestId('dock-add-btn'));
     const imgs = document.querySelectorAll('img[src^="javascript:"]');
     expect(imgs.length).toBe(0);
+  });
+
+  it('keeps steps=25 and frameRate=48fps when remixContext has legacy null parameters', async () => {
+    const mockSubmit = vi.fn().mockResolvedValue({});
+    const legacyRemix: Generation = {
+      id: 'gen_legacy',
+      status: 'completed',
+      mediaType: 'video',
+      prompt: 'Drone over icy fjord',
+      modelId: 'minimax-h3',
+      modelName: 'MiniMax H3 Video',
+      parameters: {
+        seed: 77,
+        aspectRatio: '9:16',
+        resolution: '1080p',
+        duration: '10s',
+        steps: null,
+        frameRate: null,
+      },
+      references: {},
+      isFavorite: false,
+      createdAt: '2026-11-13T20:00:00Z',
+    };
+
+    render(
+      <FloatingPromptDock
+        models={mockModels}
+        brandKits={mockBrandKits}
+        remixContext={legacyRemix}
+        onClearRemix={vi.fn()}
+        onSubmitGeneration={mockSubmit}
+      />,
+    );
+
+    const textarea = await screen.findByPlaceholderText(/Que voulez-vous créer/i);
+    await waitFor(() => expect(textarea).toHaveValue('Drone over icy fjord'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    await waitFor(() => {
+      expect(mockSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelId: 'minimax-h3',
+          parameters: expect.objectContaining({
+            aspectRatio: '9:16',
+            duration: '10s',
+            steps: 25,
+            frameRate: '48fps',
+          }),
+          references: expect.objectContaining({
+            imageRefs: [],
+            videoRefs: [],
+            audioRefs: [],
+          }),
+        }),
+      );
+    });
+  });
+
+  it('clears stale startFrame when remixing a card with empty references', async () => {
+    const mockSubmit = vi.fn().mockResolvedValue({});
+    const initialWithRef: Generation = {
+      id: 'gen_with_ref',
+      status: 'completed',
+      mediaType: 'video',
+      prompt: 'First prompt',
+      modelId: 'minimax-h3',
+      modelName: 'MiniMax H3 Video',
+      parameters: {
+        seed: 1,
+        aspectRatio: '16:9',
+        resolution: '1080p',
+        duration: '5s',
+        steps: 25,
+        frameRate: '48fps',
+      },
+      references: { startFrame: '/api/uploads/old_frame.png', imageRefs: ['/api/uploads/old.png'] },
+      isFavorite: false,
+      createdAt: '2026-11-13T19:00:00Z',
+    };
+    const t2vRemix: Generation = {
+      ...initialWithRef,
+      id: 'gen_t2v_clean',
+      prompt: 'Clean T2V remix prompt',
+      references: {},
+    };
+
+    const { rerender } = render(
+      <FloatingPromptDock
+        models={mockModels}
+        brandKits={mockBrandKits}
+        remixContext={initialWithRef}
+        onClearRemix={vi.fn()}
+        onSubmitGeneration={mockSubmit}
+      />,
+    );
+    const textarea = await screen.findByPlaceholderText(/Que voulez-vous créer/i);
+    await waitFor(() => expect(textarea).toHaveValue('First prompt'));
+
+    rerender(
+      <FloatingPromptDock
+        models={mockModels}
+        brandKits={mockBrandKits}
+        remixContext={t2vRemix}
+        onClearRemix={vi.fn()}
+        onSubmitGeneration={mockSubmit}
+      />,
+    );
+    await waitFor(() => expect(textarea).toHaveValue('Clean T2V remix prompt'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    await waitFor(() => {
+      const payload = mockSubmit.mock.calls[0][0];
+      expect(payload.references.startFrame).toBeUndefined();
+      expect(payload.references.imageRefs).toEqual([]);
+    });
   });
 });

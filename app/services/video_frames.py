@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 from pathlib import Path
 
-_LOCAL_FFMPEG = Path("/home/instructeur/.local/bin/ffmpeg")
+from app.services.video_postprocess import resolve_ffmpeg_bin
+
 # Un décalage trop court (-0.1 s) ne produit parfois aucune image selon le GOP du clip :
 # on élargit progressivement la fenêtre de recherche depuis la fin.
 _SEEK_OFFSETS = ("-0.1", "-0.3", "-0.5", "-1")
 
 
 def _ffmpeg_bin() -> str:
-    if _LOCAL_FFMPEG.exists():
-        return str(_LOCAL_FFMPEG)
-    return shutil.which("ffmpeg") or "ffmpeg"
+    return resolve_ffmpeg_bin()
 
 
 async def extract_last_frame(video_path: Path, output_png: Path) -> None:
@@ -27,8 +25,9 @@ async def extract_last_frame(video_path: Path, output_png: Path) -> None:
     for offset in _SEEK_OFFSETS:
         await asyncio.to_thread(output_png.unlink, missing_ok=True)
         proc = await asyncio.create_subprocess_exec(
-            _ffmpeg_bin(), "-v", "error", "-sseof", offset, "-i", str(video_path),
+            _ffmpeg_bin(), "-nostdin", "-v", "error", "-sseof", offset, "-i", str(video_path),
             "-update", "1", "-q:v", "2", str(output_png), "-y",
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

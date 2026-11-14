@@ -25,6 +25,7 @@ import {
   applyIngredientMetadataToRefs,
   applyMediaReferenceForMode,
   createInitialModeState,
+  mergeRemixParameters,
   resolveAllBlobReferences,
   type DockMode,
   type ModeState,
@@ -293,8 +294,13 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
         ...prev,
         [targetMode]: {
           ...cur, prompt: remixContext.prompt, model: matchingModel,
-          parameters: { ...cur.parameters, ...remixContext.parameters },
-          references: { ...cur.references, ...remixContext.references },
+          parameters: mergeRemixParameters(cur.parameters, remixContext.parameters),
+          references: {
+            imageRefs: [],
+            videoRefs: [],
+            audioRefs: [],
+            ...(remixContext.references ?? {}),
+          },
           selectedBrandKit: matchingKit, negativePrompt: remixContext.negativePrompt || '',
         },
       };

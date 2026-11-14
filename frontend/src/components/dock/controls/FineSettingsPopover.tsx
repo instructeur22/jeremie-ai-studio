@@ -9,7 +9,12 @@ interface FineSettingsPopoverProps {
   onStepsChange?: (val: number) => void;
   guidanceScale?: number;
   onGuidanceScaleChange?: (val: number) => void;
+  frameRate?: string;
+  frameRateOptions?: string[];
+  onFrameRateChange?: (fps: string) => void;
 }
+
+const DEFAULT_VIDEO_FPS_OPTIONS = ['Same as source', '24fps', '48fps', '60fps'];
 
 export const FineSettingsPopover: React.FC<FineSettingsPopoverProps> = ({
   negativePrompt = '',
@@ -18,6 +23,9 @@ export const FineSettingsPopover: React.FC<FineSettingsPopoverProps> = ({
   onStepsChange,
   guidanceScale = 7.5,
   onGuidanceScaleChange,
+  frameRate = '48fps',
+  frameRateOptions,
+  onFrameRateChange,
 }) => {
   const [open, setOpen] = useState(false);
   const clampedSteps = Math.max(8, Math.min(50, Number.isFinite(steps) ? Math.round(steps) : 25));
@@ -91,6 +99,34 @@ export const FineSettingsPopover: React.FC<FineSettingsPopoverProps> = ({
                 onChange={(e) => onGuidanceScaleChange(Number(e.target.value))}
                 className="w-32 accent-accent-focus cursor-pointer"
               />
+            </div>
+          )}
+
+          {onFrameRateChange && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-content-secondary">Fluidité vidéo (FPS)</span>
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Fluidité vidéo">
+                {(frameRateOptions && frameRateOptions.length > 0
+                  ? frameRateOptions
+                  : DEFAULT_VIDEO_FPS_OPTIONS
+                ).map((fps) => (
+                  <button
+                    key={fps}
+                    type="button"
+                    aria-label={fps}
+                    aria-pressed={frameRate === fps}
+                    title={fps === 'Same as source' ? 'Conserver la cadence native sans interpolation' : fps}
+                    onClick={() => onFrameRateChange(fps)}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                      frameRate === fps
+                        ? 'bg-accent text-content-on-accent border-accent'
+                        : 'bg-surface-sunken text-content-secondary border-border-subtle hover:bg-surface-hover hover:text-content-primary'
+                    }`}
+                  >
+                    {fps === 'Same as source' ? 'Natif' : fps}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </Popover.Content>

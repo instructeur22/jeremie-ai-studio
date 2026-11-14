@@ -204,6 +204,13 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
         onStepsChange={mode === 'image' || mode === 'video' ? onStepsChange : undefined}
         guidanceScale={guidanceScale}
         onGuidanceScaleChange={onGuidanceScaleChange}
+        frameRate={mode === 'video' ? (parameters.frameRate ?? '48fps') : undefined}
+        frameRateOptions={mode === 'video' ? caps?.fps : undefined}
+        onFrameRateChange={
+          mode === 'video'
+            ? (frameRate: string) => onParametersChange({ frameRate })
+            : undefined
+        }
       />
     </div>
   );
