@@ -504,3 +504,35 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - CodeRabbit : success (0 commentaire actionnable)
   - Note repo : Review dependency changes & CodeQL upload échouent uniquement car Dependency graph / Code scanning ne sont pas activés sur le dépôt.
   ```
+
+### Suite Fluidité Vidéo 48 fps, Audio Natif MiniMax H3, Remix Non Destructeur & Passerelle NoctQ V4 -> Wan 2.2 I2V (`fix/video-fluidity-wan-t2i-bridge`, 2026-11-13)
+
+- **Couverture ajoutée** (`tests/unit/test_wan_t2i_and_video_fluidity.py`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`) :
+  - Paramétrage `parse_frame_rate` / `resolve_target_fps` (défaut `48fps`, bornage `<= 60fps`, désactivation via `'Same as source'` / `'source'` / `'native'` / `'off'` / `'0'`).
+  - Règles `task_kind` (`should_weave_audio`, `model_has_native_audio`, `is_video_task`) : préservation de l'audio stéréo natif MiniMax H3 hors dialogues cités TTS et maintien de l'audio natif même si le TTS externe échoue (`native_audio_preserved`).
+  - Pipeline FFmpeg réel bout-en-bout (`test_ffmpeg_interpolate_concat_and_no_frame_truncation`, `test_silent_wan_pipeline_concat_weave_audio_and_interpolate_48fps`) : concaténation de clips, mix audio sans troncature ni blocage `apad`, interpolation optique `48fps` sur source `16fps` muette (`>= 88` frames, `duration >= 1.85 s`, audio conservé).
+  - Cas d'erreur, timeouts et annulation coopérative (`run_subprocess_cancellable`) : `configure_wan22_graph` exigeant `start_image_filename`, échec propre si `NoctQ_V4_api.json` est absent sans soumission Wan non conditionnée, kill effectif du sous-processus sur timeout et `cancel_event`, annulation worker multi-chunks.
+  - Intégration Dock / Remix : `DEFAULT_PARAMS.frameRate === '48fps'`, `mergeRemixParameters` ignorant `null`/`undefined` (conservation de `steps: 25`), sélection `'Same as source'` (`Natif`) et `'60fps'` dans `FineSettingsPopover`.
+- **Résultats exécutés après les derniers correctifs de revue** :
+  - `/home/instructeur/.venvs/colab-ai-studio/bin/python -m py_compile ... && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check .` → `All checks passed!`
+  - `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` → `236 passed, 1 warning in 45.53s`
+  - `(cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0)` → exit `0` (`0` erreur, `0` warning)
+  - `npm --prefix frontend test -- --run` → `Test Files 20 passed (20)`, `Tests 147 passed (147)` in `43.23s`
+  - `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs` → `✔ no dependency violations found (97 modules, 369 dependencies cruised)`
+  - `npm run build:frontend` → `✓ built in 21.19s` (`frontend/dist`)
+
+### Correctifs Post-Essai Live & Durcissement Sécurité (`fix/video-fluidity-wan-t2i-bridge`, 2026-11-14)
+
+- **Couverture ajoutée** (`tests/unit/test_wan_t2i_and_video_fluidity.py`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`) :
+  - `test_completed_segments_staging_persists_to_media_store_and_serves_http` : reproduction du chemin local `data/worker_staging/...` sur multi-plans (`idx == 1` et `idx == 2`) avec `MediaFileStore64k` (streaming 64 Kio + journal commit/suppression staging), vérification que `filePath` atterrit dans `outputs/` pour chaque plan, que `Plan 1/2` corrige `parameters.duration` à `"5s"` et que `GET /api/generations/{id}/file` répond `200 OK` sur tous les plans.
+  - `test_wan_fixed_duration_ignores_stale_remix_chaining_while_explicit_script_chains` : purge d'un `chaining=True` / `scriptPlan` hérité d'un Remix sur durée fixe `"10s"`, chaînage conservé sur script explicite (`Plan 1: ... Plan 2: ...`), et non-activation de `StoryDirector` sur une requête `type="image"` même avec liste numérotée + `duration="auto"`.
+  - `test_orchestrator_rejects_untrusted_segment_paths_and_incomplete_sequences` : rejet d'un chemin local hors racine autorisée (`.env`), repli download et passage propre à `failed` sans carte `COMPLETED` ni `filePath=None` sur séquence incomplète (`1/2`).
+  - `test_worker_fails_explicitly_without_wan22_files_and_clamps_nonfinite_duration` : échec explicite si les poids Wan 2.2 sont absents et bornage `math.isfinite` sur `"inf"`.
+  - `dock_capabilities.test.tsx` & `prompt_dock_google_flow.test.tsx` : suppression de `chaining`/`scriptPlan`/`characterAnchors` par `mergeRemixParameters` et réinitialisation de `startFrame`/`imageRefs` au Remix d'une génération T2V.
+- **Résultats exécutés après les derniers correctifs** :
+  - `/home/instructeur/.venvs/colab-ai-studio/bin/python -m py_compile .github/scripts/*.py app/services/task_orchestrator.py app/colab_worker/server.py tests/unit/test_wan_t2i_and_video_fluidity.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check .` → `All checks passed!`
+  - `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` → `240 passed, 1 warning in 45.91s`
+  - `(cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0)` → exit `0`
+  - `npm --prefix frontend test -- --run` → `Test Files 20 passed (20)`, `Tests 148 passed (148)` in `45.80s`
+  - `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs` → `✔ no dependency violations found (97 modules, 369 dependencies cruised)`
+  - `npm run build:frontend` → `✓ built in 21.48s` (`dist/assets/index-Dtpm6YzZ.js`)

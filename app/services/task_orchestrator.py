@@ -50,6 +50,25 @@ from app.storage.media_store import MediaFileStore
 
 logger = logging.getLogger(__name__)
 
+_ALLOWED_SEGMENT_SUFFIXES = frozenset(
+    {".mp4", ".webm", ".mov", ".mkv", ".png", ".jpg", ".jpeg", ".webp"}
+)
+
+
+async def _async_iter_file_chunks(
+    file_path: Path, chunk_size: int = 64 * 1024
+) -> AsyncGenerator[bytes, None]:
+    """Lit un fichier local par blocs asynchrones bornés sans saturer la RAM."""
+    handle = await asyncio.to_thread(open, file_path, "rb")
+    try:
+        while True:
+            chunk = await asyncio.to_thread(handle.read, chunk_size)
+            if not chunk:
+                break
+            yield chunk
+    finally:
+        await asyncio.to_thread(handle.close)
+
 
 class GenerationCreateRequest(BaseModel):
     prompt: str
@@ -179,6 +198,7 @@ class TaskOrchestrator:
 
             # Injection des Directives Agent actives (Module Google Flow Pro)
             directives_prefix = ""
+            directives_block = ""
             if getattr(params, "agentEnabled", False):
                 inst_raw = await self._json_store.read_list(AGENT_INSTRUCTIONS_FILE.name)
                 active_ids = getattr(params, "activeInstructionIds", None)
@@ -215,7 +235,9 @@ class TaskOrchestrator:
                 motion_suffix = f"[Camera Motion: {motion_directive}]"
 
             def _apply_prompt_modifiers(base_prompt: str) -> str:
-                text = f"{directives_prefix}{base_prompt}".strip()
+                text = base_prompt.strip()
+                if directives_block and directives_block not in text:
+                    text = f"{directives_prefix}{text}".strip()
                 if motion_suffix and motion_suffix not in text:
                     text = f"{text} {motion_suffix}".strip()
                 return text
@@ -236,19 +258,34 @@ class TaskOrchestrator:
 
             from app.services.story_director import StoryDirector, parse_explicit_script_segments
 
-            _, explicit_segs = parse_explicit_script_segments(char_prompt)
+            is_video_gen = req.type == "video" and "noctq" not in req.modelId.lower()
+            normalized_duration = (params.duration or "").strip().lower()
+            explicit_segs: list[str] = []
+            if is_video_gen:
+                _, explicit_segs = parse_explicit_script_segments(char_prompt)
             has_explicit_script = len(explicit_segs) >= 2
 
-            is_auto_timeline = (
-                (params.duration or "").strip().lower() == "auto"
-                or getattr(params, "chaining", False) is True
+            is_auto_timeline = is_video_gen and (
+                normalized_duration == "auto"
                 or has_explicit_script
+                or (
+                    not normalized_duration
+                    and getattr(params, "chaining", False) is True
+                )
             )
+            if not is_auto_timeline:
+                # Une durée fixe sans script multi-plans (ou une requête non vidéo)
+                # reste une génération unique, même après Remix.
+                params.chaining = False
+                params.scriptPlan = None
             script_plan = None
             compiled_initial_prompt: str | None = None
             if is_auto_timeline:
                 director = StoryDirector()
-                script_plan = await director.plan_timeline(char_prompt, max_segment_sec=10.0)
+                max_seg_sec = 5.0 if "wan" in req.modelId.lower() else 10.0
+                script_plan = await director.plan_timeline(
+                    char_prompt, max_segment_sec=max_seg_sec
+                )
                 if script_plan.segments:
                     for idx_seg, seg_obj in enumerate(script_plan.segments):
                         base_seg = seg_obj.action_prompt
@@ -266,7 +303,7 @@ class TaskOrchestrator:
                         seg_obj.action_prompt = _apply_prompt_modifiers(base_seg)
                 params.duration = f"{script_plan.total_duration_sec:.0f}s"
                 params.scriptPlan = script_plan.model_dump()
-                params.chaining = True
+                params.chaining = len(script_plan.segments) > 1
 
             gen_id = f"gen_{uuid.uuid4().hex[:10]}"
             refs = req.references.model_copy()
@@ -432,6 +469,118 @@ class TaskOrchestrator:
                     logger.info("Planche liée au personnage %s: %s", char_tag, dest_file)
                     break
 
+    async def _persist_segment_media(
+        self,
+        *,
+        gen_id: str,
+        project_id: str | None,
+        idx: int,
+        save_name: str,
+        seg_file_path: str | None,
+        part_filename: str,
+        target_worker_url: str | None,
+        project: Project | None,
+    ) -> tuple[Path, str | None, Path | None]:
+        """Résout, confine et publie un segment média via MediaFileStore/64k."""
+        local_src: Path | None = None
+        already_in_dest = False
+        local_url = getattr(self._gateway, "local_url", "http://127.0.0.1:8190")
+        is_local_worker = target_worker_url is None or target_worker_url == local_url
+
+        if seg_file_path and is_local_worker:
+
+            def _validate_local() -> tuple[Path | None, bool]:
+                dest_dir = self._media_store.resolve_destination_dir(project).resolve()
+                p_obj = Path(seg_file_path).resolve()
+                if p_obj.suffix.lower() not in _ALLOWED_SEGMENT_SUFFIXES:
+                    logger.warning("Extension segment locale rejetée : %s", seg_file_path)
+                    return None, False
+                allowed_roots = (
+                    (self._json_store.data_dir / "worker_staging").resolve(),
+                    (DATA_DIR / "worker_staging").resolve(),
+                    self._media_store.outputs_dir.resolve(),
+                    OUTPUTS_DIR.resolve(),
+                    dest_dir,
+                )
+                if not any(p_obj.is_relative_to(root) for root in allowed_roots):
+                    logger.warning(
+                        "Chemin segment hors répertoires autorisés rejeté : %s",
+                        seg_file_path,
+                    )
+                    return None, False
+                if not p_obj.is_file() or p_obj.stat().st_size <= 0:
+                    logger.warning("Fichier segment local absent ou vide : %s", seg_file_path)
+                    return None, False
+                return p_obj, p_obj.is_relative_to(dest_dir)
+
+            try:
+                local_src, already_in_dest = await asyncio.to_thread(_validate_local)
+            except OSError as exc:
+                logger.warning(
+                    "Validation fichier segment local échouée (%s) : %s", seg_file_path, exc
+                )
+        elif seg_file_path and not is_local_worker:
+            logger.warning(
+                "Chemin local ignoré pour worker distant (%s) : %s",
+                target_worker_url,
+                seg_file_path,
+            )
+
+        if local_src is not None and already_in_dest:
+            return local_src, None, None
+
+        part_bytes: bytes | None = None
+        staging_cleanup = local_src
+        if local_src is None:
+            try:
+                part_bytes = await self._gateway.download_file(
+                    part_filename, base_url=target_worker_url
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Échec téléchargement segment {idx} ({part_filename}) : {exc}"
+                ) from exc
+            if not part_bytes:
+                raise RuntimeError(f"Segment {idx} téléchargé vide ({part_filename})")
+
+        if isinstance(self._media_store, MediaFileStore64k):
+            op_id = f"op_{gen_id}_p{idx:02d}"
+            chunks = (
+                _async_iter_file_chunks(local_src)
+                if local_src is not None
+                else [part_bytes or b""]
+            )
+            temp_path, digest, size = await self._media_store.stream_write_temp(
+                save_name, chunks, project=project
+            )
+            if size <= 0:
+                await asyncio.to_thread(Path(temp_path).unlink, missing_ok=True)
+                raise RuntimeError(f"Segment {idx} vide après streaming ({save_name})")
+            resource_key = f"{project_id or 'default'}::{gen_id}::seg_{idx:02d}"
+            await self._media_store.stage_operation(
+                operation_id=op_id,
+                resource_key=resource_key,
+                temp_path=temp_path,
+                final_filename=save_name,
+                sha256_digest=digest,
+                byte_size=size,
+                project=project,
+            )
+            published_str = await self._media_store.publish_no_replace(op_id)
+            return Path(published_str), op_id, staging_cleanup
+
+        raw_bytes = (
+            await asyncio.to_thread(local_src.read_bytes)
+            if local_src is not None
+            else (part_bytes or b"")
+        )
+        saved_path, _ = await self._media_store.save_media(
+            filename=save_name,
+            content=raw_bytes,
+            project=project,
+        )
+        return Path(saved_path), None, staging_cleanup
+
     async def _run_task(self, gen_id: str, req: GenerationCreateRequest, gen: Generation) -> None:
         """Cycle de vie asynchrone d'exécution de la tâche."""
         cancel_evt = self._cancel_events.get(gen_id) or asyncio.Event()
@@ -466,6 +615,8 @@ class TaskOrchestrator:
 
             # 3. Boucle de suivi d'avancement
             synced_segments: set[int] = set()
+            expected_total = 1
+            primary_file_path: str | None = None
             last_progress_time = time.monotonic()
             last_seen_progress = 0
             total_segs_planned = 1
@@ -527,94 +678,97 @@ class TaskOrchestrator:
                     )
 
                 completed_segs = status_resp.get("completedSegments") or []
+                if completed_segs:
+                    expected_total = max(expected_total, len(completed_segs))
                 for seg in completed_segs:
                     idx = seg.get("index")
                     if idx and idx not in synced_segments:
-                        synced_segments.add(idx)
                         last_progress_time = (
                             time.monotonic()
                         )  # Réinitialise le watchdog pour le plan suivant
-                        total_segs = seg.get("total", 1)
+                        total_segs = int(seg.get("total", 1) or 1)
+                        expected_total = max(expected_total, total_segs)
                         seg_dur = seg.get("duration", "10s")
                         seg_prompt = seg.get("prompt", gen.prompt)
                         seg_file_path = seg.get("filePath")
                         part_filename = seg.get("filename") or f"{gen_id}_p{idx:02d}.mp4"
+                        save_name = part_filename or (
+                            Path(seg_file_path).name
+                            if seg_file_path
+                            else f"{gen_id}_p{idx:02d}.mp4"
+                        )
 
-                        # Résolution du fichier sur disque ou rapatriement
-                        def _check_local_file(p_str: str) -> str | None:
-                            p_obj = Path(p_str).resolve()
-                            return str(p_obj) if p_obj.is_file() else None
+                        dest_path, seg_op_id, staging_cleanup = await self._persist_segment_media(
+                            gen_id=gen_id,
+                            project_id=gen.projectId,
+                            idx=idx,
+                            save_name=save_name,
+                            seg_file_path=seg_file_path,
+                            part_filename=part_filename,
+                            target_worker_url=target_worker_url,
+                            project=project,
+                        )
+                        dest_file_path = str(dest_path)
 
-                        dest_file_path = seg_file_path
-                        if seg_file_path:
-                            local_resolved = await asyncio.to_thread(
-                                _check_local_file, seg_file_path
-                            )
-                            if local_resolved:
-                                dest_file_path = local_resolved
-                            else:
+                        try:
+                            if idx == 1 and total_segs > 1:
+                                primary_file_path = dest_file_path
+                                if seg_dur:
+                                    gen.parameters.duration = seg_dur
+                                await self._update_generation(
+                                    gen_id,
+                                    allow_from_terminal=True,
+                                    status=TaskStatus.RUNNING.value,
+                                    progress=int(round(idx / total_segs * 100)),
+                                    filePath=dest_file_path,
+                                    parameters=gen.parameters.model_copy(),
+                                )
+                            elif idx > 1:
+                                sub_gen_id = f"{gen_id}_p{idx:02d}"
+                                sub_params = gen.parameters.model_copy()
+                                sub_params.duration = seg_dur
+                                sub_gen = Generation(
+                                    id=sub_gen_id,
+                                    status=TaskStatus.COMPLETED,
+                                    mediaType=gen.mediaType,
+                                    prompt=seg_prompt,
+                                    compiledPrompt=seg_prompt,
+                                    modelId=gen.modelId,
+                                    modelName=gen.modelName,
+                                    parameters=sub_params,
+                                    references=gen.references,
+                                    brandKitSnapshot=gen.brandKitSnapshot,
+                                    tags=list(gen.tags or []),
+                                    characterIds=list(gen.characterIds or []),
+                                    projectId=gen.projectId,
+                                    progress=100,
+                                    filePath=dest_file_path,
+                                    workerUrl=gen.workerUrl,
+                                    sequenceId=gen_id,
+                                    sequenceIndex=idx,
+                                    sequenceTotal=total_segs,
+                                )
+                                async with self._json_store.lock_for(GENERATIONS_FILE.name):
+                                    cur_gens = await self._json_store.read_list_unlocked(
+                                        GENERATIONS_FILE.name
+                                    )
+                                    if not any(g.get("id") == sub_gen_id for g in cur_gens):
+                                        cur_gens.insert(0, sub_gen.model_dump())
+                                        await self._json_store.write_list_unlocked(
+                                            GENERATIONS_FILE.name, cur_gens
+                                        )
+                        except Exception:
+                            if seg_op_id and isinstance(self._media_store, MediaFileStore64k):
                                 with contextlib.suppress(Exception):
-                                    part_bytes = await self._gateway.download_file(
-                                        part_filename, base_url=target_worker_url
-                                    )
-                                    dest_file_path, _ = await self._media_store.save_media(
-                                        filename=part_filename,
-                                        content=part_bytes,
-                                        project=project,
-                                    )
-                        else:
-                            with contextlib.suppress(Exception):
-                                part_bytes = await self._gateway.download_file(
-                                    part_filename, base_url=target_worker_url
-                                )
-                                dest_file_path, _ = await self._media_store.save_media(
-                                    filename=part_filename,
-                                    content=part_bytes,
-                                    project=project,
-                                )
+                                    await self._media_store.abort_and_compensate(seg_op_id)
+                            raise
 
-                        if idx == 1 and total_segs > 1:
-                            await self._update_generation(
-                                gen_id,
-                                allow_from_terminal=True,
-                                status=TaskStatus.RUNNING.value,
-                                progress=int(round(idx / total_segs * 100)),
-                                filePath=dest_file_path,
-                            )
-                        elif idx > 1:
-                            sub_gen_id = f"{gen_id}_p{idx:02d}"
-                            sub_params = gen.parameters.model_copy()
-                            sub_params.duration = seg_dur
-                            sub_gen = Generation(
-                                id=sub_gen_id,
-                                status=TaskStatus.COMPLETED,
-                                mediaType=gen.mediaType,
-                                prompt=seg_prompt,
-                                compiledPrompt=seg_prompt,
-                                modelId=gen.modelId,
-                                modelName=gen.modelName,
-                                parameters=sub_params,
-                                references=gen.references,
-                                brandKitSnapshot=gen.brandKitSnapshot,
-                                tags=list(gen.tags or []),
-                                characterIds=list(gen.characterIds or []),
-                                projectId=gen.projectId,
-                                progress=100,
-                                filePath=dest_file_path,
-                                workerUrl=gen.workerUrl,
-                                sequenceId=gen_id,
-                                sequenceIndex=idx,
-                                sequenceTotal=total_segs,
-                            )
-                            async with self._json_store.lock_for(GENERATIONS_FILE.name):
-                                cur_gens = await self._json_store.read_list_unlocked(
-                                    GENERATIONS_FILE.name
-                                )
-                                if not any(g.get("id") == sub_gen_id for g in cur_gens):
-                                    cur_gens.insert(0, sub_gen.model_dump())
-                                    await self._json_store.write_list_unlocked(
-                                        GENERATIONS_FILE.name, cur_gens
-                                    )
+                        if seg_op_id and isinstance(self._media_store, MediaFileStore64k):
+                            await self._media_store.commit_operation(seg_op_id)
+                        if staging_cleanup is not None:
+                            with contextlib.suppress(OSError):
+                                await asyncio.to_thread(staging_cleanup.unlink, missing_ok=True)
+                        synced_segments.add(idx)
 
                         step_msg = f"Plan {idx}/{total_segs} généré avec succès"
                         await self._emit_event(
@@ -624,7 +778,7 @@ class TaskOrchestrator:
                                 "status": "running" if idx < total_segs else "completed",
                                 "progress": progress_pct,
                                 "step": step_msg,
-                                "segment": seg,
+                                "segment": {**seg, "filePath": dest_file_path},
                                 "taskId": gen_id,
                             },
                         )
@@ -670,18 +824,24 @@ class TaskOrchestrator:
                             )
                         break
 
-                    # En mode chaînage multi-plans, tous les segments ont déjà été persistés
-                    if len(synced_segments) > 1:
+                    # En mode chaînage multi-plans, vérifier l'intégralité de la séquence
+                    if expected_total > 1 or len(synced_segments) > 1 or len(completed_segs) > 1:
+                        if len(synced_segments) != expected_total or not primary_file_path:
+                            raise RuntimeError(
+                                "Séquence multi-plans incomplète "
+                                f"({len(synced_segments)}/{expected_total} plans matérialisés)"
+                            )
                         final_anchors = status_resp.get("characterAnchors") or getattr(
                             gen.parameters, "characterAnchors", None
                         )
                         if final_anchors:
                             gen.parameters.characterAnchors = final_anchors
-                        await self._update_generation(
+                        saved_gen = await self._update_generation(
                             gen_id,
                             allow_from_terminal=True,
                             status=TaskStatus.COMPLETED.value,
                             progress=100,
+                            filePath=primary_file_path,
                             parameters=gen.parameters.model_dump(),
                         )
                         await self._emit_event(
@@ -691,6 +851,8 @@ class TaskOrchestrator:
                                 "status": "completed",
                                 "progress": 100,
                                 "taskId": gen_id,
+                                "filePath": primary_file_path,
+                                "generation": (saved_gen.model_dump() if saved_gen else None),
                             },
                         )
                         break

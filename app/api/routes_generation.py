@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import shutil
 import uuid
 from pathlib import Path
@@ -156,17 +157,18 @@ async def estimate_workload(
 
     # 3. Calcul du nombre de plans et de la durée totale
     _, explicit_segs = parse_explicit_script_segments(prompt_text)
+    max_seg = 5.0 if "wan" in mid else 10.0
     if mtype == "video":
         if len(explicit_segs) >= 2:
             num_segments = len(explicit_segs)
-            total_duration_sec = float(num_segments * 10.0)
+            total_duration_sec = float(num_segments * max_seg)
             is_chained = True
         elif (payload.duration or "").strip().lower() == "auto":
             clauses = [
                 c.strip() for c in prompt_text.replace("\n", ".").split(".") if len(c.strip()) > 8
             ]
-            est_sec = max(10.0, float(max(1, len(clauses)) * 10.0))
-            durs = calculate_segments_duration(est_sec, 10.0)
+            est_sec = max(max_seg, float(max(1, len(clauses)) * max_seg))
+            durs = calculate_segments_duration(est_sec, max_seg)
             num_segments = len(durs)
             total_duration_sec = sum(durs)
             is_chained = num_segments > 1
@@ -176,8 +178,15 @@ async def estimate_workload(
                 total_duration_sec = float(dur_str)
             except ValueError:
                 total_duration_sec = 5.0
-            num_segments = 1
-            is_chained = False
+            if not math.isfinite(total_duration_sec) or total_duration_sec <= 0:
+                total_duration_sec = 5.0
+            if "wan" in mid and total_duration_sec > max_seg:
+                durs = calculate_segments_duration(total_duration_sec, max_seg)
+                num_segments = len(durs)
+                is_chained = num_segments > 1
+            else:
+                num_segments = 1
+                is_chained = False
     else:
         num_segments = 1
         total_duration_sec = 1.0
