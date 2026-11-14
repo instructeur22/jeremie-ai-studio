@@ -1,37 +1,55 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: (1) Activer la fluidité vidéo à **48 fps** par interpolation optique (`frameRate` réglable, avec option `'Same as source'`), préserver l'audio natif **MiniMax H3** (`VAEDecodeAudio`) hors dialogues TTS explicites et empêcher **Réutiliser (Remix)** d'écraser `steps: 25` ; (2) Conditionner **Wan 2.2 (`wan-2.2-i2v`)** sans image de départ via une 1ʳᵉ image clé **NoctQ V4**, borner chaque segment Wan à **5 s / 81 frames** avec chaînage automatique au-delà de 5 s, et corriger les cartes vides `Plan 1/2` / `Plan 2/2` (`404` sur `data/worker_staging`, fuite `chaining`/références lors d'un Remix et durcissements sécurité/fiabilité `code-reviewer`).
-- **Functional Status**: PR #25 (Lot 1 — fluidité 48 fps, audio H3 natif, dock Remix) fusionnée sur `main` (`6b60b82`, `v1.6.0`) ; passe `code-reviewer` locale `APPROVED` ; Lot 2 (`fix/video-fluidity-wan-t2i-bridge` : passerelle NoctQ V4 -> Wan 2.2, chaînage 81 frames, persistance 64 Kio et `tests/unit/test_wan_t2i_and_video_fluidity.py`) prêt pour push et PR #26.
+- **Requested Task**: Corriger les deux défauts découverts lors des tests E2E réels sur `http://127.0.0.1:8000/` (`BUG-E2E-01` : incrustation de `[Active Agent Directives: ...]` dans les images NoctQ V4 / Wan 2.2 avec Agent ON ; `BUG-E2E-02` : cartes vidéo noires avant mise en cache et accueil `ProjectsHome` bloqué sur « Projet prêt » + `404 /vite.svg`), puis valider avec les tests, la revue locale et une vérification en conditions réelles.
+- **Functional Status**: SUCCESS
 - **Behavioral Proof**:
-  - `tests/unit/test_video_fluidity_and_audio.py` (fusionné en PR #25) et `tests/unit/test_wan_t2i_and_video_fluidity.py` valident en conditions réelles FFmpeg/FFprobe et API FastAPI/Worker : interpolation `48fps`, concaténation multi-segments Wan `5s` + `5s`, préservation de l'audio stéréo natif MiniMax H3 (y compris si TTS échoue), génération NoctQ V4 `1344x768` devant Wan 2.2 I2V, échec propre sans NoctQ V4 ni poids Wan 2.2, bornage `math.isfinite`, confinement local strict + streaming 64 Kio `MediaFileStore64k` des `completedSegments` (`GET /api/generations/{id}/file` -> `200`), rejet d'un chemin `.env` hors racine et purge d'un `chaining` hérité sur durée fixe `10s`.
-  - Les trois services systemd (`jeremie-worker`, `jeremie-backend`, `jeremie-frontend`) sont `active` après rebuild `frontend/dist`, `/api/health` retourne `"healthy"`, et `GET /api/models` expose `fps: ['Same as source', '24fps', '48fps', '60fps']` sur `minimax-h3` et `wan-2.2-i2v`.
+  - `GET /api/generations/gen_97b149731e/thumbnail` retourne `200 OK` (`Content-Type: image/jpeg`, `X-Content-Type-Options: nosniff`, image JPEG `640×370`).
+  - Playwright E2E réel sur `http://127.0.0.1:8000/` après reconstruction `frontend/dist` et redémarrage des services systemd (`jeremie-worker`, `jeremie-backend`, `jeremie-frontend`) :
+    - `ProjectsHome` affiche `/api/generations/gen_97b149731e/thumbnail` (`640×370`, `complete=true`, zéro « Projet prêt »).
+    - Galerie : `9` cartes vidéo présentes, aucune URL `/file` (`.mp4`) dans `poster`, zéro `404 /vite.svg`.
+    - Génération **Wan 2.2** `5s` + **Agent ON** (`gen_24e6dc8d38`, `162s` sur RTX 5000 Ada) : `prompt` sauvegardé propre sans directives brutes, `compiledPrompt` déroulé en prose visuelle propre (`Plan large d'un phare isolé sur un cap rocheux battu par les vagues au crépuscule. Focale 35mm anamorphique, lumière naturelle tamisée`), `thumbnailPath` généré à la complétion (`gen_24e6dc8d38.mp4.thumb.jpg`), miniature visible sur la carte avant ouverture de la modale, et rendu `832×480` (`5.035s`, `readyState=4`) sans aucun texte incrusté.
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **File**: `app/services/video_postprocess.py`, `app/services/video_frames.py`, `app/services/lipsync_dubber.py`
-- **Scope**: `resolve_ffmpeg_bin`, `resolve_ffprobe_bin`, `run_subprocess_cancellable`, `atomic_copy_replace`, `parse_frame_rate`, `resolve_target_fps`, `probe_video_info`, `interpolate_video_fps_ffmpeg`, `concat_video_segments_ffmpeg`.
-- **Exact Technical Change**: Post-traitement FFmpeg/FFprobe partagé avec annulation coopérative, remplacement atomique et interpolation optique `minterpolate` vers `48fps` (plafonné `60fps`, désactivable via `'Same as source'`).
+- **File**: `app/services/prompt_sanitizer.py` *(nouveau)*
+- **Scope**: `ANTI_TEXT_NEGATIVE_TOKENS`, `sanitize_diffusion_prompt`
+- **Exact Technical Change**: Extraction par parenthésage équilibré (`[` / `]`) des blocs internes (`[Active Agent Directives:]`, `[Camera Motion:]`, `[Brand Identity:]`, `[Character Identity Continuity Anchors:]`, `[Visual Anchors for ...:]`, `[<Name> Identity:]`, `[Anchors:]`), suppression des marqueurs de continuité, codes `#HEX` et lignes `Audio:`/`Palette:`/`Typography:`/`Style:`/`Guidelines:`, puis réinsertion des indices visuels en prose propre après la scène principale.
 
-- **File**: `app/services/task_kind.py`, `app/services/audio_weaver.py`
-- **Scope**: `is_video_task`, `model_has_native_audio`, `should_weave_audio`, `weave_audio_into_video_segment`.
-- **Exact Technical Change**: Préservation de l'audio natif MiniMax H3 hors dialogues TTS explicites (`extract_dialogues`), alignement WAV sur durée vidéo (`apad=whole_dur=...`) sans troncature de frames.
+- **File**: `app/colab_worker/server.py`
+- **Scope**: `configure_minimax_h3_graph`, `configure_noctq_graph`, `configure_wan22_graph`, `_generate_noctq_start_frame`, `_stage_comfy_start_image`, branches Case 1/2/Image Edit
+- **Exact Technical Change**: Application systématique de `sanitize_diffusion_prompt` sans repli sur le texte brut, renforcement des négatifs anti-texte (`typography`/`watermark`), et extraction unifiée de la dernière frame via `_stage_comfy_start_image` lorsque `startFrame` / `imageRefs` est une vidéo.
 
-- **File**: `app/colab_worker/server.py`, `app/services/task_orchestrator.py`, `app/api/routes_generation.py`
-- **Scope**: `_is_wan22_ready`, `_discover_local_models`, `compute_wan_segment_frames`, `split_wan_durations`, `_generate_noctq_start_frame`, `configure_wan22_graph`, `_persist_segment_media`, `_async_iter_file_chunks`, `submit_generation`, `_run_task`.
-- **Exact Technical Change**: Pont automatique NoctQ V4 -> Wan 2.2 I2V, borne `81` frames / `5.0s`, échec explicite sans Wan 2.2, gardes `math.isfinite`, confinement local + streaming 64 Kio `MediaFileStore64k` des `completedSegments`, rejet séquences incomplètes, garde `is_video_gen` sur `is_auto_timeline`, déduplication `directives_block` et protection contre `chaining` résiduel de Remix.
+- **File**: `app/services/video_frames.py`, `app/services/task_orchestrator.py`, `app/api/routes_crud.py`
+- **Scope**: `extract_video_thumbnail`, `_communicate_with_timeout`, `_persist_lazy_thumbnail`, `get_generation_thumbnail`, persistance `TaskOrchestrator`
+- **Exact Technical Change**: Extraction JPEG atomique par FFmpeg bornée par timeout (`15.0s`, capture `(asyncio.TimeoutError, TimeoutError, asyncio.CancelledError)` pour compatibilité Python 3.10+), extraction automatique à la sauvegarde des vidéos et segments chaînés, déduplication sous verrou `_THUMB_LOCKS` et régénération paresseuse / guérison de `thumbnailPath` sur `GET /api/generations/{id}/thumbnail`, plus correction d'annulation concurrente et nettoyage d'orphelin dans les segments chaînés.
 
-- **File**: `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/FloatingPromptDock.tsx`, `frontend/src/components/dock/ParameterRegistry.tsx`, `frontend/src/components/dock/controls/FineSettingsPopover.tsx`
-- **Scope**: `DEFAULT_PARAMS`, `mergeRemixParameters`, effet `remixContext`, sélecteur `frameRate` dans `FineSettingsPopover`.
-- **Exact Technical Change**: Défaut `frameRate: '48fps'`, fusion Remix filtrant `null`/`undefined` + `chaining`/`scriptPlan`/`characterAnchors`, réinitialisation des `references` au Remix, boutons FPS en mode `video`.
+- **File**: `frontend/src/services/apiClient.ts`, `frontend/src/components/gallery/MediaCard.tsx`, `frontend/src/components/projects/ProjectsHome.tsx`, `frontend/src/components/dock/IngredientsPopover.tsx`, `frontend/index.html`
+- **Scope**: `getMediaThumbnailUrl`, `isSafeClientMediaUrl`, `MediaCard`, `ProjectsHome`, favicon
+- **Exact Technical Change**: Routage des aperçus vidéo (`video`, `lip_sync`, `lipsync`, `upscale` vidéo) vers `/api/generations/{id}/thumbnail`, filtrage `data:` raster strict sans `//`, `preload="metadata"` sans `.mp4` dans `poster`, garde `mediaType !== 'audio'` dans `MediaCard`, sélection d'un aperçu visuel valide et suivi par ID dans `ProjectsHome` (sans hex codé en dur `#8AB4F8`), et favicon SVG inline dans `frontend/index.html`.
+
+- **File**: `tests/unit/test_prompt_sanitizer_and_thumbs.py` *(nouveau)*, `tests/api/test_crud_routes.py`, `frontend/src/__tests__/api_client.test.ts`, `frontend/src/__tests__/gallery.test.tsx`, `frontend/src/__tests__/flow_ui_refonte.test.tsx`
+- **Scope**: Couverture unitaire et d'intégration des correctifs backend et frontend.
 
 ## 🛠️ Static Codebase Health
-- **Verification Command Run**: `py_compile + ruff check . && pytest tests/ -q && (cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0) && npm --prefix frontend test -- --run && ./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs && npm run build:frontend`
-- **Linter/Compiler Status**: `All checks passed!`, `240 passed, 1 warning in 45.91s`, `tsc` + `eslint --max-warnings=0` exit `0`, `Test Files 20 passed (20)` / `Tests 148 passed (148)` in `45.80s`, `✔ no dependency violations found (97 modules, 369 dependencies cruised)`, `✓ built in 21.48s`.
+- **Verification Command Run**:
+  1. `python3 -m py_compile .github/scripts/*.py app/services/*.py app/api/*.py app/colab_worker/*.py && ruff check .`
+  2. `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q`
+  3. `cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0`
+  4. `npm --prefix frontend test -- --run`
+  5. `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs && npm --prefix frontend run build`
+  6. `systemctl --user is-active jeremie-worker jeremie-backend jeremie-frontend && curl -sS http://127.0.0.1:8000/api/health`
+- **Linter/Compiler Status**:
+  - `All checks passed!` (`py_compile` + `ruff`)
+  - `248 passed, 1 warning in 65.02s (0:01:05)` (`pytest`)
+  - `tsc --noEmit` + `eslint --max-warnings=0`: exit `0`
+  - `Test Files  20 passed (20)` / `Tests  151 passed (151)` (`vitest --run`)
+  - `✔ no dependency violations found (97 modules, 369 dependencies cruised)` + `✓ built in 23.14s`
+  - Revue locale `code-reviewer` (`2afa1bcf-5e44-40a3-bc94-7503f9c9dfb6`): `APPROVED` (sa dernière remarque `LOW` sur `asyncio.TimeoutError` Python 3.10 a été appliquée ensuite dans `app/services/video_frames.py`).
 
 ## 🚧 Unfinished Work & Technical Failures
-- PR #26 (`fix/video-fluidity-wan-t2i-bridge`, Lot 2) à pousser et soumettre à relecture complète (CI + bots CodeRabbit / Greptile) avant merge humain sur `main`.
+- **Blocker / Failure Explanation**: Aucun blocage technique. Autorisation accordée par le mainteneur (`.gouvernance/accompanied-agent.md`) pour la livraison sur `fix/prompt-sanitizer-video-thumbnails` : commit, `.githooks/pre-push`, push et ouverture de la Pull Request pour revue en ligne.
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `.GCC/branches/plan_video_fluidity_wan_t2i.md`
-2. **Immediate Action**: Finaliser la relecture et la fusion humaine de la PR #26 (`fix/video-fluidity-wan-t2i-bridge`) puis archiver `plan_video_fluidity_wan_t2i.md` sur confirmation écrite du mainteneur.
-3. **Verification Command**: `systemctl --user is-active jeremie-worker jeremie-backend jeremie-frontend && curl -sS http://127.0.0.1:8000/api/health`
+1. **Target File**: `.gouvernance/review-policy.md`
+2. **Immediate Action**: Inspecter 100 % des commentaires complets de CodeRabbit, Greptile, Codex et des workflows CI sur la PR de `fix/prompt-sanitizer-video-thumbnails`, corriger et résoudre tous les fils avant fusion par le mainteneur.
+3. **Verification Command**: `gh pr view --comments && git status && /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q`
