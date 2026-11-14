@@ -853,9 +853,20 @@ DEFAULT_NEGATIVE_PROMPT = (
 )
 
 
+def _sanitize_wan_duration(duration_sec: float | None, default: float = 5.0) -> float:
+    """Normalise une durée Wan en nombre fini >= 1.0 s."""
+    try:
+        val = float(duration_sec) if duration_sec is not None else default
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(val) or val <= 0:
+        return default
+    return max(1.0, val)
+
+
 def compute_wan_segment_frames(duration_sec: float) -> int:
     """Calcule le nombre de frames Wan 2.2 (multiple de 4 + 1) plafonné au natif 5 s / 81 frames."""
-    clamped = max(1.0, min(5.0, float(duration_sec or 5.0)))
+    clamped = min(5.0, _sanitize_wan_duration(duration_sec))
     return max(41, min(81, int(round(clamped * 16.0 / 4.0)) * 4 + 1))
 
 
@@ -863,8 +874,10 @@ def split_wan_durations(total_duration_sec: float) -> list[float]:
     """Découpe une durée vidéo cible en segments Wan 2.2 de 5.0 s maximum chacun."""
     from app.services.story_director import calculate_segments_duration
 
-    total = max(1.0, float(total_duration_sec or 5.0))
-    return calculate_segments_duration(total, max_segment_sec=5.0)
+    return calculate_segments_duration(
+        _sanitize_wan_duration(total_duration_sec),
+        max_segment_sec=5.0,
+    )
 
 
 def configure_noctq_graph(

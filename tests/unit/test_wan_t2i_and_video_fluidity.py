@@ -819,20 +819,12 @@ async def test_orchestrator_rejects_untrusted_segment_paths_and_incomplete_seque
 async def test_worker_fails_explicitly_without_wan22_files_and_clamps_nonfinite_duration(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    comfy_dir = tmp_path / "ComfyUI"
-    (comfy_dir / "_setup" / "noctq").mkdir(parents=True)
-    (comfy_dir / "_setup" / "noctq" / "NoctQ_V4_api.json").write_text(
-        json.dumps(
-            {
-                "4": {"inputs": {"prompt": "", "negative_prompt": ""}},
-                "5": {"inputs": {"width": 1024, "height": 1024}},
-                "6": {"inputs": {"seed": 1, "steps": 25}},
-                "8": {"inputs": {"filename_prefix": "task"}},
-            }
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(worker_server, "_COMFYUI_DIR", comfy_dir)
+    submitted: list[tuple[str, dict[str, Any]]] = []
+    comfy_dir = _setup_mock_comfyui_for_wan_and_fluidity(monkeypatch, tmp_path, submitted)
+    diff_dir = comfy_dir / "models" / "diffusion_models"
+    (comfy_dir / "_setup" / "Wan22_I2V_LightX2V_api.json").unlink()
+    (diff_dir / "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors").unlink()
+    (diff_dir / "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors").unlink()
 
     storage_dir = tmp_path / "worker_storage_wan_missing"
     storage_dir.mkdir(parents=True)
@@ -856,13 +848,14 @@ async def test_worker_fails_explicitly_without_wan22_files_and_clamps_nonfinite_
             },
         )
         assert r_missing.status_code == 200
-        for _ in range(40):
-            st = (await client.get("/tasks/wan_missing_files/status")).json()
-            if st["status"] in {"completed", "failed", "cancelled"}:
-                break
-            await asyncio.sleep(0.05)
+        st = await _wait_done(client, "wan_missing_files")
         assert st["status"] == "failed"
         assert "Wan 2.2" in (st.get("errorMessage") or "")
+        assert submitted == []
 
     assert split_wan_durations(5.0) == [5.0]
     assert split_wan_durations(10.0) == [5.0, 5.0]
+    assert split_wan_durations(float("inf")) == [5.0]
+    assert split_wan_durations(float("nan")) == [5.0]
+    assert compute_wan_segment_frames(float("inf")) == 81
+    assert compute_wan_segment_frames(float("nan")) == 81
