@@ -7,6 +7,7 @@ import contextlib
 import dataclasses
 import json
 import logging
+import re
 import time
 import uuid
 from collections import defaultdict
@@ -43,6 +44,7 @@ from app.services.media_refs import (
     is_image_path,
     resolve_media_ref,
 )
+from app.services.video_frames import extract_video_thumbnail
 from app.services.worker_gateway import WorkerGateway
 from app.storage.json_store import JSONDocumentStore
 from app.storage.media_file_store_64k import MediaFileStore64k
@@ -108,6 +110,40 @@ class TaskOrchestrator:
         self._active_tasks: dict[str, asyncio.Task[None]] = {}
         self._listeners: dict[str, list[asyncio.Queue[dict[str, Any]]]] = defaultdict(list)
         self._cancel_events: dict[str, asyncio.Event] = {}
+        self._task_directives: dict[str, str] = {}
+
+    async def _ensure_video_thumbnail(
+        self,
+        media_path: Path | str,
+        media_type: str,
+        existing_thumb: Path | str | None = None,
+    ) -> str | None:
+        """Extrait et retourne la miniature JPEG d'une vidéo/lip-sync terminée."""
+        path_obj = Path(media_path)
+        existing_obj = Path(existing_thumb) if existing_thumb else None
+        if existing_obj and await asyncio.to_thread(existing_obj.is_file):
+            return str(existing_obj)
+        if media_type not in {"video", "lipsync", "lip_sync"} and path_obj.suffix.lower() not in {
+            ".mp4",
+            ".webm",
+            ".mov",
+            ".mkv",
+            ".avi",
+        }:
+            return str(existing_obj) if existing_obj else None
+        thumb_path = path_obj.parent / "thumbnails" / f"{path_obj.name}.thumb.jpg"
+        ok = await extract_video_thumbnail(path_obj, thumb_path)
+        return str(thumb_path) if ok else None
+
+    def _clean_segment_display_prompt(self, gen_id: str, raw_prompt: str) -> str:
+        """Retire les directives agent internes du libellé UI d'un plan généré."""
+        cleaned = re.sub(r"\[Active Agent Directives:[^\]]*\]\s*", "", raw_prompt).strip()
+        directives_suffix = self._task_directives.get(gen_id, "")
+        if directives_suffix and cleaned.endswith(directives_suffix):
+            head = cleaned[: -len(directives_suffix)].rstrip(" ,.")
+            if head:
+                return head
+        return cleaned
 
     async def get_task(self, task_id: str) -> Generation | None:
         """Récupère une génération par son identifiant."""
@@ -196,9 +232,9 @@ class TaskOrchestrator:
                 llm_config=cfg.compilerLlm,
             )
 
-            # Injection des Directives Agent actives (Module Google Flow Pro)
-            directives_prefix = ""
-            directives_block = ""
+            # Injection des Directives Agent actives (placées après le sujet pour éviter
+            # tout rendu textuel dans la diffusion et sans polluer gen.prompt)
+            directives_suffix = ""
             if getattr(params, "agentEnabled", False):
                 inst_raw = await self._json_store.read_list(AGENT_INSTRUCTIONS_FILE.name)
                 active_ids = getattr(params, "activeInstructionIds", None)
@@ -210,14 +246,11 @@ class TaskOrchestrator:
                 ]
                 active_inst.sort(key=lambda x: int(x.get("order", 0)))
                 if active_inst:
-                    directives_lines = [
-                        f"- {i.get('title')}: {i.get('description')}"
+                    directive_parts = [
+                        str(i.get("description") or i.get("title") or "").strip()
                         for i in active_inst
                     ]
-                    directives_block = (
-                        f"[Active Agent Directives:\n{chr(10).join(directives_lines)}]"
-                    )
-                    directives_prefix = f"{directives_block} "
+                    directives_suffix = ", ".join(p for p in directive_parts if p)
 
             camera_motion = (getattr(params, "cameraMotion", None) or "").strip().lower()
             motion_suffix = ""
@@ -236,10 +269,16 @@ class TaskOrchestrator:
 
             def _apply_prompt_modifiers(base_prompt: str) -> str:
                 text = base_prompt.strip()
-                if directives_block and directives_block not in text:
-                    text = f"{directives_prefix}{text}".strip()
                 if motion_suffix and motion_suffix not in text:
                     text = f"{text} {motion_suffix}".strip()
+                if directives_suffix and directives_suffix not in text:
+                    if text.endswith((",", ";")):
+                        sep = ", "
+                    elif text and not text.endswith((".", "!", "?")):
+                        sep = ". "
+                    else:
+                        sep = " "
+                    text = f"{text}{sep}{directives_suffix}".strip()
                 return text
 
             compiled = dataclasses.replace(
@@ -280,6 +319,7 @@ class TaskOrchestrator:
                 params.scriptPlan = None
             script_plan = None
             compiled_initial_prompt: str | None = None
+            first_seg_clean_prompt: str | None = None
             if is_auto_timeline:
                 director = StoryDirector()
                 max_seg_sec = 5.0 if "wan" in req.modelId.lower() else 10.0
@@ -292,6 +332,7 @@ class TaskOrchestrator:
                         if matched_char_ids:
                             base_seg, _, _, _ = compile_character_mentions(base_seg, chars_raw)
                         if idx_seg == 0:
+                            first_seg_clean_prompt = base_seg.strip()
                             seg0_compiled = await self._compiler.compile(
                                 prompt=base_seg,
                                 brand_kit=kit,
@@ -306,6 +347,8 @@ class TaskOrchestrator:
                 params.chaining = len(script_plan.segments) > 1
 
             gen_id = f"gen_{uuid.uuid4().hex[:10]}"
+            if directives_suffix:
+                self._task_directives[gen_id] = directives_suffix
             refs = req.references.model_copy()
             # Remplacement systématique de refs.imageRefs par le résultat compilé (même vide)
             refs.imageRefs = [
@@ -356,8 +399,8 @@ class TaskOrchestrator:
             seq_idx = 1 if (seq_total and seq_total > 1) else None
             seq_id = gen_id if (seq_total and seq_total > 1) else None
             initial_prompt = (
-                script_plan.segments[0].action_prompt
-                if (script_plan and seq_total and seq_total > 1)
+                first_seg_clean_prompt
+                if (script_plan and seq_total and seq_total > 1 and first_seg_clean_prompt)
                 else req.prompt
             )
 
@@ -617,6 +660,7 @@ class TaskOrchestrator:
             synced_segments: set[int] = set()
             expected_total = 1
             primary_file_path: str | None = None
+            primary_thumb_path: str | None = None
             last_progress_time = time.monotonic()
             last_seen_progress = 0
             total_segs_planned = 1
@@ -709,29 +753,49 @@ class TaskOrchestrator:
                             project=project,
                         )
                         dest_file_path = str(dest_path)
+                        seg_thumb_path = await self._ensure_video_thumbnail(
+                            dest_path, gen.mediaType
+                        )
 
                         try:
                             if idx == 1 and total_segs > 1:
                                 primary_file_path = dest_file_path
+                                primary_thumb_path = seg_thumb_path
                                 if seg_dur:
                                     gen.parameters.duration = seg_dur
-                                await self._update_generation(
+                                up_seg = await self._update_generation(
                                     gen_id,
-                                    allow_from_terminal=True,
                                     status=TaskStatus.RUNNING.value,
                                     progress=int(round(idx / total_segs * 100)),
                                     filePath=dest_file_path,
+                                    thumbnailPath=seg_thumb_path,
                                     parameters=gen.parameters.model_copy(),
                                 )
+                                if up_seg and up_seg.status == TaskStatus.CANCELLED:
+                                    cancel_evt.set()
+                                    if seg_thumb_path:
+                                        with contextlib.suppress(OSError):
+                                            await asyncio.to_thread(
+                                                Path(seg_thumb_path).unlink,
+                                                missing_ok=True,
+                                            )
+                                    if seg_op_id and isinstance(
+                                        self._media_store, MediaFileStore64k
+                                    ):
+                                        await self._media_store.abort_and_compensate(seg_op_id)
+                                    break
                             elif idx > 1:
                                 sub_gen_id = f"{gen_id}_p{idx:02d}"
                                 sub_params = gen.parameters.model_copy()
                                 sub_params.duration = seg_dur
+                                seg_display_prompt = self._clean_segment_display_prompt(
+                                    gen_id, seg_prompt
+                                )
                                 sub_gen = Generation(
                                     id=sub_gen_id,
                                     status=TaskStatus.COMPLETED,
                                     mediaType=gen.mediaType,
-                                    prompt=seg_prompt,
+                                    prompt=seg_display_prompt,
                                     compiledPrompt=seg_prompt,
                                     modelId=gen.modelId,
                                     modelName=gen.modelName,
@@ -743,6 +807,7 @@ class TaskOrchestrator:
                                     projectId=gen.projectId,
                                     progress=100,
                                     filePath=dest_file_path,
+                                    thumbnailPath=seg_thumb_path,
                                     workerUrl=gen.workerUrl,
                                     sequenceId=gen_id,
                                     sequenceIndex=idx,
@@ -758,6 +823,11 @@ class TaskOrchestrator:
                                             GENERATIONS_FILE.name, cur_gens
                                         )
                         except Exception:
+                            if seg_thumb_path:
+                                with contextlib.suppress(OSError):
+                                    await asyncio.to_thread(
+                                        Path(seg_thumb_path).unlink, missing_ok=True
+                                    )
                             if seg_op_id and isinstance(self._media_store, MediaFileStore64k):
                                 with contextlib.suppress(Exception):
                                     await self._media_store.abort_and_compensate(seg_op_id)
@@ -842,6 +912,7 @@ class TaskOrchestrator:
                             status=TaskStatus.COMPLETED.value,
                             progress=100,
                             filePath=primary_file_path,
+                            thumbnailPath=primary_thumb_path,
                             parameters=gen.parameters.model_dump(),
                         )
                         await self._emit_event(
@@ -918,9 +989,11 @@ class TaskOrchestrator:
                         dest_file = Path(published_str)
                         thumb_file = None
                     else:
-                        dest_file, thumb_file = await self._media_store.save_media(
+                        saved_file, saved_thumb = await self._media_store.save_media(
                             filename, media_bytes, project=project
                         )
+                        dest_file = Path(saved_file)
+                        thumb_file = Path(saved_thumb) if saved_thumb else None
 
                     if cancel_evt.is_set():
                         if isinstance(self._media_store, MediaFileStore64k):
@@ -940,15 +1013,24 @@ class TaskOrchestrator:
                         )
                         break
 
+                    thumb_str = await self._ensure_video_thumbnail(
+                        dest_file, gen.mediaType, existing_thumb=thumb_file
+                    )
+                    if thumb_str:
+                        thumb_file = Path(thumb_str)
+
                     try:
                         saved_gen = await self._update_generation(
                             gen_id,
                             status=TaskStatus.COMPLETED.value,
                             filePath=str(dest_file),
-                            thumbnailPath=str(thumb_file) if thumb_file else None,
+                            thumbnailPath=thumb_str,
                             progress=100,
                         )
                     except Exception:
+                        if thumb_file:
+                            with contextlib.suppress(OSError):
+                                await asyncio.to_thread(thumb_file.unlink, missing_ok=True)
                         if isinstance(self._media_store, MediaFileStore64k):
                             with contextlib.suppress(Exception):
                                 await self._media_store.abort_and_compensate(op_id)
@@ -956,12 +1038,13 @@ class TaskOrchestrator:
 
                     # Si l'annulation a gagné entre-temps sous le verrou
                     if saved_gen and saved_gen.status == TaskStatus.CANCELLED:
+                        if thumb_file:
+                            with contextlib.suppress(OSError):
+                                await asyncio.to_thread(thumb_file.unlink, missing_ok=True)
                         if isinstance(self._media_store, MediaFileStore64k):
                             await self._media_store.abort_and_compensate(op_id)
                         else:
                             dest_file.unlink(missing_ok=True)
-                            if thumb_file:
-                                thumb_file.unlink(missing_ok=True)
                         break
 
                     if isinstance(self._media_store, MediaFileStore64k):
@@ -1045,6 +1128,7 @@ class TaskOrchestrator:
                         )
         finally:
             self._active_tasks.pop(gen_id, None)
+            self._task_directives.pop(gen_id, None)
             if not self._listeners.get(gen_id):
                 self._cancel_events.pop(gen_id, None)
 

@@ -33,13 +33,15 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return (await response.json()) as T;
 }
 
+const _VIDEO_EXT_RE = /\.(?:mp4|mov|webm|mkv|avi)(?:$|[?#])/i;
+
 function isSafeClientMediaUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed || /^(javascript|vbscript):/i.test(trimmed)) return false;
   if (/^data:/i.test(trimmed)) {
-    return /^data:(image|video|audio)\//i.test(trimmed);
+    return /^data:(?:image\/(?:png|jpeg|jpg|webp|gif|avif)|video\/|audio\/)/i.test(trimmed);
   }
-  return /^(https?:|\/\/|blob:)/i.test(trimmed);
+  return /^(?:https?:|blob:)/i.test(trimmed);
 }
 
 export function getMediaFileUrl(generation: { id: string; filePath?: string | null }): string {
@@ -48,10 +50,25 @@ export function getMediaFileUrl(generation: { id: string; filePath?: string | nu
   return `/api/generations/${generation.id}/file`;
 }
 
-export function getMediaThumbnailUrl(generation: { id: string; filePath?: string | null; thumbnailPath?: string | null }): string {
+export function getMediaThumbnailUrl(generation: {
+  id: string;
+  mediaType?: string;
+  filePath?: string | null;
+  thumbnailPath?: string | null;
+}): string {
   const thumb = generation.thumbnailPath;
   if (thumb && isSafeClientMediaUrl(thumb)) return thumb;
   if (thumb) return `/api/generations/${generation.id}/thumbnail`;
+  const mType = generation.mediaType;
+  const isVideoFile = Boolean(generation.filePath && _VIDEO_EXT_RE.test(generation.filePath));
+  if (
+    mType === 'video' ||
+    mType === 'lip_sync' ||
+    mType === 'lipsync' ||
+    (mType === 'upscale' && isVideoFile)
+  ) {
+    return `/api/generations/${generation.id}/thumbnail`;
+  }
   return getMediaFileUrl(generation);
 }
 

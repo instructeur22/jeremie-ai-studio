@@ -405,3 +405,56 @@ async def test_upload_file(test_env):
     get_res = await client.get(data["url"])
     assert get_res.status_code == 200
     assert get_res.content == b"\x00\x00\x00\x20ftypisom"
+
+
+@pytest.mark.asyncio
+async def test_generation_video_thumbnail_lazy_extraction_and_safety(test_env, monkeypatch):
+    client, store, media_store, _ = test_env
+    vid_file = media_store.outputs_dir / "demo.mp4"
+    vid_file.write_bytes(b"FAKE_MP4_DATA")
+
+    await store.write_list(
+        "generations.json",
+        [
+            {
+                "id": "v_lazy",
+                "status": "completed",
+                "mediaType": "video",
+                "filePath": str(vid_file),
+                "thumbnailPath": None,
+            },
+            {
+                "id": "v_missing",
+                "status": "completed",
+                "mediaType": "video",
+                "filePath": "/etc/passwd",
+                "thumbnailPath": None,
+            },
+        ],
+    )
+
+    calls = 0
+
+    async def _fake_extract(video_path: Path, thumb_path: Path, width: int = 640) -> bool:
+        nonlocal calls
+        calls += 1
+        thumb_path.parent.mkdir(parents=True, exist_ok=True)
+        thumb_path.write_bytes(b"LAZY_JPG_BYTES")
+        return True
+
+    monkeypatch.setattr(routes_crud, "extract_video_thumbnail", _fake_extract)
+
+    res1 = await client.get("/api/generations/v_lazy/thumbnail")
+    assert res1.status_code == 200
+    assert res1.content == b"LAZY_JPG_BYTES"
+    assert res1.headers["content-type"].startswith("image/jpeg")
+    assert calls == 1
+
+    # Appel suivant servi directement depuis le cache disque sans ré-extraction
+    res2 = await client.get("/api/generations/v_lazy/thumbnail")
+    assert res2.status_code == 200
+    assert res2.content == b"LAZY_JPG_BYTES"
+    assert calls == 1
+
+    # Chemin hors racines autorisées bloqué en 404
+    assert (await client.get("/api/generations/v_missing/thumbnail")).status_code == 404

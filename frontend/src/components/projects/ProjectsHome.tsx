@@ -18,6 +18,7 @@ import type { Generation, Project } from '../../types/studio';
 export interface ProjectsHomeProps {
   onOpenProject: (project: Project) => void;
   onRemixExample?: (prompt: string, mode: 'video' | 'image') => void;
+  generations?: Generation[];
 }
 
 interface InspirationExample {
@@ -66,9 +67,11 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
 export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
   onOpenProject,
   onRemixExample,
+  generations: generationsProp,
 }) => {
   const [projects, setProjects] = useState<Project[]>([]);
-  const [generations, setGenerations] = useState<Generation[]>([]);
+  const [fetchedGenerations, setFetchedGenerations] = useState<Generation[]>([]);
+  const generations = generationsProp ?? fetchedGenerations;
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -87,11 +90,17 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
       try {
         const [projList, genList] = await Promise.all([
           apiClient.listProjects ? apiClient.listProjects() : Promise.resolve([]),
-          apiClient.listGenerations ? apiClient.listGenerations() : Promise.resolve([]),
+          generationsProp !== undefined
+            ? Promise.resolve(generationsProp)
+            : apiClient.listGenerations
+              ? apiClient.listGenerations()
+              : Promise.resolve([]),
         ]);
         if (cancelled) return;
         setProjects(projList);
-        setGenerations(genList);
+        if (generationsProp === undefined) {
+          setFetchedGenerations(genList);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Impossible de charger les projets.');
@@ -106,7 +115,7 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [generationsProp]);
 
   const enrichedProjects = useMemo(() => {
     const list = [...projects];
@@ -117,7 +126,6 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
         id: 'proj_uncategorized',
         name: 'Non classé',
         description: 'Créations existantes générées hors projet',
-        colorTag: '#8AB4F8',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
@@ -178,19 +186,29 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
     }
     const result = new Map<
       string,
-      { count: number; thumbnail: string | null; runningProgress: number | null }
+      { count: number; thumbnail: string | null; previewId: string | null; runningProgress: number | null }
     >();
     grouped.forEach((matching, key) => {
-      const latest = matching[0];
+      const visualItems = matching.filter(
+        (g) => g.mediaType !== 'audio' && !brokenThumbs[g.id],
+      );
+      const previewGen =
+        visualItems.find((g) => Boolean(g.thumbnailPath)) ??
+        visualItems.find((g) => g.status === 'completed' && Boolean(g.filePath)) ??
+        visualItems.find(
+          (g) => g.status !== 'failed' && g.status !== 'cancelled' && Boolean(g.filePath),
+        ) ??
+        null;
       const running = matching.find((g) => g.status === 'running' || g.status === 'pending');
       result.set(key, {
         count: matching.length,
-        thumbnail: latest ? getMediaThumbnailUrl(latest) : null,
+        thumbnail: previewGen ? getMediaThumbnailUrl(previewGen) : null,
+        previewId: previewGen?.id ?? null,
         runningProgress: running?.progress ?? null,
       });
     });
     return result;
-  }, [generations]);
+  }, [generations, brokenThumbs]);
 
   return (
     <section
@@ -310,12 +328,13 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
               const stats = mediaStatsByProject.get(proj.id) ?? {
                 count: 0,
                 thumbnail: null,
+                previewId: null,
                 runningProgress: null,
               };
               const safeColorTag =
                 proj.colorTag && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(proj.colorTag)
                   ? proj.colorTag
-                  : '#8AB4F8';
+                  : null;
               return (
                 <article
                   key={proj.id}
@@ -329,12 +348,16 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
                     className="w-full text-left flex flex-col flex-1 cursor-pointer focus:outline-none"
                   >
                     <div className="relative aspect-video w-full bg-surface-slot overflow-hidden flex items-center justify-center">
-                      {stats.thumbnail && !brokenThumbs[proj.id] ? (
+                      {stats.thumbnail && stats.previewId && !brokenThumbs[stats.previewId] ? (
                         <img
                           src={stats.thumbnail}
                           alt={proj.name}
                           loading="lazy"
-                          onError={() => setBrokenThumbs((prev) => ({ ...prev, [proj.id]: true }))}
+                          onError={() =>
+                            setBrokenThumbs((prev) =>
+                              stats.previewId ? { ...prev, [stats.previewId]: true } : prev,
+                            )
+                          }
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
@@ -357,8 +380,8 @@ export const ProjectsHome: React.FC<ProjectsHomeProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className="w-2 h-2 rounded-full flex-shrink-0"
-                            style={{ backgroundColor: safeColorTag }}
+                            className={`w-2 h-2 rounded-full flex-shrink-0 ${safeColorTag ? '' : 'bg-accent-focus'}`}
+                            style={safeColorTag ? { backgroundColor: safeColorTag } : undefined}
                           />
                           <h3 className="text-sm font-semibold text-content-primary truncate">
                             {proj.name}

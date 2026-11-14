@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search, X, User, Image as ImageIcon, Video, Mic, Upload, Sparkles,
 } from 'lucide-react';
-import { apiClient } from '../../services/apiClient';
+import { apiClient, getMediaThumbnailUrl } from '../../services/apiClient';
 import type { Character, Generation, BrandKit } from '../../types/studio';
 
 export type IngredientTab = 'characters' | 'images' | 'videos' | 'voices' | 'uploads';
@@ -324,9 +324,9 @@ export const IngredientsPopover: React.FC<IngredientsPopoverProps> = ({
                       }}
                       className="relative rounded-xl overflow-hidden border border-white/10 hover:border-indigo-400 group aspect-video bg-black/40 flex flex-col justify-end text-left p-1.5"
                     >
-                      {vid.thumbnailPath && (
+                      {(vid.thumbnailPath || vid.filePath) && (
                         <img
-                          src={vid.thumbnailPath}
+                          src={getMediaThumbnailUrl(vid)}
                           alt={vid.prompt}
                           className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform"
                         />

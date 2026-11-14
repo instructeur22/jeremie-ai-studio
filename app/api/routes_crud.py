@@ -19,6 +19,7 @@ import mimetypes
 import os
 import re
 import uuid
+import weakref
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -39,6 +40,7 @@ from app.config import (
 )
 from app.models.domain import HEX_COLOR_REGEX, Project, StudioConfig, TaskStatus
 from app.services.brand_extractor import BrandKitExtractor
+from app.services.video_frames import extract_video_thumbnail
 from app.storage.json_store import JSONDocumentStore
 from app.storage.media_file_store_64k import MediaFileStore64k
 from app.storage.media_store import MediaFileStore
@@ -269,14 +271,62 @@ async def get_generation_file(generation_id: str) -> FileResponse:
     return FileResponse(path=path, media_type=resolved_type, headers=headers)
 
 
+_VIDEO_THUMB_EXTS = frozenset({".mp4", ".mov", ".webm", ".mkv", ".avi"})
+_THUMB_LOCKS: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
+
+
+async def _persist_lazy_thumbnail(generation_id: str, thumb_path: Path) -> None:
+    new_thumb = str(thumb_path)
+    async with _json_store.lock_for(GENERATIONS_FILE.name):
+        items = await _json_store.read_list_unlocked(GENERATIONS_FILE.name)
+        changed = False
+        for it in items:
+            if it.get("id") == generation_id and it.get("thumbnailPath") != new_thumb:
+                it["thumbnailPath"] = new_thumb
+                changed = True
+                break
+        if changed:
+            await _json_store.write_list_unlocked(GENERATIONS_FILE.name, items)
+
+
 @router.get("/generations/{generation_id}/thumbnail")
 async def get_generation_thumbnail(generation_id: str) -> FileResponse:
-    items = await _json_store.read_list("generations.json")
+    items = await _json_store.read_list(GENERATIONS_FILE.name)
     gen = next((it for it in items if it.get("id") == generation_id), None)
-    if not gen or not gen.get("thumbnailPath"):
+    if not gen:
         raise HTTPException(status_code=404, detail="Miniature introuvable")
     extra_roots = await _project_storage_roots()
-    path = await asyncio.to_thread(_resolve_existing_file, gen["thumbnailPath"], extra_roots)
+    path: Path | None = None
+    if gen.get("thumbnailPath"):
+        path = await asyncio.to_thread(_resolve_existing_file, gen["thumbnailPath"], extra_roots)
+
+    if not path and gen.get("filePath"):
+        vid_path = await asyncio.to_thread(_resolve_existing_file, gen["filePath"], extra_roots)
+        is_video = bool(
+            vid_path
+            and (
+                vid_path.suffix.lower() in _VIDEO_THUMB_EXTS
+                or gen.get("mediaType") in {"video", "lipsync", "lip_sync"}
+            )
+        )
+        if vid_path and is_video:
+            thumb_cache = vid_path.parent / "thumbnails" / f"{vid_path.name}.thumb.jpg"
+            lock = _THUMB_LOCKS.get(generation_id)
+            if lock is None:
+                lock = asyncio.Lock()
+                _THUMB_LOCKS[generation_id] = lock
+            async with lock:
+                cached = await asyncio.to_thread(
+                    _resolve_existing_file, str(thumb_cache), extra_roots
+                )
+                if not cached and await extract_video_thumbnail(vid_path, thumb_cache):
+                    cached = await asyncio.to_thread(
+                        _resolve_existing_file, str(thumb_cache), extra_roots
+                    )
+                    if cached:
+                        await _persist_lazy_thumbnail(generation_id, cached)
+                path = cached
+
     if not path:
         raise HTTPException(status_code=404, detail="Miniature introuvable sur disque")
     media_type, _ = mimetypes.guess_type(str(path))
