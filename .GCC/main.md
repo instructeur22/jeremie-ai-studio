@@ -13,6 +13,7 @@
 - **2026-11-13** : Fusion sur `main` de la PR #12 (`feat/backend-rebrand-camera-motion`, commit `873ab4f` -> merge `8f61381`, release `v1.1.0`) apportant `cameraMotion`, le durcissement worker/uploads et la sérialisation MCP.
 - **2026-11-13** : Fusion complète sur `main` (`f977c6f`) et archivage confirmé par le mainteneur de la refonte UI Google Flow (`plan_refonte_ui_flow.md` via PRs [#13](https://github.com/instructeur22/jeremie-ai-studio/pull/13), [#17](https://github.com/instructeur22/jeremie-ai-studio/pull/17), [#18](https://github.com/instructeur22/jeremie-ai-studio/pull/18), [#19](https://github.com/instructeur22/jeremie-ai-studio/pull/19), [#20](https://github.com/instructeur22/jeremie-ai-studio/pull/20) et [#21](https://github.com/instructeur22/jeremie-ai-studio/pull/21) ; `187` pytest + `20` fichiers / `143` tests Vitest verts sur `main`).
 - **2026-11-13** : Fusion sur `main` de la PR [#23](https://github.com/instructeur22/jeremie-ai-studio/pull/23) (`fix/minimax-video-25-steps`, commit `120f90c` -> merge `e54e2ed`) restaurant la qualité vidéo MiniMax H3 à **25 steps** par défaut (désactivation conditionnelle du LoRA Turbo 8 steps au-delà de 8 steps dans le worker, `DEFAULT_PARAMS.steps = 25` dans le dock et tests unitaires dédiés ; `210` pytest + `145` tests Vitest verts sur `main`).
+- **2026-11-14** : Fusion sur `main` de la PR [#25](https://github.com/instructeur22/jeremie-ai-studio/pull/25) (`feat/video-fluidity-audio-dock`, commit `16e7052` -> merge `6b60b82`, release `v1.6.0`) livrant le Lot 1 : `app/services/video_postprocess.py` (`48fps` optique / `concat`), la préservation de l'audio natif MiniMax H3 hors dialogues TTS explicites (`task_kind.py`, `audio_weaver.py`), les réglages `frameRate` / préservation Remix `steps: 25` du dock Frontend et `tests/unit/test_video_fluidity_and_audio.py` (`231` pytest + `148` Vitest verts sur `main`).
 
 ## 🎯 Objective
 
@@ -20,6 +21,12 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🧠 Decisions Made
 
+- **2026-11-13 — Fluidité vidéo 48 fps, audio natif MiniMax H3 et passerelle NoctQ V4 -> Wan 2.2 I2V** :
+  - Activer par défaut l'interpolation optique FFmpeg `minterpolate` (`48fps`, réglable via `parameters.frameRate` entre `24fps`/`48fps`/`60fps`) sur les rendus vidéo afin de lisser les micro-saccades d'un bloc temporel 4x à 24 fps. Option rejetée : laisser uniquement 24 fps ou imposer `60fps` coûteux partout en CPU.
+  - Préserver la piste audio stéréo native de `MiniMax H3` (`VAEDecodeAudio`) lorsque le prompt ne contient aucun dialogue cité (`extract_dialogues`), et réserver `audio_weaver` aux modèles muets (ex. `wan-2.2-i2v`) ou aux dialogues TTS explicites tout en supprimant la troncature de frames causée par `-shortest`. Option rejetée : re-générer une onde sinusoïdale synthétique sur tous les clips.
+  - Interdire l'exécution non conditionnée de `Wan22_I2V` sans `start_image` : générer systématiquement une 1ʳᵉ image clé via `NoctQ V4` quand `wan-2.2-i2v` est appelé en T2V sans image de départ, et borner chaque segment `Wan 2.2` à `81` frames (`5s` @ `16 fps`) avec chaînage I2V automatique au-delà de `5s` (`10s` = 2×5s chaînés). Option rejetée : conserver le `pop("start_image")` qui produisait une trame en treillis.
+  - Corriger le bouton **Réutiliser (Remix)** dans `FloatingPromptDock.tsx` via `mergeRemixParameters` pour ne plus écraser `steps: 25` / `frameRate: '48fps'` par des valeurs `null`, et filtrer `chaining`, `scriptPlan` et `characterAnchors` afin d'éviter qu'un Remix ne fragmente une génération à durée fixe (`5s`/`10s`) en `Plan 1/N`. Option rejetée : supprimer les anciens champs `null` dans `generations.json`.
+  - **2026-11-14** : Dans `TaskOrchestrator`, persister systématiquement chaque segment `completedSegments` via `MediaFileStore64k` (confinement strict sur le worker local, extension média validée, streaming asynchrone 64 Kio et nettoyage du staging après commit) ; rejeter les séquences incomplètes sans créer de carte `COMPLETED` vide ; limiter `is_auto_timeline` aux requêtes vidéo réelles ; borner les durées non finies côté worker et lever un échec explicite si les poids Wan 2.2 manquent ; réinitialiser `references` lors d'un Remix dans `FloatingPromptDock`. Option rejetée : exposer `data/worker_staging/` directement dans `_resolve_existing_file`.
 - **2026-10-27 — PR #29, clarification de conception** : conserver cette PR dans son périmètre documentaire et expliciter les fonctions non implémentées. Catalogue cible : `data/models.json` devient la source éditable unique ; `known_models_catalog.json` reste une bibliothèque de signatures en lecture seule et les workflows custom sont intégrés dans `models.json` (le `custom_models.json` prévu dans la première version est abandonné pour éviter deux listes divergentes). Cette clarification modifie la conception cible, pas le stockage actuel, qui interroge encore le worker. La publication fichiers/SQLite est décrite comme un protocole avec compensation et reprise, sans prétendre à une transaction atomique commune.
 
 - **2026-10-09** : Adoption du socle de gouvernance à 6 piliers avec agent cible Antigravity 2.0 / IDE.
@@ -78,6 +85,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
+- **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
 
 - **Chaîne d'implémentation logicielle & TDD (5 plans séquentiels)** :
@@ -95,12 +103,12 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 📈 Current Status
 
-- **Session du 2026-11-13 (Correctif MiniMax H3 25 steps — PR #23)** : PR [#23](https://github.com/instructeur22/jeremie-ai-studio/pull/23) (`fix/minimax-video-25-steps`, `120f90c`) fusionnée sur `main` (`e54e2ed`). Validation complète post-fusion exécutée directement sur `main` : `py_compile + ruff` OK (`All checks passed!`), `tsc --noEmit` (`0` erreur), `eslint src/ --max-warnings=0` (`0` warning), `pytest tests/ -q` (`210 passed in 28.87s`), `npm --prefix frontend test -- --run` (`Test Files 20 passed (20)`, `Tests 145 passed (145)`). Build frontend régénéré (`frontend/dist`) et services systemd locaux `jeremie-worker`, `jeremie-frontend`, `jeremie-backend` actifs.
+- **Session du 2026-11-13 (Fluidité vidéo 48 fps + Audio natif H3 + Passerelle NoctQ V4 -> Wan 2.2 — branche `fix/video-fluidity-wan-t2i-bridge`)** : Implémentation et durcissement complet post-revue locale sur `fix/video-fluidity-wan-t2i-bridge` : `py_compile + ruff check .` OK (`All checks passed!`), `pytest tests/ -q` (`236 passed, 1 warning in 45.53s`), `(cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0)` (exit `0`), `npm --prefix frontend test -- --run` (`Test Files 20 passed (20)`, `Tests 147 passed (147)`), `depcruise` (`0` violation sur `97` modules / `369` dépendances), `npm run build:frontend` (`✓ built in 21.19s`) et services systemd locaux `jeremie-worker`, `jeremie-backend`, `jeremie-frontend` `active` (`/api/health` + `/api/models` exposant `['Same as source', '24fps', '48fps', '60fps']`).
 
-- ✅ Terminé : Socle complet Jeremie AI Studio, Refonte Google Flow Lots 1 & 2 (`f977c6f`), archivage `plan_refonte_ui_flow.md` (PR #22, `08fae24`) et correctif qualité vidéo MiniMax H3 25 steps sur `main` (`e54e2ed`).
-- 🔄 En cours : Synchronisation documentaire `.GCC/` sur `main`.
-- ⏳ En attente : Prochaines évolutions produit ou revue des PRs Dependabot après validation vidéo utilisateur en 25 steps.
+- ✅ Terminé : Socle complet Jeremie AI Studio, Refonte Google Flow Lots 1 & 2 (`f977c6f`), PR #23 (`fix/minimax-video-25-steps`, `e54e2ed`), PR #24 (synchro `.GCC/`, `5dc7152`) et implémentation/validation locale de `fix/video-fluidity-wan-t2i-bridge`.
+- 🔄 En cours : Seconde passe de relecture locale `code-reviewer` puis préparation de la livraison PR sur `fix/video-fluidity-wan-t2i-bridge`.
+- ⏳ En attente : Revue en ligne (CodeRabbit/CI), approbation et fusion par le mainteneur.
 
 ## 👉 Next Session Direction
 
-Partir de `main` synchronisé après validation visuelle par le mainteneur du rendu vidéo MiniMax H3 à 25 steps sur l'application Electron.
+Finaliser la revue et l'ouverture/fusion de la Pull Request `fix/video-fluidity-wan-t2i-bridge`, puis valider sur l'application Electron un rendu MiniMax H3 48 fps et un rendu Wan 2.2 sans image de départ (passerelle NoctQ V4 + segments de 5 s chaînés).

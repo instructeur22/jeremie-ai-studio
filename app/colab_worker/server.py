@@ -168,30 +168,34 @@ def _model_spec(
     description: str | None = None,
     supports_first_frame: bool = True,
     supports_last_frame: bool = True,
+    fps: list[str] | None = None,
 ) -> dict[str, Any]:
     """Construit la spécification et les capacités déclaratives d'un modèle."""
+    capabilities: dict[str, Any] = {
+        "aspectRatios": ratios,
+        "resolutions": res,
+        "durations": dur,
+        "supportsNegativePrompt": neg,
+        "supportsSeed": seed,
+        "supportsImageRef": True if mtype in ("lipsync", "lip_sync") else img_ref,
+        "maxImageRefs": 1 if mtype in ("lipsync", "lip_sync") else max_refs,
+        "supportsVideoRef": mtype in ("lipsync", "lip_sync"),
+        "maxVideoRefs": 1 if mtype in ("lipsync", "lip_sync") else 0,
+        "supportsAudio": mtype in ("lipsync", "lip_sync"),
+        "supportsFirstFrame": supports_first_frame
+        if mtype in ("video", "lipsync", "lip_sync")
+        else False,
+        "supportsLastFrame": supports_last_frame
+        if mtype in ("video", "lipsync", "lip_sync")
+        else False,
+    }
+    if fps:
+        capabilities["fps"] = fps
     spec: dict[str, Any] = {
         "id": mid,
         "name": name,
         "type": mtype,
-        "capabilities": {
-            "aspectRatios": ratios,
-            "resolutions": res,
-            "durations": dur,
-            "supportsNegativePrompt": neg,
-            "supportsSeed": seed,
-            "supportsImageRef": True if mtype in ("lipsync", "lip_sync") else img_ref,
-            "maxImageRefs": 1 if mtype in ("lipsync", "lip_sync") else max_refs,
-            "supportsVideoRef": mtype in ("lipsync", "lip_sync"),
-            "maxVideoRefs": 1 if mtype in ("lipsync", "lip_sync") else 0,
-            "supportsAudio": mtype in ("lipsync", "lip_sync"),
-            "supportsFirstFrame": supports_first_frame
-            if mtype in ("video", "lipsync", "lip_sync")
-            else False,
-            "supportsLastFrame": supports_last_frame
-            if mtype in ("video", "lipsync", "lip_sync")
-            else False,
-        },
+        "capabilities": capabilities,
     }
     if badge:
         spec["badge"] = badge
@@ -247,10 +251,25 @@ def _resolve_bionic_model_target(model_name: str, available_bionic_models: list[
     return available_bionic_models[0] if available_bionic_models else model_name
 
 
+def _is_wan22_ready() -> bool:
+    """Vérifie la présence du workflow Wan 2.2 I2V et de ses poids high/low noise."""
+    return (
+        (_COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json").is_file()
+        and (
+            _COMFYUI_DIR
+            / "models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+        ).is_file()
+        and (
+            _COMFYUI_DIR
+            / "models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+        ).is_file()
+    )
+
+
 def _discover_local_models() -> list[dict[str, Any]]:
     """Détecte les modèles présents localement sur la machine (ComfyUI, LM Studio, etc.)."""
     local_models = []
-    comfy_dir = Path("/home/instructeur/ComfyUI/models")
+    comfy_dir = _COMFYUI_DIR / "models"
     lmstudio_dir = Path("/mnt/c/Users/HP/.lmstudio/models")
     heretique_dir = Path("/mnt/c/Users/HP/OneDrive/Documents/Hérétique")
 
@@ -270,26 +289,29 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 max_refs=2,
                 badge="Local",
                 description="Modèle vidéo + audio joint local MiniMax H3 Heretic (INT8)",
+                fps=["Same as source", "24fps", "48fps", "60fps"],
             )
         )
 
     # 1b. Wan 2.2 I2V-A14B FP8 + LightX2V 4-Steps (Cinéma Haute Fidélité)
-    local_models.append(
-        _model_spec(
-            "wan-2.2-i2v",
-            "Wan 2.2 I2V 14B FP8 (4-Steps)",
-            "video",
-            ["16:9", "9:16", "1:1", "4:3", "3:4"],
-            ["720p", "1080p"],
-            ["5s", "10s", "auto"],
-            neg=True,
-            seed=True,
-            img_ref=True,
-            max_refs=2,
-            badge="Local",
-            description="MoE 27B/14B FP8 accéléré par LightX2V 4-Steps sur RTX 5000 Ada",
+    if _is_wan22_ready():
+        local_models.append(
+            _model_spec(
+                "wan-2.2-i2v",
+                "Wan 2.2 I2V 14B FP8 (4-Steps)",
+                "video",
+                ["16:9", "9:16", "1:1", "4:3", "3:4"],
+                ["720p", "1080p"],
+                ["5s", "10s", "auto"],
+                neg=True,
+                seed=True,
+                img_ref=True,
+                max_refs=2,
+                badge="Local",
+                description="MoE 27B/14B FP8 accéléré par LightX2V 4-Steps sur RTX 5000 Ada",
+                fps=["Same as source", "24fps", "48fps", "60fps"],
+            )
         )
-    )
 
     # 2. NoctQ V4 Cinema (Image Uncensored)
     if (comfy_dir / "diffusion_models/NoctQ_V4_int8_convrot.safetensors").exists():
@@ -800,6 +822,113 @@ def configure_minimax_h3_graph(
     _set_node_input(graph, "92", "filename_prefix", prefix)
 
 
+_WAN22_DIMS: dict[str, tuple[int, int]] = {
+    "16:9": (832, 480),
+    "9:16": (480, 832),
+    "1:1": (640, 640),
+    "4:3": (768, 576),
+    "3:4": (576, 768),
+}
+
+_NOCTQ_DIMS: dict[str, tuple[int, int]] = {
+    "1:1": (1024, 1024),
+    "16:9": (1536, 1024),
+    "9:16": (1024, 1536),
+    "4:3": (1152, 864),
+    "3:4": (864, 1152),
+}
+
+_NOCTQ_I2V_BRIDGE_DIMS: dict[str, tuple[int, int]] = {
+    "1:1": (1024, 1024),
+    "16:9": (1344, 768),
+    "9:16": (768, 1344),
+    "4:3": (1152, 864),
+    "3:4": (864, 1152),
+}
+
+DEFAULT_NEGATIVE_PROMPT = (
+    "artifacts, blurry, soft focus, out of focus, low quality, low resolution, "
+    "washed-out colors, AI slop, deviantart, sloppy lines, rough sketch, indistinct, "
+    "missing fingers, badly drawn hands, wrong number of fingers, distorted"
+)
+
+
+def _sanitize_wan_duration(duration_sec: float | None, default: float = 5.0) -> float:
+    """Normalise une durée Wan en nombre fini >= 1.0 s."""
+    try:
+        val = float(duration_sec) if duration_sec is not None else default
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(val) or val <= 0:
+        return default
+    return max(1.0, val)
+
+
+def compute_wan_segment_frames(duration_sec: float) -> int:
+    """Calcule le nombre de frames Wan 2.2 (multiple de 4 + 1) plafonné au natif 5 s / 81 frames."""
+    clamped = min(5.0, _sanitize_wan_duration(duration_sec))
+    return max(41, min(81, int(round(clamped * 16.0 / 4.0)) * 4 + 1))
+
+
+def split_wan_durations(total_duration_sec: float) -> list[float]:
+    """Découpe une durée vidéo cible en segments Wan 2.2 de 5.0 s maximum chacun."""
+    from app.services.story_director import calculate_segments_duration
+
+    return calculate_segments_duration(
+        _sanitize_wan_duration(total_duration_sec),
+        max_segment_sec=5.0,
+    )
+
+
+def configure_noctq_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    negative_prompt: str = "",
+    ratio: str = "16:9",
+    seed: int = 1,
+    steps: int = 25,
+    prefix: str = "task",
+    for_i2v_bridge: bool = False,
+) -> None:
+    """Configure un graphe ComfyUI NoctQ V4 pour génération T2I ou keyframe I2V."""
+    dims_map = _NOCTQ_I2V_BRIDGE_DIMS if for_i2v_bridge else _NOCTQ_DIMS
+    width, height = dims_map.get(ratio, (1344, 768) if for_i2v_bridge else (1024, 1536))
+    _set_node_input(graph, "4", "prompt", prompt)
+    _set_node_input(graph, "4", "negative_prompt", negative_prompt or DEFAULT_NEGATIVE_PROMPT)
+    _set_node_input(graph, "5", "width", width)
+    _set_node_input(graph, "5", "height", height)
+    _set_node_input(graph, "6", "seed", seed)
+    _set_node_input(graph, "6", "steps", max(1, min(50, int(steps))))
+    _set_node_input(graph, "8", "filename_prefix", prefix)
+
+
+def configure_wan22_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    start_image_filename: str,
+    seed: int,
+    duration_sec: float,
+    ratio: str,
+    prefix: str,
+    negative_prompt: str | None = None,
+) -> None:
+    """Configure un graphe ComfyUI Wan 2.2 I2V en exigeant toujours une `start_image` valide."""
+    if not start_image_filename:
+        raise ValueError("Wan 2.2 I2V requiert une start_image (nœud 11 LoadImage)")
+    width, height = _WAN22_DIMS.get(ratio, (832, 480))
+    _set_node_input(graph, "9", "text", prompt)
+    if negative_prompt and negative_prompt.strip():
+        _set_node_input(graph, "10", "text", negative_prompt.strip())
+    _set_node_input(graph, "12", "width", width)
+    _set_node_input(graph, "12", "height", height)
+    _set_node_input(graph, "12", "length", compute_wan_segment_frames(duration_sec))
+    _set_node_input(graph, "11", "image", start_image_filename)
+    _set_node_input(graph, "13", "noise_seed", seed)
+    _set_node_input(graph, "92", "filename_prefix", prefix)
+
+
 def create_worker_app(
     model_swapper: ModelSwapper | None = None,
     storage_dir: Path | None = None,
@@ -1108,11 +1237,85 @@ def create_worker_app(
         """Exécute une inférence réelle sur l'instance ComfyUI locale."""
         comfy_base = "http://127.0.0.1:8188"
         mid = (payload.modelId or "").lower()
+        from app.services.audio_weaver import extract_dialogues
         from app.services.task_kind import is_video_task as _is_video_task
         from app.services.task_kind import should_weave_audio
+        from app.services.video_postprocess import (
+            concat_video_segments_ffmpeg,
+            interpolate_video_fps_ffmpeg,
+            resolve_target_fps,
+        )
 
         is_video_task = _is_video_task(payload.type, payload.modelId, AVAILABLE_MODELS)
         effective_steps = resolve_effective_steps(payload.parameters, payload.steps, default=25)
+        target_fps = resolve_target_fps(payload.parameters, default_fps=48)
+
+        async def _postprocess_video_file(
+            target_path: Path, prompt_text: str, duration_sec: float
+        ) -> None:
+            if not is_video_task:
+                return
+            has_spoken = bool(extract_dialogues(prompt_text))
+            if should_weave_audio(
+                True,
+                str(target_path),
+                payload.parameters,
+                model_id=mid,
+                has_spoken_dialogues=has_spoken,
+            ):
+                try:
+                    from app.services.audio_weaver import weave_audio_into_video_segment
+
+                    await weave_audio_into_video_segment(
+                        target_path,
+                        prompt_text,
+                        duration_sec=duration_sec,
+                        cancel_event=cancel_event,
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("Audio weaver ignoré sur %s : %s", target_path, exc)
+            if cancel_event.is_set():
+                raise asyncio.CancelledError
+            if target_fps:
+                await interpolate_video_fps_ffmpeg(
+                    target_path,
+                    target_fps=target_fps,
+                    cancel_event=cancel_event,
+                )
+
+        async def _generate_noctq_start_frame(
+            prompt_text: str, seed_val: int, neg_prompt: str | None = None
+        ) -> str:
+            """Génère une 1ʳᵉ image clé via NoctQ V4 pour conditionner Wan 2.2 I2V."""
+            noctq_wf = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_api.json"
+            noctq_ok = await asyncio.to_thread(noctq_wf.is_file)
+            if not noctq_ok:
+                raise RuntimeError(
+                    "Wan 2.2 requiert une image de départ et NoctQ V4 est introuvable"
+                )
+            kf_prefix = f"keyframe_{task_id}"
+            kf_graph = await asyncio.to_thread(_load_workflow_graph, noctq_wf)
+            configure_noctq_graph(
+                kf_graph,
+                prompt=prompt_text,
+                negative_prompt=(neg_prompt or "").strip() or DEFAULT_NEGATIVE_PROMPT,
+                ratio=ratio,
+                seed=seed_val,
+                steps=min(25, effective_steps),
+                prefix=kf_prefix,
+                for_i2v_bridge=True,
+            )
+            kf_out = await _submit_and_wait_comfyui(
+                kf_graph, comfy_base, task_id, cancel_event, kf_prefix
+            )
+            in_dir = _COMFYUI_DIR / "input"
+            await asyncio.to_thread(in_dir.mkdir, parents=True, exist_ok=True)
+            staged_name = f"wan_keyframe_{task_id}.png"
+            await asyncio.to_thread(shutil.copy2, kf_out, in_dir / staged_name)
+            logger.info("1ʳᵉ image clé NoctQ V4 injectée pour Wan 2.2 : %s", staged_name)
+            return staged_name
 
         ratio = payload.parameters.get("aspectRatio", "16:9")
         ratio_map = {
@@ -1143,7 +1346,10 @@ def create_worker_app(
 
             _, explicit_segs = parse_explicit_script_segments(payload.prompt)
             if len(explicit_segs) > 1:
-                durations = calculate_segments_duration(float(len(explicit_segs) * 10.0), 10.0)
+                max_seg = 5.0 if "wan" in mid else 10.0
+                durations = calculate_segments_duration(
+                    float(len(explicit_segs) * max_seg), max_seg
+                )
                 script_segments = [
                     {"index": i + 1, "duration_sec": d, "action_prompt": explicit_segs[i]}
                     for i, d in enumerate(durations)
@@ -1162,18 +1368,12 @@ def create_worker_app(
             t2v_path = _COMFYUI_DIR / "_setup/MiniMax_H3_T2V_Heretic_api.json"
             i2v_path = _COMFYUI_DIR / "_setup/MiniMax_H3_I2V_Heretic_api.json"
             wan22_wf_path = _COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json"
-            wan22_ready = await asyncio.to_thread(
-                lambda: "wan" in mid
-                and wan22_wf_path.is_file()
-                and (
-                    _COMFYUI_DIR
-                    / "models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
-                ).is_file()
-                and (
-                    _COMFYUI_DIR
-                    / "models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
-                ).is_file()
-            )
+            wan22_ready = "wan" in mid and await asyncio.to_thread(_is_wan22_ready)
+            if "wan" in mid and not wan22_ready:
+                raise RuntimeError(
+                    "Le workflow Wan 2.2 I2V ou ses poids FP8 sont introuvables "
+                    "sur le worker ComfyUI."
+                )
             comfy_input_dir = _COMFYUI_DIR / "input"
             await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
 
@@ -1223,7 +1423,13 @@ def create_worker_app(
                     tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
                     return
 
-                seg_dur = float(seg.get("duration_sec", 10.0))
+                try:
+                    raw_seg_dur = float(seg.get("duration_sec", 10.0))
+                except (TypeError, ValueError):
+                    raw_seg_dur = 10.0
+                if not math.isfinite(raw_seg_dur) or raw_seg_dur <= 0:
+                    raw_seg_dur = 5.0 if wan22_ready else 10.0
+                seg_dur = min(10.0, max(1.0, raw_seg_dur))
                 seg_action = seg.get("action_prompt", payload.prompt)
                 seg_prefix = f"video/task_{task_id}_part_{seg_idx:03d}"
 
@@ -1238,37 +1444,31 @@ def create_worker_app(
 
                 tasks[task_id]["sequenceIndex"] = seg_idx
                 tasks[task_id]["sequenceTotal"] = total_segs
+                actual_seg_dur = min(5.0, seg_dur) if wan22_ready else seg_dur
                 tasks[task_id]["step"] = (
-                    f"Plan {seg_idx}/{total_segs} ({seg_dur:.0f}s) : « {seg_action[:55]} »"
+                    f"Plan {seg_idx}/{total_segs} ({actual_seg_dur:.0f}s) : « {seg_action[:55]} »"
                 )
                 tasks[task_id]["progress"] = int(round((seg_idx - 1) / total_segs * 100))
 
                 if wan22_ready:
-                    graph = await asyncio.to_thread(_load_workflow_graph, wan22_wf_path)
-                    wan_dims = {
-                        "16:9": (832, 480),
-                        "9:16": (480, 832),
-                        "1:1": (640, 640),
-                        "4:3": (768, 576),
-                        "3:4": (576, 768),
-                    }.get(ratio, (832, 480))
-                    if "9" in graph:
-                        graph["9"]["inputs"]["text"] = seg_prompt
-                    if "12" in graph:
-                        graph["12"]["inputs"]["width"] = wan_dims[0]
-                        graph["12"]["inputs"]["height"] = wan_dims[1]
-                        graph["12"]["inputs"]["length"] = max(
-                            41, min(161, int(round(seg_dur * 16.0 / 4.0)) * 4 + 1)
+                    if not prev_frame_filename:
+                        tasks[task_id]["step"] = (
+                            f"Plan {seg_idx}/{total_segs} : 1ʳᵉ image clé via NoctQ V4..."
                         )
-                        if prev_frame_filename and "11" in graph:
-                            graph["11"]["inputs"]["image"] = prev_frame_filename
-                        else:
-                            graph["12"]["inputs"].pop("start_image", None)
-                            graph.pop("11", None)
-                    if "13" in graph:
-                        graph["13"]["inputs"]["noise_seed"] = base_seed + seg_idx - 1
-                    if "92" in graph:
-                        graph["92"]["inputs"]["filename_prefix"] = seg_prefix
+                        prev_frame_filename = await _generate_noctq_start_frame(
+                            seg_action, base_seed + seg_idx - 1, payload.negativePrompt
+                        )
+                    graph = await asyncio.to_thread(_load_workflow_graph, wan22_wf_path)
+                    configure_wan22_graph(
+                        graph,
+                        prompt=seg_prompt,
+                        start_image_filename=prev_frame_filename,
+                        seed=base_seed + seg_idx - 1,
+                        duration_sec=actual_seg_dur,
+                        ratio=ratio,
+                        prefix=seg_prefix,
+                        negative_prompt=payload.negativePrompt,
+                    )
                 elif seg_idx == 1 or not prev_frame_filename:
                     graph = await asyncio.to_thread(_load_workflow_graph, t2v_path)
                     configure_minimax_h3_graph(
@@ -1307,14 +1507,13 @@ def create_worker_app(
                 part_path = file_path.parent / part_filename
                 await asyncio.to_thread(shutil.copy2, seg_out, part_path)
 
-                # Module D : Audio Weaver (dialogues et ambiance sonore)
-                if payload.parameters.get("autoVoiceOver", True):
-                    with contextlib.suppress(Exception):
-                        from app.services.audio_weaver import weave_audio_into_video_segment
-
-                        await weave_audio_into_video_segment(
-                            part_path, seg_action, duration_sec=seg_dur
-                        )
+                # Post-traitement audio conditionnel + interpolation optique 48 fps
+                try:
+                    await _postprocess_video_file(part_path, seg_action, actual_seg_dur)
+                except asyncio.CancelledError:
+                    tasks[task_id]["status"] = "cancelled"
+                    tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
+                    return
 
                 if seg_idx == 1:
                     await asyncio.to_thread(shutil.copy2, part_path, file_path)
@@ -1335,7 +1534,7 @@ def create_worker_app(
                             await asyncio.to_thread(shutil.copy2, frame_path, anchor_dest)
 
                             # Copie vers uploads si disponible
-                            uploads_dir = Path("/mnt/c/wamp64/www/jeremie-ai-studio/data/uploads")
+                            uploads_dir = _STUDIO_UPLOADS_DIR
                             uploads_ok = await asyncio.to_thread(uploads_dir.exists)
                             if uploads_ok:
                                 up_dest = uploads_dir / anchor_fname
@@ -1353,7 +1552,7 @@ def create_worker_app(
                 seg_rec = {
                     "index": seg_idx,
                     "total": total_segs,
-                    "duration": f"{seg_dur:.0f}s",
+                    "duration": f"{actual_seg_dur:.0f}s",
                     "prompt": seg_action,
                     "filename": part_filename,
                     "filePath": str(part_path),
@@ -1410,50 +1609,98 @@ def create_worker_app(
                 dur_val = float(dur_raw)
             except ValueError:
                 dur_val = 5.0
+            if not math.isfinite(dur_val) or dur_val <= 0:
+                dur_val = 5.0
 
             wan22_single_path = _COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json"
-            use_wan22_single = await asyncio.to_thread(
-                lambda: "wan" in mid
-                and wan22_single_path.is_file()
-                and (
-                    _COMFYUI_DIR
-                    / "models/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
-                ).is_file()
-                and (
-                    _COMFYUI_DIR
-                    / "models/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
-                ).is_file()
-            )
+            use_wan22_single = "wan" in mid and await asyncio.to_thread(_is_wan22_ready)
+            if "wan" in mid and not use_wan22_single:
+                raise RuntimeError(
+                    "Le workflow Wan 2.2 I2V ou ses poids FP8 sont introuvables "
+                    "sur le worker ComfyUI."
+                )
 
+            direct_output_ready = False
             if use_wan22_single:
-                graph = await asyncio.to_thread(_load_workflow_graph, wan22_single_path)
-                wan_dims = {
-                    "16:9": (832, 480),
-                    "9:16": (480, 832),
-                    "1:1": (640, 640),
-                    "4:3": (768, 576),
-                    "3:4": (576, 768),
-                }.get(ratio, (832, 480))
-                if "9" in graph:
-                    graph["9"]["inputs"]["text"] = payload.prompt
-                if "10" in graph and payload.negativePrompt:
-                    graph["10"]["inputs"]["text"] = payload.negativePrompt
-                if "12" in graph:
-                    graph["12"]["inputs"]["width"] = wan_dims[0]
-                    graph["12"]["inputs"]["height"] = wan_dims[1]
-                    graph["12"]["inputs"]["length"] = max(
-                        41, min(161, int(round(dur_val * 16.0 / 4.0)) * 4 + 1)
+                if not staged_i2v_img:
+                    tasks[task_id]["step"] = "Génération de la 1ʳᵉ image clé via NoctQ V4..."
+                    tasks[task_id]["progress"] = 12
+                    staged_i2v_img = await _generate_noctq_start_frame(
+                        payload.prompt, base_seed, payload.negativePrompt
                     )
-                    if staged_i2v_img and "11" in graph:
-                        graph["11"]["inputs"]["image"] = staged_i2v_img
-                    else:
-                        graph["12"]["inputs"].pop("start_image", None)
-                        graph.pop("11", None)
-                if "13" in graph:
-                    graph["13"]["inputs"]["noise_seed"] = base_seed
-                if "92" in graph:
-                    graph["92"]["inputs"]["filename_prefix"] = f"video/task_{task_id}"
-                prefix = f"video/task_{task_id}"
+
+                chunk_durations = split_wan_durations(dur_val)
+                comfy_input_dir = _COMFYUI_DIR / "input"
+                await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
+                if len(chunk_durations) == 1:
+                    graph = await asyncio.to_thread(_load_workflow_graph, wan22_single_path)
+                    prefix = f"video/task_{task_id}"
+                    configure_wan22_graph(
+                        graph,
+                        prompt=payload.prompt,
+                        start_image_filename=staged_i2v_img,
+                        seed=base_seed,
+                        duration_sec=chunk_durations[0],
+                        ratio=ratio,
+                        prefix=prefix,
+                        negative_prompt=payload.negativePrompt,
+                    )
+                else:
+                    curr_frame = staged_i2v_img
+                    with tempfile.TemporaryDirectory(prefix=f"wan_chunks_{task_id}_") as chunk_tmp:
+                        chunk_tmp_dir = Path(chunk_tmp)
+                        chunk_paths: list[Path] = []
+                        total_chunks = len(chunk_durations)
+                        for c_idx, c_dur in enumerate(chunk_durations, start=1):
+                            if cancel_event.is_set():
+                                tasks[task_id]["status"] = "cancelled"
+                                tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
+                                return
+                            tasks[task_id]["step"] = (
+                                f"Wan 2.2 segment {c_idx}/{total_chunks} ({c_dur:.0f}s)..."
+                            )
+                            tasks[task_id]["progress"] = min(
+                                90, int(round(15 + (c_idx - 1) / total_chunks * 70))
+                            )
+                            c_graph = await asyncio.to_thread(
+                                _load_workflow_graph, wan22_single_path
+                            )
+                            c_prefix = f"video/task_{task_id}_c{c_idx:02d}"
+                            configure_wan22_graph(
+                                c_graph,
+                                prompt=payload.prompt,
+                                start_image_filename=curr_frame,
+                                seed=base_seed + c_idx - 1,
+                                duration_sec=c_dur,
+                                ratio=ratio,
+                                prefix=c_prefix,
+                                negative_prompt=payload.negativePrompt,
+                            )
+                            try:
+                                chunk_out = await _submit_and_wait_comfyui(
+                                    c_graph, comfy_base, task_id, cancel_event, c_prefix
+                                )
+                            except asyncio.CancelledError:
+                                tasks[task_id]["status"] = "cancelled"
+                                tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
+                                return
+                            local_chunk = chunk_tmp_dir / f"chunk_{c_idx:02d}.mp4"
+                            await asyncio.to_thread(shutil.copy2, chunk_out, local_chunk)
+                            chunk_paths.append(local_chunk)
+                            if c_idx < total_chunks:
+                                chain_frame_name = f"chain_{task_id}_c{c_idx:02d}.png"
+                                await _extract_last_frame_ffmpeg(
+                                    chunk_out, comfy_input_dir / chain_frame_name
+                                )
+                                curr_frame = chain_frame_name
+                        merged_ok = await concat_video_segments_ffmpeg(
+                            chunk_paths, file_path, cancel_event=cancel_event
+                        )
+                        if not merged_ok:
+                            raise RuntimeError(
+                                "Échec d'assemblage des segments Wan 2.2 chaînés"
+                            )
+                    direct_output_ready = True
             elif staged_i2v_img:
                 wf_path = _COMFYUI_DIR / "_setup/MiniMax_H3_I2V_Heretic_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
@@ -1482,6 +1729,7 @@ def create_worker_app(
                     effective_steps=effective_steps,
                 )
         else:
+            direct_output_ready = False
             img_refs = payload.references.get("imageRefs") or []
             src_ref = img_refs[0] if img_refs else payload.references.get("startFrame")
 
@@ -1501,14 +1749,8 @@ def create_worker_app(
             elif src_ref:
                 logger.warning("Référence image non résolue sur le disque: %s", src_ref)
 
-            # Prompt négatif avec protection anti-flou par défaut si omis
-            default_neg = (
-                "artifacts, blurry, soft focus, out of focus, low quality, low resolution, "
-                "washed-out colors, AI slop, deviantart, sloppy lines, rough sketch, indistinct, "
-                "missing fingers, badly drawn hands, wrong number of fingers, distorted"
-            )
             user_neg = (payload.negativePrompt or "").strip()
-            effective_neg = user_neg if user_neg else default_neg
+            effective_neg = user_neg if user_neg else DEFAULT_NEGATIVE_PROMPT
 
             kontext_wf = _COMFYUI_DIR / "_setup/Flux1_Kontext_Dev_Edit_api.json"
             has_kontext = await asyncio.to_thread(
@@ -1550,38 +1792,31 @@ def create_worker_app(
             else:
                 wf_path = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                if "4" in graph:
-                    graph["4"]["inputs"]["prompt"] = payload.prompt
-                    graph["4"]["inputs"]["negative_prompt"] = effective_neg
-                if "5" in graph:
-                    dims = {
-                        "1:1": (1024, 1024),
-                        "16:9": (1536, 1024),
-                        "9:16": (1024, 1536),
-                        "4:3": (1152, 864),
-                        "3:4": (864, 1152),
-                    }.get(ratio, (1024, 1536))
-                    graph["5"]["inputs"]["width"] = dims[0]
-                    graph["5"]["inputs"]["height"] = dims[1]
-                if "6" in graph:
-                    graph["6"]["inputs"]["seed"] = base_seed
-                    graph["6"]["inputs"]["steps"] = min(50, effective_steps)
-                if "8" in graph:
-                    graph["8"]["inputs"]["filename_prefix"] = f"task_{task_id}"
                 prefix = f"task_{task_id}"
-
-        single_out = await _submit_and_wait_comfyui(
-            graph, comfy_base, task_id, cancel_event, prefix
-        )
-        await asyncio.to_thread(shutil.copy2, single_out, file_path)
-        if should_weave_audio(is_video_task, str(file_path), payload.parameters):
-            with contextlib.suppress(Exception):
-                from app.services.audio_weaver import weave_audio_into_video_segment
-
-                video_dur = dur_val if "dur_val" in locals() else 5.0
-                await weave_audio_into_video_segment(
-                    file_path, payload.prompt, duration_sec=video_dur
+                configure_noctq_graph(
+                    graph,
+                    prompt=payload.prompt,
+                    negative_prompt=effective_neg,
+                    ratio=ratio,
+                    seed=base_seed,
+                    steps=min(50, effective_steps),
+                    prefix=prefix,
                 )
+
+        if not direct_output_ready:
+            single_out = await _submit_and_wait_comfyui(
+                graph, comfy_base, task_id, cancel_event, prefix
+            )
+            await asyncio.to_thread(shutil.copy2, single_out, file_path)
+
+        if is_video_task and "noctq" not in mid:
+            video_dur = dur_val if "dur_val" in locals() else 5.0
+            try:
+                await _postprocess_video_file(file_path, payload.prompt, video_dur)
+            except asyncio.CancelledError:
+                tasks[task_id]["status"] = "cancelled"
+                tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
+                return
         tasks[task_id]["progress"] = 100
 
     async def _execute_upscale_infer(
@@ -1932,12 +2167,11 @@ def create_worker_app(
                     ext = ".mp4" if is_src_video else ".png"
                     pipeline = None
                 else:
+                    from app.services.task_kind import is_video_task as _is_video_task
+
                     loader = loaders.get(payload.modelId)
                     pipeline = swapper.ensure_model(payload.modelId, load_fn=loader)
-                    is_video = (payload.type in {"video", "lipsync", "lip_sync"}) or any(
-                        m["id"] == payload.modelId and m["type"] in {"video", "lipsync"}
-                        for m in AVAILABLE_MODELS
-                    )
+                    is_video = _is_video_task(payload.type, payload.modelId, AVAILABLE_MODELS)
                     ext = ".mp4" if is_video else ".png"
 
                 filename = f"{task_id}{ext}"
@@ -2017,6 +2251,11 @@ def create_worker_app(
             tasks[task_id]["progress"] = 100
             tasks[task_id]["artifactUri"] = filename
             tasks[task_id]["outputUrl"] = f"/files/{filename}"
+
+        except asyncio.CancelledError:
+            tasks[task_id]["status"] = "cancelled"
+            tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
+            return
 
         except Exception as exc:
             if "out of memory" in str(exc).lower():

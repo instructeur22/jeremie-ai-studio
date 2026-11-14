@@ -1,34 +1,37 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: Restaurer la qualité de débruitage **20–25 steps** par défaut pour la génération vidéo MiniMax H3 (`minimax-h3`), redéployer localement (`build:frontend` + services systemd), livrer via PR #23, puis synchroniser `.GCC/`.
-- **Functional Status**: SUCCESS
+- **Requested Task**: (1) Activer la fluidité vidéo à **48 fps** par interpolation optique (`frameRate` réglable, avec option `'Same as source'`), préserver l'audio natif **MiniMax H3** (`VAEDecodeAudio`) hors dialogues TTS explicites et empêcher **Réutiliser (Remix)** d'écraser `steps: 25` ; (2) Conditionner **Wan 2.2 (`wan-2.2-i2v`)** sans image de départ via une 1ʳᵉ image clé **NoctQ V4**, borner chaque segment Wan à **5 s / 81 frames** avec chaînage automatique au-delà de 5 s, et corriger les cartes vides `Plan 1/2` / `Plan 2/2` (`404` sur `data/worker_staging`, fuite `chaining`/références lors d'un Remix et durcissements sécurité/fiabilité `code-reviewer`).
+- **Functional Status**: PR #25 (Lot 1 — fluidité 48 fps, audio H3 natif, dock Remix) fusionnée sur `main` (`6b60b82`, `v1.6.0`) ; passe `code-reviewer` locale `APPROVED` ; Lot 2 (`fix/video-fluidity-wan-t2i-bridge` : passerelle NoctQ V4 -> Wan 2.2, chaînage 81 frames, persistance 64 Kio et `tests/unit/test_wan_t2i_and_video_fluidity.py`) prêt pour push et PR #26.
 - **Behavioral Proof**:
-  - PR [#23](https://github.com/instructeur22/jeremie-ai-studio/pull/23) (`fix/minimax-video-25-steps`, commit `120f90c`) fusionnée sur `main` (`e54e2ed`, `2026-11-13T19:45:24Z`).
-  - `tests/unit/test_minimax_video_steps.py` (23 tests) prouve de bout en bout via `create_worker_app(simulation_mode=False)` et `/infer` que `steps=25` / `steps=20` désactivent le switch LoRA Turbo 8 steps (`140:139=False` en T2V, `105:126=False` en I2V) et configurent les steps de base (`140:137` / `105:124`), tout en gardant le mode Turbo 8 steps lorsque `steps <= 8`.
-  - Services systemd locaux `jeremie-worker`, `jeremie-frontend` et `jeremie-backend` redémarrés et `active` avec le dernier `frontend/dist`.
+  - `tests/unit/test_video_fluidity_and_audio.py` (fusionné en PR #25) et `tests/unit/test_wan_t2i_and_video_fluidity.py` valident en conditions réelles FFmpeg/FFprobe et API FastAPI/Worker : interpolation `48fps`, concaténation multi-segments Wan `5s` + `5s`, préservation de l'audio stéréo natif MiniMax H3 (y compris si TTS échoue), génération NoctQ V4 `1344x768` devant Wan 2.2 I2V, échec propre sans NoctQ V4 ni poids Wan 2.2, bornage `math.isfinite`, confinement local strict + streaming 64 Kio `MediaFileStore64k` des `completedSegments` (`GET /api/generations/{id}/file` -> `200`), rejet d'un chemin `.env` hors racine et purge d'un `chaining` hérité sur durée fixe `10s`.
+  - Les trois services systemd (`jeremie-worker`, `jeremie-backend`, `jeremie-frontend`) sont `active` après rebuild `frontend/dist`, `/api/health` retourne `"healthy"`, et `GET /api/models` expose `fps: ['Same as source', '24fps', '48fps', '60fps']` sur `minimax-h3` et `wan-2.2-i2v`.
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **File**: `app/colab_worker/server.py`
-- **Scope**: `resolve_effective_steps`, `configure_minimax_h3_graph`, `_set_node_input`, `_MINIMAX_GRAPH_NODES`, `_locate_output`, `_execute_comfyui_infer`.
-- **Exact Technical Change**: Résolution robuste de `effective_steps` (défaut `25`, bornes `[1, 50]`), bascule Turbo LoRA (`<= 8` vs base `[9, 50]`) sur les 4 chemins MiniMax H3 (chaîné Case 1 et simple Case 2, T2V et I2V) et remplacement des chemins ComfyUI codés en dur par `_COMFYUI_DIR`.
+- **File**: `app/services/video_postprocess.py`, `app/services/video_frames.py`, `app/services/lipsync_dubber.py`
+- **Scope**: `resolve_ffmpeg_bin`, `resolve_ffprobe_bin`, `run_subprocess_cancellable`, `atomic_copy_replace`, `parse_frame_rate`, `resolve_target_fps`, `probe_video_info`, `interpolate_video_fps_ffmpeg`, `concat_video_segments_ffmpeg`.
+- **Exact Technical Change**: Post-traitement FFmpeg/FFprobe partagé avec annulation coopérative, remplacement atomique et interpolation optique `minterpolate` vers `48fps` (plafonné `60fps`, désactivable via `'Same as source'`).
 
-- **File**: `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/controls/FineSettingsPopover.tsx`, `frontend/src/components/dock/ParameterRegistry.tsx`
-- **Scope**: `DEFAULT_PARAMS`, `FineSettingsPopover`, `ParameterRegistry`.
-- **Exact Technical Change**: Défaut `steps: 25` dans `DEFAULT_PARAMS`, curseur `steps` borné `[8, 50]` avec affichage `Experts · <valeur>` et exposition limitée aux modes `image` et `video`.
+- **File**: `app/services/task_kind.py`, `app/services/audio_weaver.py`
+- **Scope**: `is_video_task`, `model_has_native_audio`, `should_weave_audio`, `weave_audio_into_video_segment`.
+- **Exact Technical Change**: Préservation de l'audio natif MiniMax H3 hors dialogues TTS explicites (`extract_dialogues`), alignement WAV sur durée vidéo (`apad=whole_dur=...`) sans troncature de frames.
 
-- **File**: `tests/unit/test_minimax_video_steps.py`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`
-- **Scope**: Tests unitaires et d'intégration worker/dock sur la valeur `25` steps par défaut, le bornage `[8, 50]`, les modes `T2V`/`I2V`/`Turbo` et la soumission dock.
-- **Exact Technical Change**: Ajout de 23 tests Python et assertions Vitest associées (suite portée à `210` pytest et `145` vitest).
+- **File**: `app/colab_worker/server.py`, `app/services/task_orchestrator.py`, `app/api/routes_generation.py`
+- **Scope**: `_is_wan22_ready`, `_discover_local_models`, `compute_wan_segment_frames`, `split_wan_durations`, `_generate_noctq_start_frame`, `configure_wan22_graph`, `_persist_segment_media`, `_async_iter_file_chunks`, `submit_generation`, `_run_task`.
+- **Exact Technical Change**: Pont automatique NoctQ V4 -> Wan 2.2 I2V, borne `81` frames / `5.0s`, échec explicite sans Wan 2.2, gardes `math.isfinite`, confinement local + streaming 64 Kio `MediaFileStore64k` des `completedSegments`, rejet séquences incomplètes, garde `is_video_gen` sur `is_auto_timeline`, déduplication `directives_block` et protection contre `chaining` résiduel de Remix.
+
+- **File**: `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/FloatingPromptDock.tsx`, `frontend/src/components/dock/ParameterRegistry.tsx`, `frontend/src/components/dock/controls/FineSettingsPopover.tsx`
+- **Scope**: `DEFAULT_PARAMS`, `mergeRemixParameters`, effet `remixContext`, sélecteur `frameRate` dans `FineSettingsPopover`.
+- **Exact Technical Change**: Défaut `frameRate: '48fps'`, fusion Remix filtrant `null`/`undefined` + `chaining`/`scriptPlan`/`characterAnchors`, réinitialisation des `references` au Remix, boutons FPS en mode `video`.
 
 ## 🛠️ Static Codebase Health
-- **Verification Command Run**: `python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check . && (cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0) && /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q && npm --prefix frontend test -- --run`
-- **Linter/Compiler Status**: `All checks passed!`, `0` error, `0` warning, `210 passed in 28.87s`, `Test Files 20 passed (20)` / `Tests 145 passed (145)` sur `main` (`e54e2ed`).
+- **Verification Command Run**: `py_compile + ruff check . && pytest tests/ -q && (cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0) && npm --prefix frontend test -- --run && ./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs && npm run build:frontend`
+- **Linter/Compiler Status**: `All checks passed!`, `240 passed, 1 warning in 45.91s`, `tsc` + `eslint --max-warnings=0` exit `0`, `Test Files 20 passed (20)` / `Tests 148 passed (148)` in `45.80s`, `✔ no dependency violations found (97 modules, 369 dependencies cruised)`, `✓ built in 21.48s`.
 
 ## 🚧 Unfinished Work & Technical Failures
-- Néant en local (tests/build à jour sur `main` `e54e2ed`). Seule cette PR de synchronisation `.GCC/` reste à fusionner sur `main`.
+- PR #26 (`fix/video-fluidity-wan-t2i-bridge`, Lot 2) à pousser et soumettre à relecture complète (CI + bots CodeRabbit / Greptile) avant merge humain sur `main`.
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `.GCC/main.md`
-2. **Immediate Action**: Partir de `main` synchronisé après validation par le mainteneur d'un test vidéo réel à 25 steps sur l'application Electron.
-3. **Verification Command**: `git status --short && systemctl --user is-active jeremie-worker jeremie-frontend jeremie-backend`
+1. **Target File**: `.GCC/branches/plan_video_fluidity_wan_t2i.md`
+2. **Immediate Action**: Finaliser la relecture et la fusion humaine de la PR #26 (`fix/video-fluidity-wan-t2i-bridge`) puis archiver `plan_video_fluidity_wan_t2i.md` sur confirmation écrite du mainteneur.
+3. **Verification Command**: `systemctl --user is-active jeremie-worker jeremie-backend jeremie-frontend && curl -sS http://127.0.0.1:8000/api/health`
