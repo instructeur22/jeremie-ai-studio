@@ -22,11 +22,11 @@ from app.services.audio_weaver import (
     _atomic_copy_replace,
     _resolve_comfy_dir,
     _resolve_ffmpeg_bin,
-    _terminate_timed_out_proc,
     _try_external_tts,
     extract_dialogues,
     synthesize_ambient_and_voice_wav,
 )
+from app.services.video_postprocess import terminate_timed_out_proc as _terminate_timed_out_proc
 
 logger = logging.getLogger("lipsync_dubber")
 

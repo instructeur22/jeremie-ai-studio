@@ -27,15 +27,34 @@ def is_video_task(
     if ptype in _NON_VIDEO_TYPES:
         return False
     mid = (model_id or "").lower()
-    if any(m.get("id") == model_id and m.get("type") in {"video", "lipsync"} for m in catalog):
+    if any(m.get("id") == model_id and m.get("type") in _VIDEO_TYPES for m in catalog):
         return True
-    return "minimax" in mid
+    return "minimax" in mid or "wan" in mid
 
 
-def should_weave_audio(is_video: bool, output_path: str, parameters: Mapping[str, Any]) -> bool:
-    """Ajoute la bande sonore uniquement sur un vrai conteneur vidéo."""
+def model_has_native_audio(model_id: str | None) -> bool:
+    """Vrai si le workflow du modèle génère déjà sa propre piste audio (ex. MiniMax H3)."""
+    return "minimax" in (model_id or "").lower()
+
+
+def should_weave_audio(
+    is_video: bool,
+    output_path: str,
+    parameters: Mapping[str, Any],
+    *,
+    model_id: str | None = None,
+    has_spoken_dialogues: bool = False,
+) -> bool:
+    """Ajoute la bande sonore synthétique ou TTS uniquement lorsque c'est pertinent.
+
+    Préserve intégralement l'audio stéréo natif de MiniMax H3 (VAEDecodeAudio) tant qu'aucun
+    dialogue cité explicite n'est demandé dans le prompt.
+    """
     if not is_video:
         return False
     if Path(output_path).suffix.lower() not in _VIDEO_SUFFIXES:
         return False
-    return bool(parameters.get("autoVoiceOver", True))
+    auto_vo = parameters.get("autoVoiceOver")
+    if auto_vo is not None and not bool(auto_vo):
+        return False
+    return not (model_has_native_audio(model_id) and not has_spoken_dialogues)

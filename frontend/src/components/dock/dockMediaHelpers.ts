@@ -29,6 +29,7 @@ const DEFAULT_PARAMS: GenerationParameters = {
   seed: -1,
   enhance: false,
   steps: 25,
+  frameRate: '48fps',
 };
 
 const DEFAULT_REFS: GenerationReferences = { imageRefs: [], videoRefs: [], audioRefs: [] };
@@ -46,6 +47,31 @@ export const createInitialModeState = (): ModeState => ({
   upscaleFrameRate: 'Same as source',
   negativePrompt: '',
 });
+
+const TRANSIENT_REMIX_PARAM_KEYS = new Set<string>([
+  'chaining',
+  'scriptPlan',
+  'characterAnchors',
+]);
+
+/** Fusionne des paramètres Remix sans écraser les défauts (ex. `steps: 25`, `frameRate: '48fps'`) par null. */
+export function mergeRemixParameters(
+  base: GenerationParameters,
+  remix?: Partial<GenerationParameters> | null,
+): GenerationParameters {
+  const pickDefined = (obj?: Partial<GenerationParameters> | null) =>
+    Object.fromEntries(
+      Object.entries(obj ?? {}).filter(
+        ([key, value]) =>
+          !TRANSIENT_REMIX_PARAM_KEYS.has(key) && value !== null && value !== undefined,
+      ),
+    ) as Partial<GenerationParameters>;
+  return {
+    ...DEFAULT_PARAMS,
+    ...pickDefined(base),
+    ...pickDefined(remix),
+  };
+}
 
 export function appendPromptToken(prompt: string, token: string): string {
   return prompt.trim() ? `${prompt.trimEnd()} ${token} ` : `${token} `;

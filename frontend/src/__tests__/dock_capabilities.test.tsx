@@ -10,7 +10,10 @@ import { UpscaleScalePill } from '../components/dock/controls/UpscaleScalePill';
 import { UpscaleQualityPill } from '../components/dock/controls/UpscaleQualityPill';
 import { UpscaleFrameRatePill } from '../components/dock/controls/UpscaleFrameRatePill';
 import { FineSettingsPopover } from '../components/dock/controls/FineSettingsPopover';
-import { createInitialModeState } from '../components/dock/dockMediaHelpers';
+import {
+  createInitialModeState,
+  mergeRemixParameters,
+} from '../components/dock/dockMediaHelpers';
 import { ModelSelectorPopover } from '../components/dock/controls/ModelSelectorPopover';
 import { ParameterRegistry } from '../components/dock/ParameterRegistry';
 import type { ModelDefinition, GenerationParameters } from '../types/studio';
@@ -231,5 +234,90 @@ describe('ModelSelectorPopover & ParameterRegistry', () => {
       />
     );
     expect(screen.getByRole('button', { name: /réglages fins/i })).not.toHaveTextContent('25');
+  });
+
+  it('defaults frameRate to 48fps, exposes FPS controls only in video mode, and preserves steps during Remix', () => {
+    const initial = createInitialModeState();
+    expect(initial.parameters.frameRate).toBe('48fps');
+
+    const mergedWithNulls = mergeRemixParameters(initial.parameters, {
+      aspectRatio: '9:16',
+      steps: null,
+      frameRate: null,
+    });
+    expect(mergedWithNulls.aspectRatio).toBe('9:16');
+    expect(mergedWithNulls.steps).toBe(25);
+    expect(mergedWithNulls.frameRate).toBe('48fps');
+
+    const mergedExplicit = mergeRemixParameters(initial.parameters, {
+      steps: 20,
+      frameRate: '60fps',
+    });
+    expect(mergedExplicit.steps).toBe(20);
+    expect(mergedExplicit.frameRate).toBe('60fps');
+
+    const mergedFromChainedCard = mergeRemixParameters(initial.parameters, {
+      duration: '10s',
+      chaining: true,
+      scriptPlan: { num_segments: 1, segments: [{ index: 1, duration_sec: 10 }] },
+      characterAnchors: { char_1: { label: 'Guide' } },
+      steps: 25,
+      frameRate: '48fps',
+    });
+    expect(mergedFromChainedCard.duration).toBe('10s');
+    expect(mergedFromChainedCard.chaining).toBeUndefined();
+    expect(mergedFromChainedCard.scriptPlan).toBeUndefined();
+    expect(mergedFromChainedCard.characterAnchors).toBeUndefined();
+
+    const onParamChange = vi.fn();
+    const videoModel: ModelDefinition = {
+      id: 'minimax-h3',
+      name: 'MiniMax H3',
+      type: 'video',
+      capabilities: { aspectRatios: ['16:9'], resolutions: ['1080p'], durations: ['5s'], fps: ['Same as source', '24fps', '48fps', '60fps'] },
+    };
+    const imageModel: ModelDefinition = {
+      id: 'noctq-v4',
+      name: 'NoctQ V4',
+      type: 'image',
+      capabilities: { aspectRatios: ['16:9'], resolutions: ['1024x1024'] },
+    };
+
+    const { rerender } = render(
+      <ParameterRegistry
+        mode="video"
+        model={videoModel}
+        models={[videoModel, imageModel]}
+        parameters={initial.parameters}
+        steps={25}
+        onStepsChange={vi.fn()}
+        onParametersChange={onParamChange}
+        onModelChange={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /réglages fins/i }));
+    const fpsGroup = screen.getByRole('group', { name: /fluidité vidéo/i });
+    expect(fpsGroup).toBeInTheDocument();
+    const btn60 = screen.getByRole('button', { name: '60fps' });
+    fireEvent.click(btn60);
+    expect(onParamChange).toHaveBeenCalledWith({ frameRate: '60fps' });
+
+    const btnNative = screen.getByRole('button', { name: 'Same as source' });
+    fireEvent.click(btnNative);
+    expect(onParamChange).toHaveBeenCalledWith({ frameRate: 'Same as source' });
+
+    rerender(
+      <ParameterRegistry
+        mode="image"
+        model={imageModel}
+        models={[videoModel, imageModel]}
+        parameters={initial.parameters}
+        steps={25}
+        onStepsChange={vi.fn()}
+        onParametersChange={onParamChange}
+        onModelChange={() => {}}
+      />,
+    );
+    expect(screen.queryByRole('group', { name: /fluidité vidéo/i })).not.toBeInTheDocument();
   });
 });
