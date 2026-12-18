@@ -14,7 +14,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
-import type { Character, CharacterArchetype, EnginePreference } from '../../types/studio';
+import type { Character, CharacterArchetype } from '../../types/studio';
 import {
   CHARACTER_ARCHETYPES,
   VOICE_STYLE_OPTIONS,
@@ -45,7 +45,7 @@ export const FlowCharactersView: React.FC<FlowCharactersViewProps> = ({
   const [anchorText, setAnchorText] = useState('');
   const [visualAnchors, setVisualAnchors] = useState<string[]>([]);
   const [voiceStyle, setVoiceStyle] = useState('feminine_soft');
-  const [enginePreference, setEnginePreference] = useState<EnginePreference>('local');
+  const enginePreference = 'local' as const;
   const [uploadedImage, setUploadedImage] = useState<{ path: string; url: string } | null>(null);
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -393,16 +393,10 @@ export const FlowCharactersView: React.FC<FlowCharactersViewProps> = ({
                   ))}
                 </select>
 
-                <select
-                  value={enginePreference}
-                  onChange={(e) => setEnginePreference(e.target.value as EnginePreference)}
-                  aria-label="Moteur préféré du personnage"
-                  className="h-8 px-3 rounded-full bg-surface-sunken border border-border-subtle text-xs text-content-primary outline-none"
-                >
-                  <option value="local">Local GPU</option>
-                  <option value="cloud">Colab Cloud</option>
-                  <option value="hybrid">Hybride</option>
-                </select>
+                <span className="h-8 px-3 rounded-full bg-surface-sunken border border-border-subtle text-xs text-content-primary inline-flex items-center gap-1.5 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-status-ok" aria-hidden="true" />
+                  Local RTX GPU
+                </span>
               </div>
 
               {visualAnchors.length > 0 && (

@@ -87,9 +87,9 @@ describe('CharactersModal - Google Flow Pro Alignment', () => {
 
     expect(screen.getByText('cape d’éclipse')).toBeInTheDocument();
 
-    // Select engine preference 'hybrid'
-    const hybridBtn = screen.getByRole('button', { name: /Hybride/i });
-    fireEvent.click(hybridBtn);
+    // Pure local mode badge should be shown instead of Cloud/Hybride options
+    expect(screen.getByText(/Local RTX 5000 Ada \(100 % Local\)/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cloud API/i })).not.toBeInTheDocument();
 
     // Submit form
     fireEvent.click(screen.getByRole('button', { name: /Enregistrer la fiche/i }));
@@ -101,7 +101,7 @@ describe('CharactersModal - Google Flow Pro Alignment', () => {
           physicalPrompt: 'Shadowy sorcerer with burning obsidian eyes',
           archetype: 'The Wicked',
           visualAnchors: ['cape d’éclipse'],
-          enginePreference: 'hybrid',
+          enginePreference: 'local',
         }),
       );
     });

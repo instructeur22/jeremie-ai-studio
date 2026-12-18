@@ -211,8 +211,8 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
     const timer = setTimeout(() => {
       apiClient.estimateWorkload({
         prompt: current.prompt,
-        modelId: current.model?.id || 'minimax-h3',
-        type: activeMode,
+        modelId: current.model?.id || (activeMode === 'image' ? 'flux-2-klein-9b' : 'ltx-2.5'),
+        type: current.model?.type === 'audio' ? 'audio' : activeMode,
         duration: current.parameters.duration || '5s',
         resolution: current.parameters.resolution,
         batchCount: current.batchCount,
@@ -243,7 +243,9 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
       modes.forEach((m) => {
         const typeMatch = m === 'lip_sync' ? 'lipsync' : m;
         const currentModel = next[m].model;
-        const isCurrentValid = currentModel && matchType(currentModel.type, typeMatch);
+        const isCurrentValid =
+          currentModel &&
+          (matchType(currentModel.type, typeMatch) || currentModel.type === 'audio');
         if (!isCurrentValid) {
           const localFound = models.find((mod) => matchType(mod.type, typeMatch) && mod.badge === 'Local');
           const found = localFound || models.find((mod) => matchType(mod.type, typeMatch));
@@ -259,49 +261,60 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
 
   useEffect(() => {
     if (!remixContext) return;
-    if (models.length === 0 && remixContext.modelId) return;
 
     const mediaType = remixContext.mediaType.toLowerCase();
+    const isAudioRemix = mediaType.includes('audio');
     let targetMode: DockMode = 'image';
-    if (mediaType.includes('video')) targetMode = 'video';
+    if (isAudioRemix) targetMode = 'video';
+    else if (mediaType.includes('video')) targetMode = 'video';
     else if (mediaType.includes('lip')) targetMode = 'lip_sync';
     else if (mediaType.includes('up')) targetMode = 'upscale';
+
+    const matchesTargetType = (m: ModelDefinition): boolean => {
+      if (isAudioRemix) return m.type === 'audio';
+      if (targetMode === 'upscale') return m.type === 'upscale';
+      if (targetMode === 'lip_sync') return m.type === 'lipsync' || m.type === 'lip_sync';
+      return m.type === targetMode;
+    };
+
+    const findFallbackModel = (fallback: ModelDefinition | null): ModelDefinition | null => {
+      if (models.length === 0) return fallback;
+      const byBadge = models.find((m) => matchesTargetType(m) && m.badge === 'Local');
+      return byBadge || models.find(matchesTargetType) || fallback;
+    };
 
     setActiveMode(targetMode);
     setModeStates((prev) => {
       const cur = prev[targetMode];
-      let matchingModel: ModelDefinition | null = models.find((m) => m.id === remixContext.modelId) || null;
-      if (
-        !matchingModel ||
-        (targetMode === 'upscale' && matchingModel.type !== 'upscale') ||
-        (targetMode === 'lip_sync' && matchingModel.type !== 'lipsync' && matchingModel.type !== 'lip_sync')
-      ) {
-        if (targetMode === 'upscale') {
-          matchingModel = models.find((m) => m.type === 'upscale' && m.badge === 'Local') || models.find((m) => m.type === 'upscale') || cur.model;
-        } else if (targetMode === 'lip_sync') {
-          matchingModel =
-            models.find((m) => (m.type === 'lipsync' || m.type === 'lip_sync') && m.badge === 'Local') ||
-            models.find((m) => m.type === 'lipsync' || m.type === 'lip_sync') ||
-            cur.model;
-        } else {
-          matchingModel = cur.model;
-        }
+      let matchingModel: ModelDefinition | null =
+        models.find((m) => m.id === remixContext.modelId) || null;
+      if (!matchingModel || !matchesTargetType(matchingModel)) {
+        const validCur = cur.model && matchesTargetType(cur.model) ? cur.model : null;
+        matchingModel = findFallbackModel(validCur);
       }
       const matchingKit = remixContext.brandKitSnapshot
         ? brandKits.find((k) => k.id === remixContext.brandKitSnapshot?.id) || null
         : null;
+      const rp = remixContext.parameters;
       return {
         ...prev,
         [targetMode]: {
-          ...cur, prompt: remixContext.prompt, model: matchingModel,
+          ...cur,
+          prompt: remixContext.prompt,
+          model: matchingModel,
           parameters: mergeRemixParameters(cur.parameters, remixContext.parameters),
+          talkingStyle: rp?.talkingStyle ?? cur.talkingStyle,
+          upscaleScale: rp?.upscaleScale ?? cur.upscaleScale,
+          upscaleQuality: rp?.upscaleQuality ?? cur.upscaleQuality,
+          upscaleFrameRate: rp?.upscaleFrameRate ?? cur.upscaleFrameRate,
           references: {
             imageRefs: [],
             videoRefs: [],
             audioRefs: [],
             ...(remixContext.references ?? {}),
           },
-          selectedBrandKit: matchingKit, negativePrompt: remixContext.negativePrompt || '',
+          selectedBrandKit: matchingKit,
+          negativePrompt: remixContext.negativePrompt || '',
         },
       };
     });
@@ -323,7 +336,19 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
       setIsSubmittingMedia(true);
       try {
         const count = Math.max(1, current.batchCount || 1);
-        const mediaType = activeMode === 'upscale' ? 'upscale' : activeMode === 'lip_sync' ? 'lip_sync' : activeMode;
+        const modelType = current.model.type?.toLowerCase();
+        const mediaType =
+          modelType === 'audio'
+            ? 'audio'
+            : modelType === 'video'
+              ? 'video'
+              : modelType === 'image'
+                ? 'image'
+                : activeMode === 'upscale'
+                  ? 'upscale'
+                  : activeMode === 'lip_sync'
+                    ? 'lip_sync'
+                    : activeMode;
         const resolvedReferences = await resolveAllBlobReferences(current.references);
         const effectivePrompt =
           current.prompt.trim() ||
@@ -714,9 +739,13 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
                 {[
                   activeTabMeta.label,
                   current.model?.name || 'Auto',
-                  activeMode !== 'upscale' ? current.parameters.aspectRatio || '16:9' : null,
-                  activeMode === 'video' ? current.parameters.duration || '5s' : null,
-                  current.parameters.resolution || null,
+                  activeMode !== 'upscale' && current.model?.type !== 'audio'
+                    ? current.parameters.aspectRatio || '16:9'
+                    : null,
+                  activeMode === 'video' || current.model?.type === 'audio'
+                    ? current.parameters.duration || '5s'
+                    : null,
+                  current.model?.type !== 'audio' ? current.parameters.resolution || null : null,
                   current.batchCount > 1 ? `×${current.batchCount}` : null,
                 ]
                   .filter(Boolean)
@@ -739,7 +768,20 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
                 onEngineChange={setEnginePreference}
                 model={current.model}
                 models={models}
-                onModelChange={(model) => updateCurrent({ model })}
+                onModelChange={(model) => {
+                  if (model.type === 'audio' && Array.isArray(model.capabilities?.durations) && model.capabilities.durations.length > 0) {
+                    const currentDur = current.parameters.duration;
+                    const validDur = model.capabilities.durations.includes(currentDur || '')
+                      ? currentDur
+                      : model.capabilities.durations[0];
+                    updateCurrent({
+                      model,
+                      parameters: { ...current.parameters, duration: validDur },
+                    });
+                    return;
+                  }
+                  updateCurrent({ model });
+                }}
                 parameters={current.parameters}
                 onParametersChange={(params) =>
                   updateCurrent({ parameters: { ...current.parameters, ...params } })

@@ -7,7 +7,7 @@ import { ProjectsDrawer } from '../components/header/ProjectsDrawer';
 import { TopNavBar } from '../components/header/TopNavBar';
 import { WorkerStatusAvatar } from '../components/header/WorkerStatusAvatar';
 import { apiClient } from '../services/apiClient';
-import type { ColabConfig, HealthResponse, Project, StudioConfig } from '../types/studio';
+import type { HealthResponse, Project, StudioConfig } from '../types/studio';
 
 vi.mock('../services/apiClient', () => ({
   apiClient: {
@@ -97,32 +97,56 @@ describe('TopNavBar and Header Components', () => {
   });
 
   describe('WorkerStatusAvatar', () => {
-    const colabConfig: Partial<StudioConfig> = { executionMode: 'colab', colab: { tunnelUrl: 'https://test-tunnel.ngrok-free.app', accountEmail: 'user@gmail.com' } as ColabConfig };
-    const colabHealth: Partial<HealthResponse> = { executionMode: 'colab', status: 'healthy', worker: { reachable: true, gpu: 'Tesla T4', vramFreeMb: 14200, latencyMs: 38 } };
-
-    it('renders Colab active indicator and displays popover with telemetry', async () => {
-      vi.mocked(apiClient.getConfig).mockResolvedValue(colabConfig as StudioConfig);
-      vi.mocked(apiClient.getHealth).mockResolvedValue(colabHealth as HealthResponse);
+    it('renders pure local GPU status indicator and displays telemetry popover without Colab switch', async () => {
+      const localHealth: Partial<HealthResponse> = {
+        executionMode: 'local',
+        status: 'healthy',
+        worker: { reachable: true, gpu: 'NVIDIA RTX 5000 Ada', vramFreeMb: 15352, latencyMs: 12 },
+      };
+      vi.mocked(apiClient.getHealth).mockResolvedValue(localHealth as HealthResponse);
       render(<WorkerStatusAvatar />);
-      await waitFor(() => { expect(screen.getByRole('button', { name: /statut worker/i })).toBeInTheDocument(); });
-      fireEvent.click(screen.getByRole('button', { name: /statut worker/i }));
+      await waitFor(() => { expect(screen.getByRole('button', { name: /statut worker local/i })).toBeInTheDocument(); });
+      fireEvent.click(screen.getByRole('button', { name: /statut worker local/i }));
       await waitFor(() => {
-        expect(screen.getByText(/Mode Google Colab/i)).toBeInTheDocument();
-        expect(screen.getByText(/Tesla T4/i)).toBeInTheDocument();
-        expect(screen.getByText(/14200 Mo libre/i)).toBeInTheDocument();
-        expect(screen.getByText(/38 ms/i)).toBeInTheDocument();
+        expect(screen.getByText(/Mode Local/i)).toBeInTheDocument();
+        expect(screen.getByText(/NVIDIA RTX 5000 Ada/i)).toBeInTheDocument();
+        expect(screen.getByText(/15352 Mo libre/i)).toBeInTheDocument();
+        expect(screen.getByText(/12 ms/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Google Colab/i)).not.toBeInTheDocument();
       });
     });
 
-    it('renders inert gray circle in local mode with switch option', async () => {
-      const localConfig: Partial<StudioConfig> = { executionMode: 'local', local: { device: 'cpu', threads: 4, workerUrl: 'http://127.0.0.1:8190' } };
-      const localHealth: Partial<HealthResponse> = { executionMode: 'local', status: 'healthy', worker: { reachable: true, gpu: null, vramFreeMb: null, latencyMs: 2 } };
-      vi.mocked(apiClient.getConfig).mockResolvedValue(localConfig as StudioConfig);
-      vi.mocked(apiClient.getHealth).mockResolvedValue(localHealth as HealthResponse);
+    it('renders unreachable indicator when local worker is offline', async () => {
+      const offlineHealth: Partial<HealthResponse> = {
+        executionMode: 'local',
+        status: 'degraded',
+        worker: { reachable: false, gpu: null, vramFreeMb: null, latencyMs: null },
+      };
+      vi.mocked(apiClient.getHealth).mockResolvedValue(offlineHealth as HealthResponse);
       render(<WorkerStatusAvatar />);
-      await waitFor(() => { expect(screen.getByRole('button', { name: /statut worker/i })).toBeInTheDocument(); });
-      fireEvent.click(screen.getByRole('button', { name: /statut worker/i }));
-      await waitFor(() => { expect(screen.getByText(/Mode Local/i)).toBeInTheDocument(); });
+      await waitFor(() => { expect(screen.getByRole('button', { name: /statut worker local/i })).toBeInTheDocument(); });
+      fireEvent.click(screen.getByRole('button', { name: /statut worker local/i }));
+      await waitFor(() => { expect(screen.getByText(/Inaccessible/i)).toBeInTheDocument(); });
+    });
+
+    it('clears stale reachable status when a subsequent getHealth poll fails', async () => {
+      const healthy: Partial<HealthResponse> = {
+        executionMode: 'local',
+        status: 'healthy',
+        worker: { reachable: true, gpu: 'NVIDIA RTX 5000 Ada', vramFreeMb: 12000, latencyMs: 8 },
+      };
+      vi.mocked(apiClient.getHealth)
+        .mockResolvedValueOnce(healthy as HealthResponse)
+        .mockRejectedValueOnce(new Error('Worker timeout'));
+      render(<WorkerStatusAvatar />);
+      fireEvent.click(await screen.findByRole('button', { name: /statut worker local/i }));
+      await waitFor(() => { expect(screen.getByText(/En ligne \(100 % Local\)/i)).toBeInTheDocument(); });
+
+      fireEvent.click(screen.getByRole('button', { name: /Rafraîchir le statut du worker/i }));
+      await waitFor(() => {
+        expect(screen.getByText(/Inaccessible/i)).toBeInTheDocument();
+        expect(screen.getByText(/Worker timeout/i)).toBeInTheDocument();
+      });
     });
   });
 
