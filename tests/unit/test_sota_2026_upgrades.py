@@ -8,12 +8,13 @@ from typing import Any
 
 import pytest
 
-from app.colab_worker.server import (
-    SILENT_LIPS_AUDIO_LINE,
-    SILENT_LIPS_NEGATIVE_TOKENS,
+from app.local_worker.catalog import (
     _discover_local_models,
     _resolve_bionic_model_target,
-    _split_upscale_chunks,
+)
+from app.local_worker.graphs import (
+    SILENT_LIPS_AUDIO_LINE,
+    SILENT_LIPS_NEGATIVE_TOKENS,
     compute_ltx25_segment_frames,
     configure_acestep_graph,
     configure_flashvsr_graph,
@@ -22,6 +23,7 @@ from app.colab_worker.server import (
     configure_zimage_turbo_graph,
     should_use_silent_lips,
 )
+from app.local_worker.media_io import _split_upscale_chunks
 from app.services.task_kind import is_audio_task, is_video_task, model_has_native_audio
 from app.services.video_postprocess import (
     interpolate_video_fps_ffmpeg,
@@ -334,7 +336,7 @@ async def test_interpolate_video_fps_ffmpeg_uses_rife_and_falls_back(
 def test_discover_local_models_runs_cleanly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import app.colab_worker.server as worker_server
+    import app.local_worker.server as worker_server
 
     monkeypatch.setattr(worker_server, "_COMFYUI_DIR", tmp_path)
     models = _discover_local_models()
@@ -408,9 +410,9 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
     import httpx
     from httpx import ASGITransport
 
-    import app.colab_worker.server as worker_server
-    from app.colab_worker.model_swapper import ModelSwapper
-    from app.colab_worker.server import create_worker_app
+    import app.local_worker.server as worker_server
+    from app.local_worker.model_swapper import ModelSwapper
+    from app.local_worker.server import create_worker_app
 
     comfy_dir = tmp_path / "ComfyUI"
     setup_dir = comfy_dir / "_setup"
@@ -604,7 +606,7 @@ async def test_latentsync_silent_portrait_falls_back_to_ltx25_i2v_when_wan22_abs
     """Si Wan 2.2 high-noise est absent, LatentSync anime le portrait via LTX-2.5 I2V."""
     import httpx
 
-    import app.colab_worker.server as worker_server
+    import app.local_worker.server as worker_server
     import app.services.lipsync_dubber as ls_dub
 
     comfy_dir = tmp_path / "ComfyUI"
@@ -705,9 +707,9 @@ async def test_video_upscale_seedvr2_falls_back_to_flashvsr_when_seedvr2_absent(
     import httpx
     from httpx import ASGITransport
 
-    import app.colab_worker.server as worker_server
-    from app.colab_worker.model_swapper import ModelSwapper
-    from app.colab_worker.server import create_worker_app
+    import app.local_worker.server as worker_server
+    from app.local_worker.model_swapper import ModelSwapper
+    from app.local_worker.server import create_worker_app
 
     comfy_dir = tmp_path / "ComfyUI"
     setup_dir = comfy_dir / "_setup"

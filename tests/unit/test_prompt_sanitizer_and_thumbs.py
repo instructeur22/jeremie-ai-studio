@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from app.colab_worker.server import (
-    _COMFYUI_DIR,
+from app.local_worker.graphs import (
     configure_minimax_h3_graph,
     configure_noctq_graph,
     configure_wan22_graph,
 )
+from app.local_worker.server import _COMFYUI_DIR
 from app.models.domain import GenerationParameters, TaskStatus
 from app.services.brand_compiler import BrandContextCompiler
 from app.services.prompt_sanitizer import ANTI_TEXT_NEGATIVE_TOKENS, sanitize_diffusion_prompt

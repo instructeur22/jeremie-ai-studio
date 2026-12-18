@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.colab_worker.model_swapper import (
+from app.local_worker.model_swapper import (
     CUDAOutOfMemoryError,
     DefaultCudaBackend,
     ModelSwapper,

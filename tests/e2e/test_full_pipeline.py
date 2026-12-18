@@ -13,12 +13,12 @@ from httpx import ASGITransport
 from app.api import routes_crud
 from app.api.routes_generation import get_task_orchestrator
 from app.api.routes_models import get_worker_gateway
-from app.colab_worker.model_swapper import ModelSwapper
-from app.colab_worker.server import create_worker_app
 from app.config import (
     CONFIG_FILE,
     GENERATIONS_FILE,
 )
+from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.server import create_worker_app
 from app.main import app
 from app.models.domain import ExecutionMode, StudioConfig
 from app.services.brand_compiler import BrandContextCompiler

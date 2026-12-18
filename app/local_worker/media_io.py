@@ -31,11 +31,10 @@ _SAFE_MEDIA_SUFFIXES = frozenset(
 def _current_studio_dir(attr_name: str, local_val: Path, default_path: Path) -> Path:
     if local_val != default_path:
         return local_val
-    for mod_name in ("app.local_worker.server", "app.colab_worker.server"):
-        srv = sys.modules.get(mod_name)
-        srv_val = getattr(srv, attr_name, None) if srv is not None else None
-        if isinstance(srv_val, Path) and srv_val != default_path:
-            return srv_val
+    srv = sys.modules.get("app.local_worker.server")
+    srv_val = getattr(srv, attr_name, None) if srv is not None else None
+    if isinstance(srv_val, Path) and srv_val != default_path:
+        return srv_val
     return local_val
 
 

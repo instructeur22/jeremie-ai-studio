@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-import app.colab_worker.server as worker_server
 import app.local_worker.catalog as catalog
+import app.local_worker.server as worker_server
 
 
 def _touch(path: Path) -> None:
@@ -44,7 +44,7 @@ def test_current_comfyui_and_httpx_overrides(
 
     monkeypatch.setattr(catalog, "_COMFYUI_DIR", default_dir)
     monkeypatch.setattr(catalog, "httpx", catalog._DEFAULT_HTTPX)
-    monkeypatch.delitem(catalog.sys.modules, "app.colab_worker.server", raising=False)
+    monkeypatch.delitem(catalog.sys.modules, "app.local_worker.server", raising=False)
     assert catalog._current_comfyui_dir() == default_dir
     assert catalog._current_httpx() is catalog._DEFAULT_HTTPX
 

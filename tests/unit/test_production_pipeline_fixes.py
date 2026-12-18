@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.colab_worker.server import (
+from app.local_worker.graphs import (
     SILENT_LIPS_AUDIO_LINE,
     SILENT_LIPS_NEGATIVE_TOKENS,
     SILENT_LIPS_POSITIVE_TOKENS,

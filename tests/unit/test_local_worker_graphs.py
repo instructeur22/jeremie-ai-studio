@@ -9,8 +9,6 @@ from typing import Any
 
 import pytest
 
-from app.colab_worker import model_swapper as compat_swapper
-from app.colab_worker import server as compat_server
 from app.local_worker import graphs, model_swapper
 
 
@@ -18,9 +16,8 @@ def _g(*ids: str) -> dict[str, Any]:
     return {nid: {"inputs": {}} for nid in ids}
 
 
-def test_compat_shims_reexport_local_symbols() -> None:
-    for name in compat_swapper.__all__:
-        assert getattr(compat_swapper, name) == getattr(model_swapper, name)
+def test_local_worker_exports_available() -> None:
+    assert hasattr(model_swapper, "ModelSwapper")
     prefixes = ("configure_", "compute_", "resolve_", "should_", "split_", "SILENT_LIPS_")
     graph_exports = [
         name
@@ -28,8 +25,6 @@ def test_compat_shims_reexport_local_symbols() -> None:
         if name.startswith(prefixes) or name == "DEFAULT_NEGATIVE_PROMPT"
     ]
     assert len(graph_exports) == 19
-    for name in graph_exports:
-        assert getattr(compat_server, name) == getattr(graphs, name)
 
 
 def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -> None:

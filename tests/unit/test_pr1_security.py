@@ -9,11 +9,9 @@ import pytest
 from httpx import ASGITransport
 
 from app.api import routes_crud
-from app.colab_worker.model_swapper import ModelSwapper
-from app.colab_worker.server import (
-    _resolve_allowed_media_path,
-    create_worker_app,
-)
+from app.local_worker.media_io import _resolve_allowed_media_path
+from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.server import create_worker_app
 from app.main import app
 
 

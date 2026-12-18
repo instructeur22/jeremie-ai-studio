@@ -12,8 +12,8 @@ import pytest
 from fastapi import HTTPException
 from starlette.responses import StreamingResponse
 
-import app.colab_worker.server as compat_server
 from app.local_worker import catalog, chat_proxy
+from app.local_worker import server as worker_server
 from app.local_worker.model_swapper import ModelSwapper
 from app.local_worker.schemas import ChatCompletionRequest, ChatMessage
 
@@ -55,7 +55,7 @@ async def _async_val(val: Any) -> Any:
 
 
 def test_resolve_catalog_callable_and_compat_patch(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Honore les monkeypatches sur chat_proxy, catalog et app.colab_worker.server."""
+    """Honore les monkeypatches sur chat_proxy, catalog et app.local_worker.server."""
     default_fn = chat_proxy._DEFAULT_GET_BIONIC_ENDPOINT
     assert chat_proxy._resolve_catalog_callable("_get_bionic_endpoint", default_fn, default_fn) is (
         default_fn
@@ -70,7 +70,7 @@ def test_resolve_catalog_callable_and_compat_patch(monkeypatch: pytest.MonkeyPat
     def via_local() -> Any:
         return ("http://loc", ["m"])
 
-    monkeypatch.setattr(compat_server, "_get_bionic_endpoint", via_server)
+    monkeypatch.setattr(worker_server, "_get_bionic_endpoint", via_server, raising=False)
     assert (
         chat_proxy._resolve_catalog_callable("_get_bionic_endpoint", default_fn, default_fn)
         is via_server
@@ -123,7 +123,7 @@ def test_extract_generated_text_and_streamer_tools(monkeypatch: pytest.MonkeyPat
 async def test_bionic_non_stream_and_stream_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     """Couvre Bionic non-stream (succès, erreurs, JSON invalide) et SSE (succès/err/cancel)."""
     monkeypatch.setattr(
-        compat_server,
+        catalog,
         "_get_bionic_endpoint",
         lambda: _async_val(("http://bionic/v1", ["qwen4"])),
     )

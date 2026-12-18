@@ -11,13 +11,13 @@ import httpx
 import pytest
 from httpx import ASGITransport
 
-import app.colab_worker.server as worker_server
-from app.colab_worker.model_swapper import ModelSwapper
-from app.colab_worker.server import (
+import app.local_worker.server as worker_server
+from app.local_worker.graphs import (
     configure_minimax_h3_graph,
-    create_worker_app,
     resolve_effective_steps,
 )
+from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.server import create_worker_app
 
 
 def _sample_t2v_graph() -> dict[str, dict[str, Any]]:

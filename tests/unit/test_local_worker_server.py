@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.colab_worker import server as compat_server
 from app.local_worker import server as local_server
 
 
@@ -20,7 +19,6 @@ def test_local_env_secret_and_header_auth(
     monkeypatch.setenv("LOCAL_STUDIO_SIMULATION", "1")
     monkeypatch.delenv("COLAB_STUDIO_SIMULATION", raising=False)
 
-    assert compat_server.create_worker_app is local_server.create_worker_app
     app = local_server.create_worker_app(storage_dir=tmp_path)
     with TestClient(app) as client:
         assert client.get("/health").status_code == 401

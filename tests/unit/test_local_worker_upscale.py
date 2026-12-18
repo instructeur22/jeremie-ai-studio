@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.colab_worker import server as compat_server
 from app.local_worker import catalog, schemas, upscale_runner
+from app.local_worker import server as local_server
 from app.local_worker.model_swapper import ModelSwapper
 from app.services import video_postprocess
 
@@ -368,7 +368,7 @@ def test_worker_app_delegates_upscale_ffmpeg_route(
         return 0, b"", b"", None
 
     monkeypatch.setattr(video_postprocess, "run_subprocess_cancellable", _ff_ok)
-    app = compat_server.create_worker_app(
+    app = local_server.create_worker_app(
         model_swapper=ModelSwapper(), storage_dir=out_dir, simulation_mode=False
     )
     with TestClient(app) as client:

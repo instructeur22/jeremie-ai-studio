@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.colab_worker import server as compat_server
 from app.local_worker import catalog, comfyui_client, comfyui_media, schemas
+from app.local_worker import server as local_server
 from app.local_worker.model_swapper import ModelSwapper
 from app.services import audio_weaver, video_frames, video_postprocess
 
@@ -431,7 +431,7 @@ def test_worker_app_routes_acestep_audio_through_comfyui(
             return _Resp({"prompt_id": "pid_a"})
 
     _patch_httpx(monkeypatch, _AudioClient)
-    app = compat_server.create_worker_app(
+    app = local_server.create_worker_app(
         model_swapper=ModelSwapper(), storage_dir=out_dir, simulation_mode=False
     )
     with TestClient(app) as client:

@@ -12,25 +12,25 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.colab_worker import server as compat_server
 from app.local_worker import lipsync_runner, media_io, schemas
+from app.local_worker import server as local_server
 from app.local_worker.model_swapper import ModelSwapper
 from app.services import lipsync_dubber
 
 
-def test_compat_media_and_schema_reexports() -> None:
+def test_local_worker_media_and_schema_exports() -> None:
     for name in (
         "_SAFE_MEDIA_SUFFIXES", "_STUDIO_ASSETS_DIR", "_STUDIO_OUTPUTS_DIR", "_STUDIO_UPLOADS_DIR",
         "_extract_media_candidates", "_is_path_within_roots", "_resolve_allowed_media_path",
         "_resolve_existing_output_file", "_resolve_safe_output_path", "_split_upscale_chunks",
         "_write_output_bytes", "make_valid_mp3", "make_valid_mp4", "make_valid_png",
     ):
-        assert getattr(compat_server, name) == getattr(media_io, name)
+        assert hasattr(media_io, name)
     for name in (
         "SwitchModelRequest", "InferRequest", "ChatMessage",
         "ChatCompletionRequest", "ChatCancelRequest",
     ):
-        assert getattr(compat_server, name) == getattr(schemas, name)
+        assert hasattr(schemas, name)
 
 
 def test_media_io_candidates_security_and_builders(
@@ -89,7 +89,7 @@ def test_media_io_candidates_security_and_builders(
     gen_file = sub / "gen_42_final.png"
     gen_file.write_bytes(b"png")
 
-    monkeypatch.setattr(compat_server, "_STUDIO_OUTPUTS_DIR", studio_out)
+    monkeypatch.setattr(media_io, "_STUDIO_OUTPUTS_DIR", studio_out)
     monkeypatch.setattr(media_io, "_STUDIO_UPLOADS_DIR", tmp_path / "up")
     monkeypatch.setattr(media_io, "_STUDIO_ASSETS_DIR", tmp_path / "as")
     found_gen = media_io._resolve_allowed_media_path(
@@ -231,7 +231,7 @@ def test_worker_app_delegates_lipsync_route(
         return {"ok": True}
 
     monkeypatch.setattr(lipsync_dubber, "dub_video_with_audio_or_speech", _fake_dub)
-    app = compat_server.create_worker_app(
+    app = local_server.create_worker_app(
         model_swapper=ModelSwapper(), storage_dir=out_dir, simulation_mode=False
     )
     with TestClient(app) as client:
