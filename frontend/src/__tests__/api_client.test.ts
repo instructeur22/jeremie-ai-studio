@@ -225,4 +225,27 @@ describe('apiClient', () => {
     expect(getMediaThumbnailUrl({ id: 'svg1', mediaType: 'image', filePath: '/outputs/x.png', thumbnailPath: 'data:image/svg+xml,<svg></svg>' }))
       .toBe('/api/generations/svg1/thumbnail');
   });
+
+  it('concatenates video generations via POST /api/generate/concat', async () => {
+    const mockRes = {
+      generation: { id: 'gen_ep', status: 'completed', mediaType: 'video', prompt: 'Episode' },
+      generationId: 'gen_ep',
+      filePath: '/outputs/gen_ep.mp4',
+      durationSec: 10.2,
+    };
+    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => mockRes });
+    const res = await apiClient.concatGenerations({
+      generationIds: ['gen_1', 'gen_2'],
+      projectId: 'proj_1',
+      aspectRatio: '9:16',
+    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      '/api/generate/concat',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ generationIds: ['gen_1', 'gen_2'], projectId: 'proj_1', aspectRatio: '9:16' }),
+      })
+    );
+    expect(res.generationId).toBe('gen_ep');
+  });
 });

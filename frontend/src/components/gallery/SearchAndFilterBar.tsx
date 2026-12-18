@@ -10,6 +10,7 @@ const PILLS: Array<{ id: string; label: string; icon?: React.ElementType }> = [
   { id: 'image', label: '+ Image' },
   { id: 'video', label: '+ Video' },
   { id: 'lip_sync', label: '+ Lip sync' },
+  { id: 'upscale', label: '+ Upscale' },
   { id: 'chained-series', label: 'Séries Chaînées', icon: Film },
   { id: 'angle-matrix', label: '4 Angles', icon: Camera },
 ];

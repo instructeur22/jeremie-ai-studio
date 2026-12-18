@@ -96,4 +96,24 @@ describe('MediaPlayerModal', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
+
+  it('renders + Scène (Scenebuilder) button when onAddToScene is passed', () => {
+    const onAddToScene = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <MediaPlayerModal
+        generation={mockGen}
+        isOpen={true}
+        onClose={onClose}
+        onRemix={() => {}}
+        onAddToScene={onAddToScene}
+      />
+    );
+
+    const addBtn = screen.getByRole('button', { name: /ajouter à la scène \(scenebuilder\)/i });
+    expect(addBtn).toHaveTextContent('+ Scène (Scenebuilder)');
+    fireEvent.click(addBtn);
+    expect(onAddToScene).toHaveBeenCalledWith(mockGen);
+    expect(onClose).toHaveBeenCalled();
+  });
 });

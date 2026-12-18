@@ -104,4 +104,44 @@ describe('StoryboardTimeline Component (TDD)', () => {
 
     expect(handleGenerateAll).toHaveBeenCalled();
   });
+
+  it('shows aspect ratio switcher and episode concat button only when >= 2 completed segments have taskIds', () => {
+    const handleRatioChange = vi.fn();
+    const handleConcat = vi.fn();
+    const readySegments: StorySegmentResponse[] = [
+      { ...mockSegments[0], status: 'completed', taskId: 'gen_p1' },
+      { ...mockSegments[1], status: 'completed', taskId: 'gen_p2' },
+    ];
+
+    const { rerender } = render(
+      <StoryboardTimeline
+        segments={mockSegments}
+        totalDurationSec={10.0}
+        sceneOverview=""
+        aspectRatio="9:16"
+        onAspectRatioChange={handleRatioChange}
+        onConcatSequence={handleConcat}
+      />
+    );
+
+    expect(screen.queryByTestId('concat-sequence-btn')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('storyboard-ratio-16:9'));
+    expect(handleRatioChange).toHaveBeenCalledWith('16:9');
+
+    rerender(
+      <StoryboardTimeline
+        segments={readySegments}
+        totalDurationSec={10.0}
+        sceneOverview=""
+        aspectRatio="9:16"
+        onAspectRatioChange={handleRatioChange}
+        onConcatSequence={handleConcat}
+      />
+    );
+
+    const concatBtn = screen.getByTestId('concat-sequence-btn');
+    expect(concatBtn).toBeInTheDocument();
+    fireEvent.click(concatBtn);
+    expect(handleConcat).toHaveBeenCalledTimes(1);
+  });
 });

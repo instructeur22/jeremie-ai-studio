@@ -15,6 +15,7 @@ import {
   Repeat2,
 } from 'lucide-react';
 import { apiClient, getMediaFileUrl, getMediaThumbnailUrl } from '../../services/apiClient';
+import { isVideoGeneration } from '../../services/mediaUtils';
 import type { Generation } from '../../types/studio';
 
 export interface MediaCardProps {
@@ -252,7 +253,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                 <span>Jump to</span>
               </button>
             )}
-            {onAddToScene && (
+            {onAddToScene && isVideoGeneration(generation) && (
               <button
                 type="button"
                 aria-label="Ajouter à la scène"

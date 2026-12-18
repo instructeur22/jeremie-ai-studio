@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Layers, RefreshCw } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
+import { isVideoGeneration } from '../../services/mediaUtils';
 import type { Generation, TaskStatusEvent } from '../../types/studio';
 import { MediaCard } from './MediaCard';
 import { SearchAndFilterBar } from './SearchAndFilterBar';
@@ -98,17 +99,20 @@ export const MediaGallery: React.FC<MediaGalleryProps> = ({
   const filteredGenerations = useMemo(() => {
     return generations.filter((gen) => {
       if (favoritesOnly && !gen.isFavorite) return false;
-      if (railMediaFilter === 'image' && gen.mediaType !== 'image' && gen.mediaType !== 'upscale') return false;
-      if (railMediaFilter === 'video' && gen.mediaType !== 'video' && gen.mediaType !== 'lip_sync') return false;
+      const isUpscaledVideo =
+        gen.mediaType === 'upscale' && isVideoGeneration(gen);
+      if (railMediaFilter === 'image' && gen.mediaType !== 'image' && (gen.mediaType !== 'upscale' || isUpscaledVideo)) return false;
+      if (railMediaFilter === 'video' && gen.mediaType !== 'video' && gen.mediaType !== 'lip_sync' && !isUpscaledVideo) return false;
       if (searchValue.trim()) {
         const query = searchValue.toLowerCase().trim();
         if (!gen.prompt?.toLowerCase().includes(query) && !gen.modelName?.toLowerCase().includes(query)) return false;
       }
       if (activePills.length > 0) {
         const match = activePills.some((p) => {
-          if (p === 'image') return gen.mediaType === 'image' || gen.mediaType === 'upscale';
+          if (p === 'image') return gen.mediaType === 'image';
           if (p === 'video') return gen.mediaType === 'video';
           if (p === 'lip_sync') return gen.mediaType === 'lip_sync';
+          if (p === 'upscale') return gen.mediaType === 'upscale';
           if (p === 'chained-series') return Boolean((gen.sequenceTotal && gen.sequenceTotal > 1) || gen.tags?.includes('chained-series'));
           if (p === 'angle-matrix') return Boolean(gen.cameraAngleLabel || gen.tags?.includes('angle-matrix'));
           return gen.mediaType === p;

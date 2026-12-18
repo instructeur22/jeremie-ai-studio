@@ -6,6 +6,7 @@ import type {
   GenerationSubmitResponse, HealthResponse, ModelDefinition,
   Project, StoryBreakdownRequest, StoryBreakdownResponse, StudioConfig, TaskStatusEvent, WorkloadEstimate,
 } from '../types/studio';
+import { isVideoFilePath } from './mediaUtils';
 
 class ApiError extends Error {
   status: number;
@@ -33,8 +34,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return (await response.json()) as T;
 }
 
-const _VIDEO_EXT_RE = /\.(?:mp4|mov|webm|mkv|avi)(?:$|[?#])/i;
-
 function isSafeClientMediaUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed || /^(javascript|vbscript):/i.test(trimmed)) return false;
@@ -60,7 +59,7 @@ export function getMediaThumbnailUrl(generation: {
   if (thumb && isSafeClientMediaUrl(thumb)) return thumb;
   if (thumb) return `/api/generations/${generation.id}/thumbnail`;
   const mType = generation.mediaType;
-  const isVideoFile = Boolean(generation.filePath && _VIDEO_EXT_RE.test(generation.filePath));
+  const isVideoFile = isVideoFilePath(generation.filePath);
   if (
     mType === 'video' ||
     mType === 'lip_sync' ||
@@ -125,6 +124,16 @@ export const apiClient = {
     request<{ filePath: string; filename: string; url: string }>('/api/generate/extract-last-frame', {
       method: 'POST', body: JSON.stringify({ generationId }),
     }),
+  concatGenerations: (data: {
+    generationIds: string[];
+    projectId?: string | null;
+    title?: string;
+    aspectRatio?: string;
+  }) =>
+    request<{ generation: Generation; generationId: string; filePath: string; durationSec: number }>(
+      '/api/generate/concat',
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
   listCharacters: (archetype?: string) =>
     request<Character[]>(archetype ? `/api/characters?archetype=${encodeURIComponent(archetype)}` : '/api/characters'),
   getCharacter: (id: string) => request<Character>(`/api/characters/${id}`),
