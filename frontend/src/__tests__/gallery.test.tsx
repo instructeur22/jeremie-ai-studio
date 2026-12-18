@@ -143,5 +143,37 @@ describe('Gallery and Media Components', () => {
         expect(screen.getByText('Drone shot over mountains')).toBeInTheDocument();
       });
     });
+
+    it('filters upscaled generations with the + Upscale pill', async () => {
+      const gensWithUpscale: Generation[] = [
+        ...mockGenerations,
+        {
+          id: 'gen_3',
+          status: 'completed',
+          mediaType: 'upscale',
+          prompt: 'SeedVR2 HD render',
+          filePath: '/outputs/upscaled.mp4',
+          modelId: 'seedvr2-upscale',
+          modelName: 'SeedVR2 3B Video Upscaler FP8',
+          isFavorite: false,
+          parameters: { seed: 30, aspectRatio: '9:16', resolution: '1080p', duration: '10s' },
+          references: { upscaleSourceType: 'video' },
+          createdAt: '2026-10-24T12:20:00Z',
+        },
+      ];
+      vi.mocked(apiClient.listGenerations).mockResolvedValue(gensWithUpscale);
+      render(<MediaGallery favoritesOnly={false} activeProjectId={null} onSelectGeneration={() => {}} />);
+
+      await waitFor(() => {
+        expect(screen.getByText('SeedVR2 HD render')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /\+ Upscale/i }));
+      await waitFor(() => {
+        expect(screen.getByText('SeedVR2 HD render')).toBeInTheDocument();
+        expect(screen.queryByText('Sunset on beach')).not.toBeInTheDocument();
+        expect(screen.queryByText('Drone shot over mountains')).not.toBeInTheDocument();
+      });
+    });
   });
 });

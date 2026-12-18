@@ -7,13 +7,22 @@ import { FloatingPromptDock } from './components/dock/FloatingPromptDock';
 import { ProjectsHome } from './components/projects/ProjectsHome';
 import { StudioSidePanel } from './components/studio/StudioSidePanel';
 import { FlowNavRail, type FlowNavItem } from './components/studio/FlowNavRail';
-import { StoryboardTimeline } from './components/canvas/StoryboardTimeline';
+import {
+  StoryboardTimeline,
+  type StoryboardAspectRatio,
+} from './components/canvas/StoryboardTimeline';
 import { CharactersModal } from './components/characters/CharactersModal';
 import { FlowCharactersView } from './components/characters/FlowCharactersView';
 import { BrandKitCreateModal } from './components/brand-kit/BrandKitCreateModal';
 import { BrandKitInspectorModal } from './components/brand-kit/BrandKitInspectorModal';
 import { useTheme } from './hooks/useTheme';
 import { apiClient, getMediaFileUrl, getMediaThumbnailUrl } from './services/apiClient';
+import { isVideoGeneration } from './services/mediaUtils';
+import {
+  buildChainedPlanOptions,
+  pickSequenceSeed,
+  type ChainedPlanOptions,
+} from './services/storyChaining';
 import type {
   Generation,
   ModelDefinition,
@@ -22,7 +31,6 @@ import type {
   GenerationSubmitRequest,
   GenerationSubmitResponse,
   TaskStatusEvent,
-  CanvasAssetLayer,
   StorySegmentResponse,
 } from './types/studio';
 
@@ -43,14 +51,23 @@ export default function App(): React.ReactElement {
   const [scenebuilderOpen, setScenebuilderOpen] = useState<boolean>(false);
   const [sceneSegments, setSceneSegments] = useState<StorySegmentResponse[]>([]);
   const [sceneOverview, setSceneOverview] = useState<string>('');
+  const [storyboardRatio, setStoryboardRatio] = useState<StoryboardAspectRatio>('9:16');
+  const [isGeneratingSequence, setIsGeneratingSequence] = useState<boolean>(false);
+  const [isConcatenatingSequence, setIsConcatenatingSequence] = useState<boolean>(false);
+  const [concatError, setConcatError] = useState<string | null>(null);
   const [selectedGeneration, setSelectedGeneration] = useState<Generation | null>(null);
   const [remixContext, setRemixContext] = useState<Generation | null>(null);
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [models, setModels] = useState<ModelDefinition[]>([]);
   const [brandKits, setBrandKits] = useState<BrandKit[]>([]);
   const [activeTask, setActiveTask] = useState<ActiveTaskState | null>(null);
+  const activeProjectIdRef = useRef<string | null>(activeProjectId);
+  useEffect(() => { activeProjectIdRef.current = activeProjectId; }, [activeProjectId]);
+  const projectSessionIdRef = useRef(0);
+  const sequenceSeedRef = useRef<number>(pickSequenceSeed());
   const taskUnsubRef = useRef<(() => void) | null>(null);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingWaitsCleanupRef = useRef<Set<() => void>>(new Set());
   const settledTaskIdsRef = useRef<Set<string>>(new Set());
   const isMountedRef = useRef(true);
 
@@ -188,10 +205,13 @@ export default function App(): React.ReactElement {
 
   useEffect(() => {
     isMountedRef.current = true;
+    const waitCleanups = pendingWaitsCleanupRef.current;
     return () => {
       isMountedRef.current = false;
       clearTaskSubscription();
       clearBannerTimer();
+      waitCleanups.forEach((fn) => fn());
+      waitCleanups.clear();
     };
   }, [clearTaskSubscription, clearBannerTimer]);
 
@@ -258,6 +278,8 @@ export default function App(): React.ReactElement {
   };
 
   const handleAddToScene = (gen: Generation) => {
+    if (!isVideoGeneration(gen)) return;
+    setConcatError(null);
     const durationNum = parseFloat(String(gen.parameters?.duration || '5').replace('s', '')) || 5.0;
     const mappedStatus: 'pending' | 'running' | 'completed' | 'failed' =
       gen.status === 'cancelled' ? 'failed' : gen.status || 'completed';
@@ -272,6 +294,8 @@ export default function App(): React.ReactElement {
         characterIds: [],
         characterAnchors: [],
         status: mappedStatus,
+        taskId: gen.id,
+        outputUrl: getMediaFileUrl(gen),
       },
     ]);
     setScenebuilderOpen(true);
@@ -321,14 +345,21 @@ export default function App(): React.ReactElement {
   };
 
   const resetProjectTransientState = useCallback(() => {
+    projectSessionIdRef.current += 1;
+    sequenceSeedRef.current = pickSequenceSeed();
     clearTaskSubscription();
     clearBannerTimer();
+    pendingWaitsCleanupRef.current.forEach((fn) => fn());
+    pendingWaitsCleanupRef.current.clear();
     settledTaskIdsRef.current.clear();
     setActiveTask(null);
     setSidePanelTab(null);
     setGenerations([]);
     setSceneSegments([]);
     setSceneOverview('');
+    setConcatError(null);
+    setIsGeneratingSequence(false);
+    setIsConcatenatingSequence(false);
     setScenebuilderOpen(false);
     setSelectedGeneration(null);
     setRemixContext(null);
@@ -350,50 +381,356 @@ export default function App(): React.ReactElement {
     setShowProjectsOverview(true);
   };
 
+  const waitForTaskCompletion = useCallback(
+    (taskId: string, targetProjectId: string | null): Promise<TaskStatusEvent> => {
+      const sessionAtStart = projectSessionIdRef.current;
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        let unsub: (() => void) | null = null;
+        let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+        const cleanup = () => {
+          if (unsub) {
+            unsub();
+            unsub = null;
+          }
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          pendingWaitsCleanupRef.current.delete(cleanup);
+        };
+
+        const resolveOnce = (evt: TaskStatusEvent) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve(evt);
+        };
+
+        const rejectOnce = (reason: string) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error(reason));
+        };
+
+        pendingWaitsCleanupRef.current.add(cleanup);
+
+        if (apiClient.subscribeTaskStatus) {
+          const hasPollFallback = typeof apiClient.getGeneration === 'function';
+          const maybeUnsub = apiClient.subscribeTaskStatus(
+            taskId,
+            (evt) => {
+              if (
+                !isMountedRef.current ||
+                projectSessionIdRef.current !== sessionAtStart ||
+                activeProjectIdRef.current !== targetProjectId
+              ) {
+                rejectOnce('Séquence interrompue par changement de contexte');
+                return;
+              }
+              if (evt.status === 'completed' && evt.type !== 'segment_completed') {
+                resolveOnce(evt);
+              } else if (evt.status === 'failed' || evt.status === 'cancelled') {
+                rejectOnce(evt.error || `Tâche ${taskId} ${evt.status}`);
+              }
+            },
+            (err) => {
+              if (!hasPollFallback) {
+                rejectOnce(err instanceof Error ? err.message : 'Erreur connexion SSE');
+              }
+            }
+          );
+          if (settled) {
+            maybeUnsub();
+          } else {
+            unsub = maybeUnsub;
+          }
+        }
+
+        if (!settled && apiClient.getGeneration) {
+          pollTimer = setInterval(() => {
+            if (
+              !isMountedRef.current ||
+              projectSessionIdRef.current !== sessionAtStart ||
+              activeProjectIdRef.current !== targetProjectId
+            ) {
+              rejectOnce('Séquence interrompue par changement de contexte');
+              return;
+            }
+            apiClient
+              .getGeneration(taskId)
+              .then((gen) => {
+                if (gen.status === 'completed') {
+                  resolveOnce({
+                    taskId,
+                    status: 'completed',
+                    progress: 100,
+                    filePath: gen.filePath,
+                    outputUrl: getMediaFileUrl(gen),
+                    generation: gen,
+                  });
+                } else if (gen.status === 'failed' || gen.status === 'cancelled') {
+                  rejectOnce(gen.errorMessage || `Tâche ${taskId} ${gen.status}`);
+                }
+              })
+              .catch(() => {});
+          }, 3000);
+        }
+      });
+    },
+    []
+  );
+
+  const handleConcatStoryboardSequence = async (explicitIds?: string[]) => {
+    if (!apiClient.concatGenerations) return;
+    const targetIds =
+      explicitIds && explicitIds.length >= 2
+        ? explicitIds
+        : sceneSegments
+            .filter((s) => s.status === 'completed' && Boolean(s.taskId))
+            .map((s) => s.taskId as string);
+    if (targetIds.length < 2) return;
+
+    const targetProjectId = activeProjectIdRef.current;
+    setConcatError(null);
+    setIsConcatenatingSequence(true);
+    try {
+      const res = await apiClient.concatGenerations({
+        generationIds: targetIds,
+        projectId: targetProjectId,
+        title: sceneOverview ? `Épisode — ${sceneOverview}` : undefined,
+        aspectRatio: storyboardRatio,
+      });
+      if (!isMountedRef.current || activeProjectIdRef.current !== targetProjectId) return;
+      if (res.generation) {
+        setGenerations((prev) => [
+          res.generation,
+          ...prev.filter((g) => g.id !== res.generation.id),
+        ]);
+      } else if (apiClient.listGenerations) {
+        const refreshed = await apiClient.listGenerations(
+          targetProjectId ? { projectId: targetProjectId } : undefined
+        );
+        if (isMountedRef.current && activeProjectIdRef.current === targetProjectId) {
+          setGenerations(refreshed);
+        }
+      }
+    } catch (err) {
+      const detail =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Impossible d’assembler les plans vidéo.';
+      if (isMountedRef.current && activeProjectIdRef.current === targetProjectId) {
+        setConcatError(detail);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsConcatenatingSequence(false);
+      }
+    }
+  };
+
   const handleGenerateStoryboardPlan = async (
-    segment: StorySegmentResponse
+    segment: StorySegmentResponse,
+    options?: ChainedPlanOptions
   ): Promise<GenerationSubmitResponse | void> => {
-    const defaultVideoModel = models.find((m) => m.type === 'video');
+    const defaultVideoModel =
+      models.find((m) => m.type === 'video' && m.id.includes('ltx')) ||
+      models.find((m) => m.type === 'video' && m.id.includes('minimax')) ||
+      models.find((m) => m.type === 'video');
     if (!defaultVideoModel) return;
-    return await handleSubmitGeneration({
-      modelId: defaultVideoModel.id,
-      prompt: segment.compiledPrompt || segment.actionPrompt,
-      type: 'video',
-      parameters: {
-        aspectRatio: '16:9',
-        resolution: '1080p',
-        duration: `${Math.round(segment.durationSec || 5)}s`,
-        seed: -1,
-        enhance: true,
-      },
-      references: { imageRefs: [], videoRefs: [], audioRefs: [] },
-      projectId: activeProjectId,
-    });
+
+    let effectiveOptions = options;
+    if (!effectiveOptions) {
+      const prevSeg = sceneSegments.find((s) => s.index === segment.index - 1);
+      const prevDone = prevSeg?.status === 'completed' && prevSeg.taskId ? prevSeg : undefined;
+      effectiveOptions = buildChainedPlanOptions(segment, {
+        seed: sequenceSeedRef.current,
+        prevTaskId: prevDone?.taskId,
+        prevCharacterIds: prevDone?.characterIds,
+      });
+    }
+
+    const updateSegStatus = (patch: Partial<StorySegmentResponse>) => {
+      setSceneSegments((prev) =>
+        prev.map((s) => (s.index === segment.index ? { ...s, ...patch } : s))
+      );
+    };
+
+    updateSegStatus({ status: 'running' });
+    try {
+      const res = await handleSubmitGeneration({
+        modelId: defaultVideoModel.id,
+        prompt: segment.compiledPrompt || segment.actionPrompt,
+        type: 'video',
+        parameters: {
+          aspectRatio: storyboardRatio,
+          resolution: '1080p',
+          duration: `${Math.round(segment.durationSec || 5)}s`,
+          seed: effectiveOptions.seed,
+          enhance: true,
+        },
+        references: {
+          imageRefs: [],
+          videoRefs: [],
+          audioRefs: [],
+          ...(effectiveOptions.startFrameRef ? { startFrame: effectiveOptions.startFrameRef } : {}),
+        },
+        projectId: activeProjectIdRef.current,
+      });
+
+      const tid = res?.generationId || res?.taskId;
+      if (!tid) {
+        updateSegStatus({ status: 'failed' });
+        return res;
+      }
+      updateSegStatus({ status: 'running', taskId: tid });
+      const canAwait =
+        typeof apiClient.subscribeTaskStatus === 'function' ||
+        typeof apiClient.getGeneration === 'function';
+      if (!options && canAwait) {
+        const targetProjectId = activeProjectIdRef.current;
+        waitForTaskCompletion(tid, targetProjectId)
+          .then((evt) => {
+            if (!isMountedRef.current || activeProjectIdRef.current !== targetProjectId) return;
+            updateSegStatus({
+              status: 'completed',
+              taskId: evt.generation?.id || tid,
+              outputUrl: evt.outputUrl,
+            });
+          })
+          .catch(() => {
+            if (isMountedRef.current && activeProjectIdRef.current === targetProjectId) {
+              updateSegStatus({ status: 'failed' });
+            }
+          });
+      }
+      return res;
+    } catch (err) {
+      updateSegStatus({ status: 'failed' });
+      throw err;
+    }
   };
 
   const handleGenerateAllStoryboardPlans = async () => {
     const targetProjectId = activeProjectIdRef.current;
-    for (const seg of sceneSegments) {
-      if (activeProjectIdRef.current !== targetProjectId || !isMountedRef.current) break;
-      try {
-        await handleGenerateStoryboardPlan(seg);
-      } catch (err) {
-        console.error('Échec génération plan Scenebuilder:', err);
-        break;
+    const sessionAtStart = projectSessionIdRef.current;
+    const sequenceSeed = pickSequenceSeed();
+    sequenceSeedRef.current = sequenceSeed;
+    setConcatError(null);
+    setIsGeneratingSequence(true);
+
+    let prevTaskId: string | undefined;
+    let prevCharacterIds: string[] | undefined;
+    const completedIds: string[] = [];
+
+    try {
+      for (const seg of sceneSegments) {
+        if (
+          activeProjectIdRef.current !== targetProjectId ||
+          projectSessionIdRef.current !== sessionAtStart ||
+          !isMountedRef.current
+        ) {
+          break;
+        }
+        const chainedOpts = buildChainedPlanOptions(seg, {
+          seed: sequenceSeed,
+          prevTaskId,
+          prevCharacterIds,
+        });
+        const res = await handleGenerateStoryboardPlan(seg, chainedOpts);
+        const tid = res?.generationId || res?.taskId;
+        if (!tid) {
+          setSceneSegments((prev) =>
+            prev.map((s) => (s.index === seg.index ? { ...s, status: 'failed' } : s))
+          );
+          break;
+        }
+
+        const canAwait =
+          typeof apiClient.subscribeTaskStatus === 'function' ||
+          typeof apiClient.getGeneration === 'function';
+        if (canAwait) {
+          try {
+            const evt = await waitForTaskCompletion(tid, targetProjectId);
+            if (projectSessionIdRef.current !== sessionAtStart || !isMountedRef.current) break;
+            const resolvedId = evt.generation?.id || tid;
+            setSceneSegments((prev) =>
+              prev.map((s) =>
+                s.index === seg.index
+                  ? {
+                      ...s,
+                      status: 'completed',
+                      taskId: resolvedId,
+                      outputUrl: evt.outputUrl,
+                    }
+                  : s
+              )
+            );
+            prevTaskId = resolvedId;
+            prevCharacterIds = seg.characterIds;
+            completedIds.push(resolvedId);
+          } catch (planErr) {
+            if (isMountedRef.current && projectSessionIdRef.current === sessionAtStart) {
+              setSceneSegments((prev) =>
+                prev.map((s) => (s.index === seg.index ? { ...s, status: 'failed' } : s))
+              );
+              const msg =
+                planErr instanceof Error
+                  ? planErr.message
+                  : `Échec du Plan ${seg.index} dans la séquence`;
+              setConcatError(msg);
+            }
+            break;
+          }
+        } else {
+          prevTaskId = tid;
+          prevCharacterIds = seg.characterIds;
+          completedIds.push(tid);
+        }
+      }
+
+      if (
+        completedIds.length >= 2 &&
+        isMountedRef.current &&
+        projectSessionIdRef.current === sessionAtStart &&
+        activeProjectIdRef.current === targetProjectId
+      ) {
+        await handleConcatStoryboardSequence(completedIds);
+      }
+    } catch (err) {
+      if (isMountedRef.current && projectSessionIdRef.current === sessionAtStart) {
+        setConcatError(
+          err instanceof Error ? err.message : 'Échec génération séquence chaînée Scenebuilder'
+        );
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsGeneratingSequence(false);
       }
     }
   };
 
   const handleUpscale = (gen: Generation) => {
     setSelectedGeneration(null);
+    const isVideoGen = isVideoGeneration(gen);
+    const fallbackName = gen.filePath
+      ? gen.filePath.split(/[/\\]/).pop() || `${gen.id}.${isVideoGen ? 'mp4' : 'png'}`
+      : `${gen.id}.${isVideoGen ? 'mp4' : 'png'}`;
     setRemixContext({
       ...gen,
       mediaType: 'upscale',
       references: {
-        ...gen.references,
+        startFrame: null,
+        endFrame: null,
+        imageRefs: [],
+        videoRefs: [],
+        audioRefs: [],
         upscaleSource: getMediaFileUrl(gen),
-        upscaleSourceType: gen.mediaType === 'video' ? 'video' : 'image',
-        upscaleSourceFilename: gen.filePath ? gen.filePath.split('/').pop() : `${gen.id}.mp4`,
+        upscaleSourceType: isVideoGen ? 'video' : 'image',
+        upscaleSourceFilename: fallbackName,
       },
       parameters: {
         ...gen.parameters,
@@ -406,10 +743,7 @@ export default function App(): React.ReactElement {
   const handleLipSync = (gen: Generation) => {
     setSelectedGeneration(null);
     const sourceUrl = getMediaFileUrl(gen);
-    const isVideoGen =
-      gen.mediaType === 'video' ||
-      gen.mediaType === 'lip_sync' ||
-      Boolean(gen.filePath?.toLowerCase().endsWith('.mp4'));
+    const isVideoGen = isVideoGeneration(gen);
     setRemixContext({
       ...gen,
       mediaType: 'lip_sync',
@@ -425,9 +759,6 @@ export default function App(): React.ReactElement {
     setGenerations((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
     setSelectedGeneration((prev) => (prev && prev.id === updated.id ? updated : prev));
   };
-
-  const activeProjectIdRef = useRef(activeProjectId);
-  useEffect(() => { activeProjectIdRef.current = activeProjectId; }, [activeProjectId]);
 
   const handleCancelActiveTask = async (taskId: string) => {
     try {
@@ -477,39 +808,6 @@ export default function App(): React.ReactElement {
     setGenerations((prev) => prev.filter((g) => g.id !== deleted.id));
     setSelectedGeneration((prev) => (prev?.id === deleted.id ? null : prev));
   };
-
-  const handleInjectToCanvas = useCallback((generation: Generation) => {
-    const is3D =
-      generation.mediaType === '3d' ||
-      generation.mediaType === 'mesh_3d' ||
-      Boolean(
-        generation.parameters?.characterAnchors &&
-          Object.keys(generation.parameters.characterAnchors).length > 0
-      );
-    const isVideo = generation.mediaType === 'video' || generation.mediaType === 'lip_sync';
-    const isAudio = generation.mediaType === 'audio';
-    const layerType: 'mesh_3d' | 'video' | 'image' | 'audio' = is3D
-      ? 'mesh_3d'
-      : isVideo
-      ? 'video'
-      : isAudio
-      ? 'audio'
-      : 'image';
-
-    const newLayer: CanvasAssetLayer = {
-      id: `layer-${generation.id}`,
-      name: generation.prompt ? generation.prompt.slice(0, 32) : `Média ${generation.mediaType}`,
-      type: layerType,
-      taskId: generation.id,
-      fileUrl: getMediaFileUrl(generation),
-      status: 'ready',
-    };
-
-    window.dispatchEvent(
-      new CustomEvent('jeremie-ai-studio:inject-canvas-asset', { detail: newLayer })
-    );
-    setSidePanelTab('ingredients');
-  }, []);
 
   const isProjectView = Boolean(activeProjectId) && !showProjectsOverview;
 
@@ -630,13 +928,25 @@ export default function App(): React.ReactElement {
                     setActiveProjectName('Non classé');
                     setRailNav('all');
                     setShowProjectsOverview(false);
+                    const resolvedModel =
+                      mode === 'video'
+                        ? models.find((m) => m.type === 'video' && m.id.includes('ltx')) ||
+                          models.find((m) => m.type === 'video' && m.id.includes('minimax')) ||
+                          models.find((m) => m.type === 'video')
+                        : models.find((m) => m.type === 'image' && m.id.includes('klein')) ||
+                          models.find((m) => m.type === 'image' && m.id.includes('z-image')) ||
+                          models.find((m) => m.type === 'image' && m.id.includes('noctq')) ||
+                          models.find((m) => m.type === 'image');
                     setRemixContext({
                       id: `ex_${Date.now()}`,
                       status: 'completed',
                       mediaType: mode,
                       prompt,
-                      modelId: mode === 'video' ? 'wan-2.2-i2v-14b-lightx2v' : 'flux-1-kontext-dev',
-                      modelName: mode === 'video' ? 'Wan 2.2 I2V 14B' : 'FLUX.1 Kontext',
+                      modelId:
+                        resolvedModel?.id || (mode === 'video' ? 'ltx-2.5' : 'flux-2-klein-9b'),
+                      modelName:
+                        resolvedModel?.name ||
+                        (mode === 'video' ? 'LTX-2.5 22B Distilled' : 'FLUX.2 [klein 9B] Q8'),
                       isFavorite: false,
                       parameters: { seed: -1, aspectRatio: '16:9', resolution: '1080p', duration: '5s' },
                       references: {},
@@ -661,8 +971,20 @@ export default function App(): React.ReactElement {
                         segments={sceneSegments}
                         totalDurationSec={sceneSegments.reduce((acc, s) => acc + (s.durationSec || 5), 0)}
                         sceneOverview={sceneOverview || 'Séquence assemblée dans le Scenebuilder'}
-                        onGeneratePlan={handleGenerateStoryboardPlan}
-                        onGenerateAllPlans={handleGenerateAllStoryboardPlans}
+                        activeSegmentIndex={sceneSegments.find((s) => s.status === 'running')?.index ?? null}
+                        aspectRatio={storyboardRatio}
+                        onAspectRatioChange={setStoryboardRatio}
+                        onGeneratePlan={(seg) => {
+                          void handleGenerateStoryboardPlan(seg);
+                        }}
+                        onGenerateAllPlans={() => {
+                          void handleGenerateAllStoryboardPlans();
+                        }}
+                        isGeneratingAll={isGeneratingSequence}
+                        onConcatSequence={() => {
+                          void handleConcatStoryboardSequence();
+                        }}
+                        isConcatenating={isConcatenatingSequence}
                       />
                     ) : (
                       <div
@@ -683,6 +1005,24 @@ export default function App(): React.ReactElement {
                     )
                   )}
 
+                  {concatError && (
+                    <div
+                      role="alert"
+                      data-testid="storyboard-concat-error"
+                      className="px-4 py-2.5 rounded-xl bg-status-error/10 border border-status-error/30 text-status-error text-xs flex items-center justify-between gap-3"
+                    >
+                      <span>{concatError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setConcatError(null)}
+                        aria-label="Fermer le message d'erreur"
+                        className="text-status-error hover:opacity-80 font-semibold shrink-0"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+
                   <MediaGallery
                     favoritesOnly={favoritesOnly}
                     activeProjectId={activeProjectId}
@@ -694,7 +1034,6 @@ export default function App(): React.ReactElement {
                     onGenerationsChange={setGenerations}
                     onFavoriteToggled={handleFavoriteToggled}
                     onDeleteGeneration={handleDeleteGeneration}
-                    onInjectToCanvas={handleInjectToCanvas}
                     onExtendClip={handleExtendClip}
                     onJumpToClip={handleJumpToClip}
                     onAddToScene={handleAddToScene}
@@ -748,7 +1087,7 @@ export default function App(): React.ReactElement {
         onLipSync={handleLipSync}
         onFavoriteToggled={handleFavoriteToggled}
         onDelete={handleDeleteGeneration}
-        onInjectToCanvas={handleInjectToCanvas}
+        onAddToScene={handleAddToScene}
       />
 
       {/* Modale de gestion des Personnages (@) */}

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Camera, Check, Copy, Download, Folder, Layers, Mic, Sparkles, Star, Trash2, Volume2, X, Zap } from 'lucide-react';
 import { apiClient, getMediaFileUrl } from '../../services/apiClient';
+import { isVideoGeneration } from '../../services/mediaUtils';
 import type { CharacterAnchorData, Generation } from '../../types/studio';
 
 export interface MediaPlayerModalProps {
@@ -13,11 +14,12 @@ export interface MediaPlayerModalProps {
   onLipSync?: (generation: Generation) => void;
   onFavoriteToggled?: (generation: Generation) => void;
   onDelete?: (generation: Generation) => void;
+  onAddToScene?: (generation: Generation) => void;
   onInjectToCanvas?: (generation: Generation) => void;
 }
 
 export const MediaPlayerModal: React.FC<MediaPlayerModalProps> = ({
-  generation, isOpen, onClose, onRemix, onUpscale, onLipSync, onFavoriteToggled, onDelete, onInjectToCanvas,
+  generation, isOpen, onClose, onRemix, onUpscale, onLipSync, onFavoriteToggled, onDelete, onAddToScene, onInjectToCanvas,
 }) => {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -121,7 +123,7 @@ export const MediaPlayerModal: React.FC<MediaPlayerModalProps> = ({
           <Dialog.Description className="sr-only">Fiche technique et lecture du média</Dialog.Description>
           {/* Lecteur grand format */}
           <div className="flex-1 bg-black flex items-center justify-center relative overflow-hidden min-h-[300px]">
-            {(generation.mediaType === 'video' || generation.mediaType === 'lip_sync' || (generation.mediaType === 'upscale' && (Boolean(generation.filePath?.endsWith('.mp4')) || generation.references?.upscaleSourceType === 'video'))) ? (
+            {isVideoGeneration(generation) ? (
               <video src={getMediaFileUrl(generation)} controls autoPlay playsInline className="max-h-full max-w-full object-contain" />
             ) : generation.mediaType === 'audio' ? (
               <div className="flex flex-col items-center justify-center p-8 gap-4">
@@ -323,8 +325,21 @@ export const MediaPlayerModal: React.FC<MediaPlayerModalProps> = ({
                 <span>{angleFeedback || 'Générer Matrice 4 Angles Caméra'}</span>
               </button>
 
-              {/* Action Passerelle Jeremie AI Studio v3 : Injecter dans le Canevas Agents */}
-              {onInjectToCanvas && (
+              {/* Action Scenebuilder : + Scène */}
+              {onAddToScene && isVideoGeneration(generation) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddToScene(generation);
+                    onClose();
+                  }}
+                  aria-label="Ajouter à la scène (Scenebuilder)"
+                  className="w-full h-9 rounded-full border border-accent-focus/30 bg-accent-focus/10 hover:bg-accent-focus/20 text-accent-focus text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>+ Scène (Scenebuilder)</span>
+                </button>
+              ) : onInjectToCanvas && (
                 <button
                   type="button"
                   onClick={() => {
