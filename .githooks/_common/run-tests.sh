@@ -21,8 +21,8 @@ if find . -type f \( -name 'test_*.py' -o -name '*_test.py' \) -not -path '*/.[!
     TESTS_FOUND=1
     echo -e "${BLUE}  Exécution des tests Python (pytest)...${NC}"
     PYTEST_BIN="pytest"
-    if [ -x "/home/instructeur/.venvs/colab-ai-studio/bin/pytest" ]; then
-        PYTEST_BIN="/home/instructeur/.venvs/colab-ai-studio/bin/pytest"
+    if [ -x "/home/instructeur/.venvs/jeremie-ai-studio/bin/pytest" ]; then
+        PYTEST_BIN="/home/instructeur/.venvs/jeremie-ai-studio/bin/pytest"
     elif [ -x ".venv/bin/pytest" ]; then
         PYTEST_BIN=".venv/bin/pytest"
     elif [ -n "$VIRTUAL_ENV" ] && [ -x "$VIRTUAL_ENV/bin/pytest" ]; then
