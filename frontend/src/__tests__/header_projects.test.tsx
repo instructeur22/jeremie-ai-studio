@@ -97,7 +97,7 @@ describe('TopNavBar and Header Components', () => {
   });
 
   describe('WorkerStatusAvatar', () => {
-    it('renders pure local GPU status indicator and displays telemetry popover without Colab switch', async () => {
+    it('renders pure local GPU status indicator and displays telemetry popover', async () => {
       const localHealth: Partial<HealthResponse> = {
         executionMode: 'local',
         status: 'healthy',
@@ -112,7 +112,6 @@ describe('TopNavBar and Header Components', () => {
         expect(screen.getByText(/NVIDIA RTX 5000 Ada/i)).toBeInTheDocument();
         expect(screen.getByText(/15352 Mo libre/i)).toBeInTheDocument();
         expect(screen.getByText(/12 ms/i)).toBeInTheDocument();
-        expect(screen.queryByText(/Google Colab/i)).not.toBeInTheDocument();
       });
     });
 

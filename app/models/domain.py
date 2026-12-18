@@ -368,11 +368,6 @@ class StudioConfig(DomainBase):
     defaultStoragePath: str = "outputs/"
     llmProxy: LlmProxyConfig = Field(default_factory=LlmProxyConfig)
 
-    @field_validator("executionMode", mode="before")
-    @classmethod
-    def coerce_local_mode(cls, _v: Any) -> ExecutionMode:
-        return ExecutionMode.LOCAL
-
     def get_active_endpoint(self) -> str:
         return self.local.workerUrl
 
