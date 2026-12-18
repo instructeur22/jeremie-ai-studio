@@ -30,7 +30,6 @@ class TaskStatus(str, Enum):
 
 
 class ExecutionMode(str, Enum):
-    COLAB = "colab"
     LOCAL = "local"
 
 
@@ -324,19 +323,6 @@ class Generation(DomainBase):
         return self.isFavorite
 
 
-class ColabConfig(BaseModel):
-    tunnelUrl: str = "https://xxxx-xx-xx.ngrok-free.app"
-    accountEmail: str | None = None
-    lastPing: str | None = None
-    secret: str | None = None
-
-    def is_connected(self) -> bool:
-        return bool(self.tunnelUrl and not self.tunnelUrl.startswith("https://xxxx"))
-
-    def touch_ping(self) -> None:
-        self.lastPing = _utc_now_iso()
-
-
 class LocalConfig(BaseModel):
     device: str = "cpu"
     threads: int = 4
@@ -376,22 +362,19 @@ class LlmProxyConfig(BaseModel):
 
 
 class StudioConfig(DomainBase):
-    executionMode: ExecutionMode = ExecutionMode.COLAB
-    colab: ColabConfig = Field(default_factory=ColabConfig)
+    executionMode: ExecutionMode = ExecutionMode.LOCAL
     local: LocalConfig = Field(default_factory=LocalConfig)
     compilerLlm: CompilerLlmConfig = Field(default_factory=CompilerLlmConfig)
     defaultStoragePath: str = "outputs/"
     llmProxy: LlmProxyConfig = Field(default_factory=LlmProxyConfig)
 
-    def is_colab_active(self) -> bool:
-        return self.executionMode == ExecutionMode.COLAB
+    @field_validator("executionMode", mode="before")
+    @classmethod
+    def coerce_local_mode(cls, _v: Any) -> ExecutionMode:
+        return ExecutionMode.LOCAL
 
     def get_active_endpoint(self) -> str:
-        return (
-            self.colab.tunnelUrl
-            if self.executionMode == ExecutionMode.COLAB
-            else self.local.workerUrl
-        )
+        return self.local.workerUrl
 
     def set_execution_mode(self, mode: ExecutionMode) -> None:
         self.executionMode = mode

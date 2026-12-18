@@ -26,9 +26,9 @@ def test_isolated_backend_memory_footprint(tmp_path) -> None:
     """Mesure le RSS exclusif du processus backend FastAPI isolé (< 80 Mo RAM)."""
     port = _get_free_port()
     env = os.environ.copy()
-    env["COLAB_STUDIO_ROOT"] = str(tmp_path)
-    env["COLAB_STUDIO_DATA_DIR"] = str(tmp_path / "data")
-    env["COLAB_STUDIO_OUTPUTS_DIR"] = str(tmp_path / "outputs")
+    env["JEREMIE_STUDIO_ROOT"] = str(tmp_path)
+    env["JEREMIE_STUDIO_DATA_DIR"] = str(tmp_path / "data")
+    env["JEREMIE_STUDIO_OUTPUTS_DIR"] = str(tmp_path / "outputs")
     env["PYTHONPATH"] = str(REPO_ROOT)
 
     cmd = [

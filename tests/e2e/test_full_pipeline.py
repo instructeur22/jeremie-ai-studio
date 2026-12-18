@@ -47,7 +47,7 @@ class MockWorkerCuda:
 
 
 @pytest.fixture
-def e2e_env(tmp_path: Path):
+def e2e_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     d_dir, out_dir = tmp_path / "data", tmp_path / "outputs"
     ast_dir, w_storage = d_dir / "assets", tmp_path / "w_storage"
     c_storage = tmp_path / "c_storage"
@@ -64,12 +64,13 @@ def e2e_env(tmp_path: Path):
     routes_crud._extractor = brand_extractor
 
     worker_secret = "e2e-secret-key-42"
+    monkeypatch.setenv("LOCAL_STUDIO_SECRET", worker_secret)
     swapper = ModelSwapper(cuda_backend=MockWorkerCuda(), idle_timeout_seconds=300.0)
     worker_fastapi = create_worker_app(
         model_swapper=swapper, storage_dir=w_storage, worker_secret=worker_secret
     )
     worker_client = httpx.AsyncClient(
-        transport=ASGITransport(app=worker_fastapi), base_url="http://test-colab-worker"
+        transport=ASGITransport(app=worker_fastapi), base_url="http://test-local-worker"
     )
     gateway = WorkerGateway(json_store=json_store, http_client=worker_client)
     orchestrator = TaskOrchestrator(
@@ -116,15 +117,17 @@ async def test_full_pipeline_uc01_to_uc08(
     json_store: JSONDocumentStore = e2e_env["json_store"]
     custom_project_storage: Path = e2e_env["custom_project_storage"]
 
-    # --- UC-08 : Connecter l'environnement distant ---
-    colab_cfg = {"tunnelUrl": "http://test-colab-worker", "secret": e2e_env["worker_secret"]}
-    cfg = StudioConfig(executionMode=ExecutionMode.COLAB, colab=colab_cfg)
+    # --- UC-08 : Vérifier le worker GPU local ---
+    cfg = StudioConfig(
+        executionMode=ExecutionMode.LOCAL,
+        local={"workerUrl": "http://test-local-worker"},
+    )
     await json_store.write_dict(CONFIG_FILE.name, cfg.model_dump())
 
     health_resp = await client.get("/api/health")
     assert health_resp.status_code == 200
     h_data = health_resp.json()
-    assert h_data["executionMode"] == "colab"
+    assert h_data["executionMode"] == "local"
     assert h_data["worker"]["reachable"] is True
     assert h_data["worker"]["gpu"] == "Tesla T4 Test"
 

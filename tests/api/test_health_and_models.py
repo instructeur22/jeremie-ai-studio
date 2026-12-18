@@ -48,11 +48,11 @@ async def test_get_models_success(client):
 async def test_get_models_worker_not_configured_returns_503(client):
     class Fake:
         async def list_models(self):
-            raise WorkerNotConfiguredError("Worker Colab non configuré")
+            raise WorkerNotConfiguredError("Worker local non configuré")
 
     app.dependency_overrides[get_worker_gateway] = lambda: Fake()
     resp = await client.get("/api/models")
-    assert resp.status_code == 503 and "Worker Colab non configuré" in resp.json()["detail"]
+    assert resp.status_code == 503 and "Worker local non configuré" in resp.json()["detail"]
 
 
 @pytest.mark.asyncio

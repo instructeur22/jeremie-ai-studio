@@ -308,15 +308,9 @@ class TaskOrchestrator:
                 compiled, prompt=_apply_prompt_modifiers(compiled.prompt)
             )
 
-            # Routage Moteur Hybride (Local GPU RTX 5000 Ada vs Cloud API)
-            pref = getattr(params, "enginePreference", None)
-            if pref == "local":
+            # Routage moteur local GPU (RTX 5000 Ada)
+            if getattr(params, "enginePreference", None) == "local":
                 worker_url = getattr(self._gateway, "local_url", "http://127.0.0.1:8190")
-            elif pref == "cloud" and hasattr(self._gateway, "get_colab_worker_url"):
-                with contextlib.suppress(Exception):
-                    c_url = await self._gateway.get_colab_worker_url()
-                    if c_url:
-                        worker_url = c_url
 
             from app.services.story_director import StoryDirector, parse_explicit_script_segments
 
