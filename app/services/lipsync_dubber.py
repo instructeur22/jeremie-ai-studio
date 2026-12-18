@@ -26,7 +26,11 @@ from app.services.audio_weaver import (
     extract_dialogues,
     synthesize_ambient_and_voice_wav,
 )
-from app.services.video_postprocess import terminate_timed_out_proc as _terminate_timed_out_proc
+from app.services.prompt_sanitizer import sanitize_diffusion_prompt
+from app.services.video_postprocess import (
+    probe_video_info,
+    run_subprocess_cancellable,
+)
 
 logger = logging.getLogger("lipsync_dubber")
 
@@ -93,26 +97,9 @@ def extract_lipsync_dialogues(
 
 async def probe_video_duration(video_path: Path, default_sec: float = 5.0) -> float:
     """Mesure la durée exacte d'une vidéo via ffprobe."""
-    ffprobe_bin = _resolve_ffprobe()
-    with contextlib.suppress(Exception):
-        proc = await asyncio.create_subprocess_exec(
-            ffprobe_bin,
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            str(video_path),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=5.0)
-        if proc.returncode == 0:
-            val = float(stdout.decode().strip())
-            if val > 0.1:
-                return val
-    return default_sec
+    info = await probe_video_info(video_path, timeout_sec=10.0)
+    dur = float(info.get("duration") or 0.0)
+    return dur if dur > 0.1 else default_sec
 
 
 async def _prepare_vocal_track(
@@ -121,6 +108,11 @@ async def _prepare_vocal_track(
     audio_source: Path | None,
     talking_style: str,
     duration_sec: float,
+    *,
+    require_neural: bool = False,
+    voice_style_override: str | None = None,
+    voice_sample_path: Path | None = None,
+    cancel_event: asyncio.Event | None = None,
 ) -> tuple[Path, str, list[dict[str, str]]]:
     """Prépare la piste vocale (fichier fourni par l'utilisateur ou synthèse vocale du prompt)."""
     dialogues = extract_lipsync_dialogues(prompt_text, talking_style=talking_style)
@@ -131,10 +123,26 @@ async def _prepare_vocal_track(
     tts_ok = False
     if dialogues:
         full_line = " ... ".join(d["text"] for d in dialogues)
-        v_style = dialogues[0].get("voiceStyle", "feminine_soft")
-        tts_ok = await _try_external_tts(full_line, v_style, wav_path)
+        has_voice_tag = bool(_VOICE_TAG_RE.search(prompt_text or ""))
+        v_style = (
+            dialogues[0].get("voiceStyle", "feminine_soft")
+            if (has_voice_tag or not voice_style_override)
+            else voice_style_override
+        )
+        tts_ok = await _try_external_tts(
+            full_line,
+            v_style,
+            wav_path,
+            voice_sample_path=voice_sample_path,
+            cancel_event=cancel_event,
+        )
 
     if not tts_ok:
+        if require_neural:
+            raise RuntimeError(
+                "Synthèse vocale neurale impossible (aucune piste Edge-TTS/Chatterbox générée). "
+                "Vérifiez la réplique ou fournissez un fichier audio."
+            )
         await asyncio.to_thread(
             synthesize_ambient_and_voice_wav,
             wav_path,
@@ -144,6 +152,93 @@ async def _prepare_vocal_track(
     return wav_path, "synthesized", dialogues
 
 
+def _resolve_latentsync_paths() -> tuple[Path, Path, Path]:
+    """Localise le dépôt LatentSync 1.6, son Python et le wrapper d'inférence."""
+    repo_dir = Path(os.environ.get("LATENTSYNC_ROOT", "/home/instructeur/tools/LatentSync"))
+    py_bin = repo_dir / ".venv" / "bin" / "python"
+    script_path = repo_dir / "run_lipsync.py"
+    return repo_dir, py_bin, script_path
+
+
+async def _free_comfyui_vram(comfy_base: str = "http://127.0.0.1:8188") -> None:
+    """Libère la VRAM tenue par ComfyUI avant de charger LatentSync sur le même GPU."""
+    import httpx
+
+    with contextlib.suppress(Exception):
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            await client.post(
+                f"{comfy_base}/free",
+                json={"unload_models": True, "free_memory": True},
+            )
+        await asyncio.sleep(1.0)
+
+
+async def _try_latentsync_video(
+    source_video: Path,
+    vocal_path: Path,
+    output_video: Path,
+    *,
+    require_neural: bool = False,
+    cancel_event: asyncio.Event | None = None,
+    steps: int = 20,
+    guidance_scale: float = 1.5,
+) -> bool:
+    """Exécute LatentSync 1.6 sur une vidéo source + piste vocale et écrit le résultat."""
+    repo_dir, py_bin, script_path = _resolve_latentsync_paths()
+    ckpt_path = repo_dir / "checkpoints" / "latentsync_unet.pt"
+    whisper_path = repo_dir / "checkpoints" / "whisper" / "tiny.pt"
+
+    assets_ready = await asyncio.to_thread(
+        lambda: py_bin.is_file()
+        and script_path.is_file()
+        and ckpt_path.is_file()
+        and whisper_path.is_file()
+    )
+    if not assets_ready:
+        if require_neural:
+            raise RuntimeError(
+                f"LatentSync 1.6 incomplet sur {repo_dir} (venv ou checkpoints manquants)."
+            )
+        return False
+
+    await _free_comfyui_vram()
+
+    with tempfile.TemporaryDirectory(prefix="latentsync_job_") as tmp_str:
+        tmp_out = Path(tmp_str) / "latentsync_out.mp4"
+        cmd = [
+            str(py_bin),
+            str(script_path),
+            "--video",
+            str(source_video),
+            "--audio",
+            str(vocal_path),
+            "--out",
+            str(tmp_out),
+            "--steps",
+            str(steps),
+            "--guidance",
+            str(guidance_scale),
+        ]
+        try:
+            rc, stdout_b, stderr_b, reason = await run_subprocess_cancellable(
+                cmd, timeout_sec=600.0, cancel_event=cancel_event, cwd=repo_dir
+            )
+        except asyncio.CancelledError as exc:
+            raise asyncio.CancelledError("Tâche Lip Sync annulée par l'utilisateur") from exc
+        if reason == "timeout":
+            raise RuntimeError("Timeout LatentSync 1.6 après 600s")
+
+        out_ok = await asyncio.to_thread(
+            lambda: tmp_out.is_file() and tmp_out.stat().st_size > 1000
+        )
+        if rc != 0 or not out_ok:
+            tail = (stderr_b or stdout_b).decode("utf-8", errors="replace")[-500:]
+            raise RuntimeError(f"Échec LatentSync 1.6 (rc={rc}): {tail}")
+
+        await _atomic_copy_replace(tmp_out, output_video)
+        return True
+
+
 async def dub_video_with_audio_or_speech(
     source_video: Path,
     output_video: Path,
@@ -151,12 +246,17 @@ async def dub_video_with_audio_or_speech(
     audio_source: Path | None = None,
     talking_style: str = "Stable",
     duration_sec: float | None = None,
+    *,
+    require_neural: bool = False,
+    voice_style_override: str | None = None,
+    voice_sample_path: Path | None = None,
+    cancel_event: asyncio.Event | None = None,
 ) -> dict[str, Any]:
-    """Synchronise et double une vidéo existante avec une piste vocale externe ou synthétisée."""
+    """Synchronise les lèvres (LatentSync 1.6) et double une vidéo avec une piste vocale."""
     if not await asyncio.to_thread(source_video.is_file):
         raise FileNotFoundError(f"Vidéo source introuvable pour Lip Sync : {source_video}")
 
-    ffmpeg_bin = _resolve_ffmpeg()
+    ffmpeg_bin = await asyncio.to_thread(_resolve_ffmpeg)
     vid_dur = duration_sec or await probe_video_duration(source_video, default_sec=5.0)
     await asyncio.to_thread(output_video.parent.mkdir, parents=True, exist_ok=True)
 
@@ -168,7 +268,33 @@ async def dub_video_with_audio_or_speech(
             audio_source=audio_source,
             talking_style=talking_style,
             duration_sec=vid_dur,
+            require_neural=require_neural,
+            voice_style_override=voice_style_override,
+            voice_sample_path=voice_sample_path,
+            cancel_event=cancel_event,
         )
+
+        # Synchronisation labiale neuronale réelle via LatentSync 1.6
+        if require_neural or (
+            not os.environ.get("PYTEST_CURRENT_TEST")
+            and await asyncio.to_thread(lambda: _resolve_latentsync_paths()[2].is_file())
+        ):
+            ls_ok = await _try_latentsync_video(
+                source_video=source_video,
+                vocal_path=vocal_path,
+                output_video=output_video,
+                require_neural=require_neural,
+                cancel_event=cancel_event,
+            )
+            if ls_ok:
+                out_dur = await probe_video_duration(output_video, default_sec=vid_dur)
+                return {
+                    "dubbed": True,
+                    "engine": "latentsync-1.6",
+                    "audioSource": audio_origin,
+                    "durationSec": out_dur,
+                    "dialoguesCount": len(dialogues),
+                }
 
         muxed_tmp = tmp_dir / "dubbed_output.mp4"
         cmd = [
@@ -203,20 +329,15 @@ async def dub_video_with_audio_or_speech(
             str(muxed_tmp),
         ]
 
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        rc, _, stderr, reason = await run_subprocess_cancellable(
+            cmd, timeout_sec=120.0, cancel_event=cancel_event
         )
-        try:
-            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
-        except asyncio.TimeoutError as exc:
-            await _terminate_timed_out_proc(proc)
-            raise RuntimeError("Timeout FFmpeg lors du doublage Lip Sync") from exc
+        if reason == "timeout":
+            raise RuntimeError("Timeout FFmpeg lors du doublage Lip Sync")
         mux_ok = await asyncio.to_thread(
             lambda: muxed_tmp.is_file() and muxed_tmp.stat().st_size > 0
         )
-        if proc.returncode != 0 or not mux_ok:
+        if rc != 0 or not mux_ok:
             err_msg = stderr.decode("utf-8", errors="replace")[:300]
             raise RuntimeError(f"Échec du doublage Lip Sync FFmpeg : {err_msg}")
 
@@ -248,7 +369,7 @@ async def _try_comfyui_infinitetalk(
     required_files = (
         wf_path,
         comfy_models / "model_patches" / "wan2.1_infiniteTalk_single_fp16.safetensors",
-        comfy_models / "audio_encoders" / "wav2vec2_large_english_fp16.safetensors",
+        comfy_models / "audio_encoders" / "wav2vec2-chinese-base_fp16.safetensors",
         comfy_models / "diffusion_models" / "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
     )
     has_weights = await asyncio.to_thread(lambda: all(p.is_file() for p in required_files))
@@ -335,6 +456,291 @@ async def _try_comfyui_infinitetalk(
     return False
 
 
+async def _try_comfyui_wan22_s2v(
+    source_image: Path,
+    vocal_path: Path,
+    output_video: Path,
+    prompt_text: str,
+    duration_sec: float,
+    *,
+    cancel_event: asyncio.Event | None = None,
+) -> bool:
+    """Anime un portrait parlant avec corps/tête expressifs via Wan 2.2 S2V 14B Q4_K_M."""
+    import json
+
+    import httpx
+
+    comfy_dir = _resolve_comfy_dir()
+    comfy_models = comfy_dir / "models"
+    wf_path = comfy_dir / "_setup" / "Wan22_S2V_api.json"
+    required = (
+        wf_path,
+        comfy_models / "diffusion_models" / "Wan2.2-S2V-14B-Q4_K_M.gguf",
+        comfy_models / "audio_encoders" / "wav2vec2_large_english_fp16.safetensors",
+        comfy_models / "text_encoders" / "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+        comfy_models / "vae" / "wan_2.1_vae.safetensors",
+    )
+    if not await asyncio.to_thread(lambda: all(p.is_file() for p in required)):
+        return False
+
+    comfy_base = "http://127.0.0.1:8188"
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            r = await client.get(f"{comfy_base}/system_stats")
+            if r.status_code != 200:
+                return False
+    except Exception:
+        return False
+
+    src_info = await probe_video_info(source_image)
+    iw = int(src_info.get("width") or 0)
+    ih = int(src_info.get("height") or 0)
+    if ih > iw * 1.15:
+        target_w, target_h = 480, 832
+    elif iw > ih * 1.15:
+        target_w, target_h = 832, 480
+    else:
+        target_w, target_h = 640, 640
+    has_lora = await asyncio.to_thread(
+        lambda: (
+            comfy_models
+            / "loras"
+            / "wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors"
+        ).is_file()
+    )
+
+    staged_img_path: Path | None = None
+    staged_aud_path: Path | None = None
+    out_created: Path | None = None
+    try:
+        comfy_in = comfy_dir / "input"
+        await asyncio.to_thread(comfy_in.mkdir, parents=True, exist_ok=True)
+        run_tag = uuid.uuid4().hex[:8]
+        staged_img = f"wan22_s2v_img_{run_tag}{source_image.suffix or '.png'}"
+        staged_aud = f"wan22_s2v_aud_{run_tag}{vocal_path.suffix or '.wav'}"
+        staged_img_path = comfy_in / staged_img
+        staged_aud_path = comfy_in / staged_aud
+        await asyncio.to_thread(shutil.copy2, source_image, staged_img_path)
+        await asyncio.to_thread(shutil.copy2, vocal_path, staged_aud_path)
+
+        graph = json.loads(await asyncio.to_thread(wf_path.read_text, encoding="utf-8"))
+        if "7" in graph:
+            graph["7"]["inputs"]["image"] = staged_img
+        if "8" in graph:
+            graph["8"]["inputs"]["audio"] = staged_aud
+        if "10" in graph and prompt_text.strip():
+            graph["10"]["inputs"]["text"] = sanitize_diffusion_prompt(prompt_text)
+        if "12" in graph:
+            frames = max(41, min(121, int(round(duration_sec * 16.0 / 4.0)) * 4 + 1))
+            graph["12"]["inputs"]["width"] = target_w
+            graph["12"]["inputs"]["height"] = target_h
+            graph["12"]["inputs"]["length"] = frames
+        if not has_lora:
+            if "3" in graph:
+                graph["3"]["inputs"]["model"] = ["1", 0]
+            graph.pop("2", None)
+            if "13" in graph:
+                graph["13"]["inputs"]["steps"] = 20
+                graph["13"]["inputs"]["cfg"] = 6.0
+        prefix = f"video/wan22_s2v_{run_tag}"
+        if "16" in graph:
+            graph["16"]["inputs"]["filename_prefix"] = prefix
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            sub = await client.post(
+                f"{comfy_base}/prompt",
+                json={"prompt": graph, "client_id": f"jeremie-s2v-{run_tag}"},
+            )
+            if sub.status_code != 200:
+                return False
+            pid = sub.json()["prompt_id"]
+
+        for _ in range(280):
+            if cancel_event is not None and cancel_event.is_set():
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    with contextlib.suppress(Exception):
+                        await client.post(f"{comfy_base}/interrupt")
+                raise asyncio.CancelledError("Annulé par l'utilisateur")
+            await asyncio.sleep(1.5)
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                hr = await client.get(f"{comfy_base}/history/{pid}")
+                hist = hr.json() if hr.status_code == 200 else {}
+                if pid in hist:
+                    if hist[pid].get("status", {}).get("status_str") != "success":
+                        return False
+                    break
+        else:
+            return False
+
+        def _collect_output() -> Path | None:
+            matches = sorted(
+                (comfy_dir / "output" / "video").glob(f"wan22_s2v_{run_tag}*.mp4"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            return matches[0] if matches and matches[0].is_file() else None
+
+        out_created = await asyncio.to_thread(_collect_output)
+        if out_created is not None:
+            await _atomic_copy_replace(out_created, output_video)
+            return True
+        return False
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.warning("Repli après tentative Wan 2.2 S2V : %s", exc)
+    finally:
+        for tmp_p in (staged_img_path, staged_aud_path, out_created):
+            if tmp_p is not None:
+                with contextlib.suppress(OSError):
+                    await asyncio.to_thread(tmp_p.unlink, missing_ok=True)
+    return False
+
+
+async def _generate_silent_portrait_base_video(
+    source_image: Path,
+    output_video: Path,
+    prompt_text: str,
+    duration_sec: float,
+    *,
+    cancel_event: asyncio.Event | None = None,
+) -> bool:
+    """Anime un portrait fixe à bouche fermée via Wan 2.2 I2V ou LTX-2.5 I2V avant LatentSync."""
+    import json
+
+    import httpx
+
+    from app.colab_worker.server import (
+        _is_ltx25_ready,
+        configure_ltx25_graph,
+        configure_wan22_graph,
+    )
+
+    comfy_dir = _resolve_comfy_dir()
+    wf_path = comfy_dir / "_setup" / "Wan22_I2V_LightX2V_api.json"
+    ltx_wf_path = comfy_dir / "_setup" / "LTX25_I2V_api.json"
+    comfy_models = comfy_dir / "models"
+    required = (
+        wf_path,
+        comfy_models / "diffusion_models" / "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+        comfy_models / "diffusion_models" / "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+    )
+    use_wan22 = await asyncio.to_thread(lambda: all(p.is_file() for p in required))
+    use_ltx25 = (not use_wan22) and await asyncio.to_thread(
+        lambda: ltx_wf_path.is_file() and _is_ltx25_ready()
+    )
+    if not use_wan22 and not use_ltx25:
+        return False
+
+    comfy_base = "http://127.0.0.1:8188"
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            r = await client.get(f"{comfy_base}/system_stats")
+            if r.status_code != 200:
+                return False
+    except Exception:
+        return False
+
+    # Détecte l'orientation réelle du portrait (9:16 / 16:9 / 1:1)
+    ratio = "9:16"
+    with contextlib.suppress(Exception):
+        from app.services.video_postprocess import probe_video_info
+
+        src_info = await probe_video_info(source_image)
+        w = int(src_info.get("width") or 0)
+        h = int(src_info.get("height") or 0)
+        if w > 0 and h > 0:
+            if w > h * 1.15:
+                ratio = "16:9"
+            elif abs(w - h) <= max(w, h) * 0.15:
+                ratio = "1:1"
+
+    comfy_in = comfy_dir / "input"
+    await asyncio.to_thread(comfy_in.mkdir, parents=True, exist_ok=True)
+    run_tag = uuid.uuid4().hex[:8]
+    staged_img_name = f"ls_portrait_{run_tag}{source_image.suffix or '.png'}"
+    staged_img_path = comfy_in / staged_img_name
+    await asyncio.to_thread(shutil.copy2, source_image, staged_img_path)
+
+    prefix = f"video/ls_base_{run_tag}"
+    try:
+        active_wf = ltx_wf_path if use_ltx25 else wf_path
+        raw_wf = await asyncio.to_thread(active_wf.read_text, encoding="utf-8")
+        graph = json.loads(raw_wf)
+        clean_desc = _VOICE_TAG_RE.sub("", _BRACKET_META_RE.sub("", prompt_text or "")).strip()
+        motion_prompt = (
+            "Subtle natural breathing, gentle micro-head nods and eye blinks while listening, "
+            f"lips gently closed, calm silent mouth. {clean_desc[:180]}"
+        ).strip()
+        seed_val = int(uuid.uuid4().int % 900000000) + 100000
+        dur_val = min(5.0, max(2.0, duration_sec))
+        if use_ltx25:
+            configure_ltx25_graph(
+                graph,
+                prompt=motion_prompt,
+                seed=seed_val,
+                duration_sec=dur_val,
+                ratio=ratio,
+                prefix=prefix,
+                image_filename=staged_img_name,
+                silent_lips=True,
+            )
+        else:
+            configure_wan22_graph(
+                graph,
+                prompt=motion_prompt,
+                start_image_filename=staged_img_name,
+                seed=seed_val,
+                duration_sec=dur_val,
+                ratio=ratio,
+                prefix=prefix,
+                silent_lips=True,
+            )
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            sub = await client.post(
+                f"{comfy_base}/prompt",
+                json={"prompt": graph, "client_id": f"jeremie-ls-base-{run_tag}"},
+            )
+            if sub.status_code != 200:
+                return False
+            pid = sub.json()["prompt_id"]
+
+        for _ in range(300):
+            if cancel_event is not None and cancel_event.is_set():
+                async with httpx.AsyncClient(timeout=5.0) as ic:
+                    with contextlib.suppress(Exception):
+                        await ic.post(f"{comfy_base}/interrupt")
+                raise asyncio.CancelledError("Tâche annulée")
+            await asyncio.sleep(1.0)
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                hist = await client.get(f"{comfy_base}/history/{pid}")
+                if hist.status_code == 200:
+                    data = hist.json()
+                    if pid in data:
+                        if data[pid].get("status", {}).get("status_str") != "success":
+                            return False
+                        break
+        else:
+            return False
+
+        def _collect() -> Path | None:
+            matches = sorted(
+                (comfy_dir / "output" / "video").glob(f"ls_base_{run_tag}*.mp4"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            return matches[0] if matches and matches[0].is_file() else None
+
+        collected = await asyncio.to_thread(_collect)
+        if collected is None:
+            return False
+        await _atomic_copy_replace(collected, output_video)
+        return True
+    finally:
+        with contextlib.suppress(OSError):
+            await asyncio.to_thread(staged_img_path.unlink, missing_ok=True)
+
+
 async def render_portrait_lipsync_video(
     source_image: Path,
     output_video: Path,
@@ -342,12 +748,19 @@ async def render_portrait_lipsync_video(
     audio_source: Path | None = None,
     talking_style: str = "Stable",
     duration_sec: float = 5.0,
+    *,
+    require_neural: bool = False,
+    prefer_infinitetalk: bool = False,
+    prefer_wan_s2v: bool = False,
+    voice_style_override: str | None = None,
+    voice_sample_path: Path | None = None,
+    cancel_event: asyncio.Event | None = None,
 ) -> dict[str, Any]:
-    """Anime un portrait fixe avec InfiniteTalk (Wan S2V) ou repli FFmpeg synchronisé."""
+    """Anime un portrait fixe (Wan 2.2 S2V, LatentSync 1.6 ou InfiniteTalk)."""
     if not await asyncio.to_thread(source_image.is_file):
         raise FileNotFoundError(f"Portrait source introuvable pour Lip Sync : {source_image}")
 
-    ffmpeg_bin = _resolve_ffmpeg()
+    ffmpeg_bin = await asyncio.to_thread(_resolve_ffmpeg)
     dur = max(1.0, min(float(duration_sec), 30.0))
     await asyncio.to_thread(output_video.parent.mkdir, parents=True, exist_ok=True)
 
@@ -359,23 +772,140 @@ async def render_portrait_lipsync_video(
             audio_source=audio_source,
             talking_style=talking_style,
             duration_sec=dur,
+            require_neural=require_neural,
+            voice_style_override=voice_style_override,
+            voice_sample_path=voice_sample_path,
+            cancel_event=cancel_event,
         )
 
-        neural_ok = await _try_comfyui_infinitetalk(
-            source_image=source_image,
-            vocal_path=vocal_path,
-            output_video=output_video,
-            prompt_text=prompt_text,
-            duration_sec=dur,
-        )
-        if neural_ok:
-            return {
-                "dubbed": True,
-                "engine": "infinitetalk-wan2.2",
-                "audioSource": audio_origin,
-                "durationSec": dur,
-                "dialoguesCount": len(dialogues),
-            }
+        if prefer_wan_s2v:
+            s2v_ok = await _try_comfyui_wan22_s2v(
+                source_image=source_image,
+                vocal_path=vocal_path,
+                output_video=output_video,
+                prompt_text=prompt_text,
+                duration_sec=dur,
+                cancel_event=cancel_event,
+            )
+            if s2v_ok:
+                out_dur = await probe_video_duration(output_video, default_sec=dur)
+                return {
+                    "dubbed": True,
+                    "engine": "wan2.2-s2v",
+                    "audioSource": audio_origin,
+                    "durationSec": out_dur,
+                    "dialoguesCount": len(dialogues),
+                }
+
+        if prefer_infinitetalk:
+            neural_ok = await _try_comfyui_infinitetalk(
+                source_image=source_image,
+                vocal_path=vocal_path,
+                output_video=output_video,
+                prompt_text=prompt_text,
+                duration_sec=dur,
+            )
+            if neural_ok:
+                out_dur = await probe_video_duration(output_video, default_sec=dur)
+                return {
+                    "dubbed": True,
+                    "engine": "infinitetalk-wan2.2",
+                    "audioSource": audio_origin,
+                    "durationSec": out_dur,
+                    "dialoguesCount": len(dialogues),
+                }
+
+        # Pipeline réel production : I2V silencieux bouche fermée -> LatentSync 1.6
+        if require_neural or (
+            not os.environ.get("PYTEST_CURRENT_TEST")
+            and await asyncio.to_thread(lambda: _resolve_latentsync_paths()[2].is_file())
+        ):
+            base_mp4 = tmp_dir / "portrait_silent_base.mp4"
+            base_ok = await _generate_silent_portrait_base_video(
+                source_image=source_image,
+                output_video=base_mp4,
+                prompt_text=prompt_text,
+                duration_sec=dur,
+                cancel_event=cancel_event,
+            )
+            if base_ok:
+                ls_ok = await _try_latentsync_video(
+                    source_video=base_mp4,
+                    vocal_path=vocal_path,
+                    output_video=output_video,
+                    require_neural=require_neural,
+                    cancel_event=cancel_event,
+                )
+                if ls_ok:
+                    out_dur = await probe_video_duration(output_video, default_sec=dur)
+                    return {
+                        "dubbed": True,
+                        "engine": "wan2.2-latentsync-1.6",
+                        "audioSource": audio_origin,
+                        "durationSec": out_dur,
+                        "dialoguesCount": len(dialogues),
+                    }
+            if not prefer_wan_s2v:
+                s2v_ok = await _try_comfyui_wan22_s2v(
+                    source_image=source_image,
+                    vocal_path=vocal_path,
+                    output_video=output_video,
+                    prompt_text=prompt_text,
+                    duration_sec=dur,
+                    cancel_event=cancel_event,
+                )
+                if s2v_ok:
+                    out_dur = await probe_video_duration(output_video, default_sec=dur)
+                    return {
+                        "dubbed": True,
+                        "engine": "wan2.2-s2v",
+                        "audioSource": audio_origin,
+                        "durationSec": out_dur,
+                        "dialoguesCount": len(dialogues),
+                    }
+            if require_neural:
+                raise RuntimeError(
+                    "Animation portrait Lip Sync neuronale impossible (Wan 2.2 / LatentSync)."
+                )
+
+        if not prefer_wan_s2v and not require_neural and not os.environ.get("PYTEST_CURRENT_TEST"):
+            s2v_ok = await _try_comfyui_wan22_s2v(
+                source_image=source_image,
+                vocal_path=vocal_path,
+                output_video=output_video,
+                prompt_text=prompt_text,
+                duration_sec=dur,
+                cancel_event=cancel_event,
+            )
+            if s2v_ok:
+                return {
+                    "dubbed": True,
+                    "engine": "wan2.2-s2v",
+                    "audioSource": audio_origin,
+                    "durationSec": dur,
+                    "dialoguesCount": len(dialogues),
+                }
+
+        if (
+            not prefer_infinitetalk
+            and not require_neural
+            and not os.environ.get("PYTEST_CURRENT_TEST")
+        ):
+            neural_ok = await _try_comfyui_infinitetalk(
+                source_image=source_image,
+                vocal_path=vocal_path,
+                output_video=output_video,
+                prompt_text=prompt_text,
+                duration_sec=dur,
+            )
+            if neural_ok:
+                return {
+                    "dubbed": True,
+                    "engine": "infinitetalk-wan2.2",
+                    "audioSource": audio_origin,
+                    "durationSec": dur,
+                    "dialoguesCount": len(dialogues),
+                }
 
         out_tmp = tmp_dir / "portrait_dubbed.mp4"
         cmd = [
@@ -410,20 +940,15 @@ async def render_portrait_lipsync_video(
             str(out_tmp),
         ]
 
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
+        rc, _, stderr, reason = await run_subprocess_cancellable(
+            cmd, timeout_sec=120.0, cancel_event=cancel_event
         )
-        try:
-            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=120.0)
-        except asyncio.TimeoutError as exc:
-            await _terminate_timed_out_proc(proc)
-            raise RuntimeError("Timeout FFmpeg lors du rendu portrait Lip Sync") from exc
+        if reason == "timeout":
+            raise RuntimeError("Timeout FFmpeg lors du rendu portrait Lip Sync")
         out_ok = await asyncio.to_thread(
             lambda: out_tmp.is_file() and out_tmp.stat().st_size > 0
         )
-        if proc.returncode != 0 or not out_ok:
+        if rc != 0 or not out_ok:
             err_msg = stderr.decode("utf-8", errors="replace")[:300]
             raise RuntimeError(f"Échec du rendu portrait Lip Sync : {err_msg}")
 
