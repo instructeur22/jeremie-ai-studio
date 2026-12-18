@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import math
+import os
 import shutil
 import uuid
 from pathlib import Path
@@ -15,10 +17,21 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.api.routes_characters import compile_character_mentions
-from app.api.routes_crud import get_json_store, get_media_store, verify_trusted_origin
+from app.api.routes_crud import (
+    _resolve_existing_file,
+    get_json_store,
+    get_media_store,
+    verify_trusted_origin,
+)
 from app.api.routes_models import get_worker_gateway
-from app.config import CHARACTERS_FILE, GENERATIONS_FILE, UPLOADS_DIR
-from app.models.domain import GenerationParameters, GenerationReferences
+from app.config import CHARACTERS_FILE, GENERATIONS_FILE, PROJECTS_FILE, UPLOADS_DIR
+from app.models.domain import (
+    Generation,
+    GenerationParameters,
+    GenerationReferences,
+    Project,
+    TaskStatus,
+)
 from app.services.audio_weaver import extract_dialogues
 from app.services.contract_engine import ContractEngine, get_contract_engine
 from app.services.story_director import (
@@ -27,8 +40,11 @@ from app.services.story_director import (
     parse_explicit_script_segments,
 )
 from app.services.task_orchestrator import GenerationCreateRequest, TaskOrchestrator
+from app.services.video_frames import extract_video_thumbnail
+from app.services.video_postprocess import concat_video_segments_ffmpeg, probe_video_info
 from app.services.worker_gateway import WorkerGateway
 from app.storage.json_store import JSONDocumentStore
+from app.storage.media_store import MediaFileStore
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +69,7 @@ class TimelinePlanRequest(BaseModel):
 
 class WorkloadEstimateRequest(BaseModel):
     prompt: str = Field(default="", description="Prompt utilisateur")
-    modelId: str = Field(default="minimax-h3", description="Modèle cible")
+    modelId: str = Field(default="ltx-2.5", description="Modèle cible")
     type: str = Field(
         default="video", description="Type de média (video, image, upscale, lip_sync)"
     )
@@ -73,7 +89,7 @@ class AngleMatrixRequest(BaseModel):
         ),
         description="Instruction de conservation du sujet",
     )
-    modelId: str = Field(default="qwen-image-2.1", description="Modèle d'image/angle local")
+    modelId: str = Field(default="flux-2-klein-9b", description="Modèle d'image/angle local")
     aspectRatio: str = Field(default="16:9", description="Ratio d'aspect")
     resolution: str = Field(default="1024x1024", description="Résolution")
     projectId: str | None = None
@@ -81,6 +97,17 @@ class AngleMatrixRequest(BaseModel):
 
 class ExtractFrameRequest(BaseModel):
     generationId: str = Field(..., description="Identifiant de la génération vidéo")
+
+
+class ConcatGenerationsRequest(BaseModel):
+    generationIds: list[str] = Field(
+        ...,
+        min_length=2,
+        description="Liste ordonnée d'identifiants de générations vidéo à assembler",
+    )
+    projectId: str | None = Field(default=None, description="Projet cible du montage final")
+    title: str | None = Field(default=None, description="Titre ou description de l'épisode")
+    aspectRatio: str = Field(default="9:16", description="Ratio d'aspect de métadonnée")
 
 
 ANGLE_ORBIT_PRESETS: list[dict[str, Any]] = [
@@ -157,7 +184,7 @@ async def estimate_workload(
 
     # 3. Calcul du nombre de plans et de la durée totale
     _, explicit_segs = parse_explicit_script_segments(prompt_text)
-    max_seg = 5.0 if "wan" in mid else 10.0
+    max_seg = 5.0 if ("wan" in mid or "ltx" in mid) else 10.0
     if mtype == "video":
         if len(explicit_segs) >= 2:
             num_segments = len(explicit_segs)
@@ -180,39 +207,79 @@ async def estimate_workload(
                 total_duration_sec = 5.0
             if not math.isfinite(total_duration_sec) or total_duration_sec <= 0:
                 total_duration_sec = 5.0
-            if "wan" in mid and total_duration_sec > max_seg:
+            if ("wan" in mid or "ltx" in mid) and total_duration_sec > max_seg:
                 durs = calculate_segments_duration(total_duration_sec, max_seg)
                 num_segments = len(durs)
                 is_chained = num_segments > 1
             else:
                 num_segments = 1
                 is_chained = False
+    elif mtype == "audio":
+        dur_str = str(payload.duration or "30s").lower().replace("s", "").strip()
+        try:
+            total_duration_sec = float(dur_str)
+        except ValueError:
+            total_duration_sec = 30.0
+        if not math.isfinite(total_duration_sec) or total_duration_sec <= 0:
+            total_duration_sec = 30.0
+        num_segments = 1
+        is_chained = False
     else:
         num_segments = 1
         total_duration_sec = 1.0
         is_chained = False
 
-    # 4. Estimation Temps GPU (RTX 5000 Ada 32 Go) & VRAM
+    # 4. Estimation Temps GPU (RTX 5000 Ada 16 Go) & VRAM
     if mtype == "video":
-        if "minimax" in mid:
+        if "ltx" in mid:
+            sec_per_seg = 55.0 if (total_duration_sec >= 10.0 and num_segments == 1) else 35.0
+            vram_gb = 14.2
+        elif "minimax" in mid:
             sec_per_seg = 165.0 if total_duration_sec >= 10.0 or num_segments > 1 else 95.0
-            vram_gb = 21.8
+            vram_gb = 15.2
         elif "noctq" in mid:
             sec_per_seg = 75.0
-            vram_gb = 16.4
+            vram_gb = 13.8
+        elif "wan" in mid:
+            sec_per_seg = 55.0
+            vram_gb = 14.5
         else:
-            sec_per_seg = 90.0
-            vram_gb = 18.0
+            sec_per_seg = 70.0
+            vram_gb = 14.0
         estimated_seconds_gpu = int(round(sec_per_seg * num_segments * batch))
     elif mtype == "upscale":
-        estimated_seconds_gpu = 12 * batch
-        vram_gb = 6.5
+        if "flashvsr" in mid:
+            estimated_seconds_gpu = 8 * batch
+            vram_gb = 8.5
+        elif "seedvr2-7b" in mid or "7b" in mid:
+            estimated_seconds_gpu = 22 * batch
+            vram_gb = 13.5
+        else:
+            estimated_seconds_gpu = 12 * batch
+            vram_gb = 6.5
+    elif mtype == "audio":
+        estimated_seconds_gpu = max(6, int(round(total_duration_sec * 0.35))) * batch
+        vram_gb = 6.2
     elif mtype in {"lip_sync", "lipsync"}:
-        estimated_seconds_gpu = 35 * batch
-        vram_gb = 10.2
+        if "s2v" in mid or "wan" in mid:
+            estimated_seconds_gpu = 45 * batch
+            vram_gb = 13.8
+        else:
+            estimated_seconds_gpu = 35 * batch
+            vram_gb = 10.2
     else:
-        estimated_seconds_gpu = 18 * batch
-        vram_gb = 12.4
+        if "z-image" in mid or "z_image" in mid:
+            estimated_seconds_gpu = 10 * batch
+            vram_gb = 10.5
+        elif "klein" in mid:
+            estimated_seconds_gpu = 12 * batch
+            vram_gb = 13.2
+        elif "noctq" in mid:
+            estimated_seconds_gpu = 14 * batch
+            vram_gb = 11.2
+        else:
+            estimated_seconds_gpu = 18 * batch
+            vram_gb = 12.4
 
     return {
         "mediaType": mtype,
@@ -222,7 +289,7 @@ async def estimate_workload(
         "isChained": is_chained,
         "estimatedSecondsGpu": estimated_seconds_gpu,
         "estimatedVramGb": vram_gb,
-        "vramTotalGb": 32.0,
+        "vramTotalGb": 16.0,
         "detectedCharacters": matched_char_names,
         "detectedDialoguesCount": len(dialogues),
     }
@@ -467,6 +534,135 @@ async def get_task_status_stream(
         media_type="text/event-stream",
         headers=headers,
     )
+
+
+@router.post(
+    "/generate/concat",
+    response_model=dict[str, Any],
+    dependencies=[Depends(verify_trusted_origin)],
+)
+async def concat_generation_segments(
+    payload: ConcatGenerationsRequest,
+    store: JSONDocumentStore = Depends(get_json_store),
+    media_store: MediaFileStore = Depends(get_media_store),
+) -> dict[str, Any]:
+    """Assemble chronologiquement plusieurs plans vidéo en un épisode unique MP4."""
+    gens = await store.read_list(GENERATIONS_FILE.name)
+    projects = await store.read_list(PROJECTS_FILE.name)
+    gen_by_id = {g.get("id"): g for g in gens if isinstance(g, dict) and g.get("id")}
+    video_exts = (".mp4", ".mov", ".webm", ".mkv", ".avi")
+    storage_roots = tuple(
+        Path(p["storagePath"])
+        for p in projects
+        if isinstance(p, dict) and p.get("storagePath")
+    )
+    allowed_roots = (media_store.outputs_dir, *storage_roots)
+
+    matched_entries: list[dict[str, Any]] = []
+    source_paths: list[Path] = []
+    for gid in payload.generationIds:
+        entry = gen_by_id.get(gid)
+        if not entry or not entry.get("filePath"):
+            raise HTTPException(status_code=404, detail=f"Génération vidéo '{gid}' introuvable")
+        mtype_entry = str(entry.get("mediaType") or "").lower()
+        fpath_str = str(entry["filePath"])
+        is_video_entry = mtype_entry in {"video", "lip_sync"} or (
+            mtype_entry == "upscale" and fpath_str.lower().endswith(video_exts)
+        )
+        if not is_video_entry:
+            raise HTTPException(
+                status_code=422,
+                detail=f"La génération '{gid}' n'est pas un segment vidéo assemblable",
+            )
+        src_path = await asyncio.to_thread(_resolve_existing_file, fpath_str, allowed_roots)
+        if src_path is None:
+            raise HTTPException(
+                status_code=404, detail=f"Fichier média introuvable sur disque pour '{gid}'"
+            )
+        matched_entries.append(entry)
+        source_paths.append(src_path)
+
+    effective_project_id = payload.projectId or next(
+        (g.get("projectId") for g in matched_entries if g.get("projectId")), None
+    )
+    project_obj: Project | None = None
+    if effective_project_id:
+        proj_dict = next((p for p in projects if p.get("id") == effective_project_id), None)
+        if proj_dict:
+            project_obj = Project.model_validate(proj_dict)
+
+    try:
+        dest_dir = await asyncio.to_thread(media_store.resolve_destination_dir, project_obj)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    except (FileExistsError, NotADirectoryError) as e:
+        raise HTTPException(status_code=422, detail="storagePath inutilisable") from e
+    new_id = f"gen_{uuid.uuid4().hex[:10]}"
+    final_path = (dest_dir / f"{new_id}.mp4").resolve()
+    tmp_out = dest_dir / f".{new_id}.{uuid.uuid4().hex[:8]}.tmp.mp4"
+
+    try:
+        merged_ok = await concat_video_segments_ffmpeg(source_paths, tmp_out)
+        if not merged_ok or not await asyncio.to_thread(tmp_out.is_file):
+            raise HTTPException(status_code=500, detail="Échec de l'assemblage vidéo FFmpeg")
+        await asyncio.to_thread(os.replace, tmp_out, final_path)
+    finally:
+        with contextlib.suppress(OSError):
+            if await asyncio.to_thread(tmp_out.exists):
+                await asyncio.to_thread(tmp_out.unlink)
+
+    thumb_path = (dest_dir / "thumbnails" / f"{final_path.name}.thumb.jpg").resolve()
+    thumb_ok = await extract_video_thumbnail(final_path, thumb_path)
+    info = await probe_video_info(final_path)
+    total_dur = float(info.get("duration") or 0.0)
+    out_w, out_h = int(info.get("width") or 0), int(info.get("height") or 0)
+    if out_w > 0 and out_h > 0:
+        inferred_ratio = (
+            "9:16" if out_h > out_w else ("1:1" if out_w == out_h else "16:9")
+        )
+        long_edge = max(out_w, out_h)
+        inferred_res = "4K" if long_edge >= 3840 else ("1080p" if long_edge >= 1080 else "720p")
+    else:
+        inferred_ratio = payload.aspectRatio or "9:16"
+        inferred_res = "1080p"
+
+    title_prompt = (payload.title or "").strip() or (
+        f"Épisode assemblé ({len(source_paths)} plans) — "
+        + str(matched_entries[0].get("prompt") or "")[:120]
+    )
+    gen = Generation(
+        id=new_id,
+        status=TaskStatus.COMPLETED,
+        mediaType="video",
+        prompt=title_prompt,
+        compiledPrompt=title_prompt,
+        filePath=str(final_path),
+        thumbnailPath=str(thumb_path) if thumb_ok else None,
+        progress=100,
+        modelId="ffmpeg-concat",
+        modelName="Montage Épisode Chaîné",
+        parameters=GenerationParameters(
+            aspectRatio=inferred_ratio,
+            resolution=inferred_res,
+            duration=f"{max(1, int(round(total_dur)))}s" if total_dur > 0 else "5s",
+            seed=0,
+        ),
+        references=GenerationReferences(videoRefs=[str(p) for p in source_paths]),
+        tags=["episode-concat", "chained"],
+        projectId=effective_project_id,
+    )
+    gen_dict = gen.model_dump(mode="json")
+    async with store.lock_for(GENERATIONS_FILE.name):
+        current = await store.read_list_unlocked(GENERATIONS_FILE.name)
+        current.insert(0, gen_dict)
+        await store.write_list_unlocked(GENERATIONS_FILE.name, current)
+
+    return {
+        "generation": gen_dict,
+        "generationId": new_id,
+        "filePath": str(final_path),
+        "durationSec": total_dur,
+    }
 
 
 @router.post(
