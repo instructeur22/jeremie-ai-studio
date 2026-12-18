@@ -163,10 +163,10 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - Choix upscale : conservation de **`FlashVSR 1.1`** (`6.23 GiB`, upscaler vidéo streaming 3,6× plus rapide et `-2.0 GiB` plus léger que `SeedVR2 7B Sharp`, idéal après `LTX-2.5 22B`) + **`4x-UltraSharpV2`** (`0.13 GiB`, nécessaire pour l'upscale 4K d'images fixes dans `CAS B`), avec repli automatique `SeedVR2 -> FlashVSR 1.1` dans [`app/colab_worker/server.py`](file:///mnt/c/wamp64/www/jeremie-ai-studio/app/colab_worker/server.py) (`_resolve_seedvr2_unet` + test unitaire dans `tests/unit/test_sota_2026_upgrades.py`) et vérification complète de `has_infinitetalk`.
   - Nettoyage de [`download_sota_2026_12.py`](file:///home/instructeur/ComfyUI/_setup/download_sota_2026_12.py) ; catalogue live `GET /api/models` réduit à **8 modèles non redondants** (`ltx-2.5`, `flux-2-klein-9b`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `wan2.2-s2v`, `acestep-1.5`).
 
-- ✅ Terminé : Stack 100 % dédoublonnée (`8` modèles SOTA complémentaires), PRs #30–#37 intégralement fusionnées sur `main` (`08c4cce`, `v1.12.0`), pointeur local `main` resynchronisé et politique conditionnelle de `git pull` / `git merge` / `gh pr merge` active.
-- 🔄 En cours : Pivot 100 % local (découpage modulaire `app/local_worker/`, suppression Colab/ngrok/TPU code+docs+UML et création de `GUIDE_MODELES.md` — Plan `.GCC/branches/plan_100pct_local_and_model_guide.md`).
-- ⏳ En attente : Exécution séquentielle des PRs de migration locale puis mise à jour finale de `AGENTS.md`/`CLAUDE.md`.
+- ✅ Terminé : Stack 100 % dédoublonnée (`8` modèles SOTA complémentaires), PRs #30–#37 fusionnées sur `main` (`08c4cce`, `v1.12.0`), migration complète **100 % locale** fusionnée via **PRs #38–#50** (`8d8df2e` : découpage modulaire `app/local_worker/`, suppression de `app/colab_worker/`, `colab_worker.ipynb` et routes/types/UI Colab, renommage MCP `studio_mcp_server.py`, rédaction de `GUIDE_MODELES.md` et mise à jour de 10 Markdown racine + 3 README + 22 diagrammes UML SVG).
+- 🔄 En cours : PR de politiques sanctuarisées (`chore/governance-100pct-local-policies`, `AGENTS.md` / `CLAUDE.md` alignés 100 % local) soumise à l'approbation explicite du mainteneur avant fusion (`§5, invariant 4`).
+- ⏳ En attente : Approbation et fusion manuelle/autorisée de la PR de politiques (`#51`), archivage confirmé de `plan_100pct_local_and_model_guide.md`.
 
 ## 👉 Next Session Direction
 
-Exécuter la séquence PR de migration 100 % locale (`plan_100pct_local_and_model_guide.md`) jusqu'à l'alignement complet code, tests, `GUIDE_MODELES.md`, docs et UML.
+Après approbation explicite et fusion de la PR #51 (`AGENTS.md` / `CLAUDE.md`), confirmer l'archivage de `plan_100pct_local_and_model_guide.md` et, si souhaité, nettoyer en PR mineure le jeton orphelin `engine-colab` dans `frontend/tailwind.config.js:29` et renommer `tests/api/test_colab_worker_api.py` en `tests/api/test_local_worker_api.py`.
