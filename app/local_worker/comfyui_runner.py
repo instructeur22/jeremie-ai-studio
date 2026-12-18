@@ -135,7 +135,7 @@ async def _run_chained_video_chunks(
 
     comfy_input_dir = comfy_dir / "input"
     curr_frame = initial_frame
-    with tempfile.TemporaryDirectory(prefix=f"{tmp_prefix}_{task_id}_") as chunk_tmp:
+    with tempfile.TemporaryDirectory(prefix=f"{tmp_prefix}_") as chunk_tmp:
         chunk_tmp_dir = Path(chunk_tmp)
         chunk_paths: list[Path] = []
         total_chunks = len(chunk_durations)
