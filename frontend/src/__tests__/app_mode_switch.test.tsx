@@ -129,27 +129,26 @@ describe('App unified Studio view', () => {
     delete window.electron;
 
     vi.mocked(apiClient.getConfig).mockResolvedValue({
-      executionMode: 'colab',
+      executionMode: 'local',
       defaultStoragePath: '/workspace/storage',
-      colab: {
-        tunnelUrl: 'https://colab-proxy-abc.ngrok.app',
-        gpuName: 'NVIDIA A100-SXM4-40GB',
-        vramTotalMb: 40960,
-        vramUsedMb: 8200,
+      local: {
+        device: 'cuda',
+        threads: 8,
+        workerUrl: 'http://127.0.0.1:8190',
       },
     } as unknown as StudioConfig);
 
     vi.mocked(apiClient.getHealth).mockResolvedValue({
       status: 'ok',
-      executionMode: 'colab',
+      executionMode: 'local',
       storage: { path: '/workspace/storage', reachable: true, availableBytes: 1000000 },
       worker: {
         reachable: true,
-        executionMode: 'colab',
-        gpuName: 'NVIDIA A100-SXM4-40GB',
-        vramTotalMb: 40960,
-        vramUsedMb: 8200,
-        latencyMs: 42,
+        executionMode: 'local',
+        gpuName: 'NVIDIA RTX 5000 Ada',
+        vramTotalMb: 16384,
+        vramUsedMb: 4200,
+        latencyMs: 12,
       },
     } as unknown as HealthResponse);
 

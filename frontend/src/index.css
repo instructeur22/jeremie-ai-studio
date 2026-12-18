@@ -27,7 +27,6 @@
   --status-busy: 251 191 36;
   --status-error: 248 113 113;
   --engine-local: 52 211 153;
-  --engine-colab: 96 165 250;
   --engine-api: 129 140 248;
 }
 
@@ -54,7 +53,6 @@
   --status-busy: 245 158 11;
   --status-error: 220 38 38;
   --engine-local: 16 185 129;
-  --engine-colab: 59 130 246;
   --engine-api: 99 102 241;
 }
 

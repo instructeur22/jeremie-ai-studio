@@ -3,7 +3,7 @@
  * Miroir exact des modèles Pydantic v2 (app/models/domain.py) et des payloads de l'API.
  */
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
-export type ExecutionMode = 'colab' | 'local';
+export type ExecutionMode = 'local';
 export type MediaType = 'image' | 'video' | 'audio' | 'upscale' | 'lip_sync' | 'text';
 
 export interface CanvasAssetLayer {
@@ -118,17 +118,12 @@ export interface BrandKit {
   createdAt: string; updatedAt: string; lastUsedAt?: string | null;
 }
 
-export interface ColabConfig {
-  tunnelUrl: string; accountEmail?: string | null; lastPing?: string | null;
-  secret?: string | null;
-  gpuName?: string | null; vramTotalMb?: number | null; vramUsedMb?: number | null;
-}
 export interface LocalConfig { device: string; threads: number; workerUrl: string; }
 export interface CompilerLlmConfig { provider: string; model: string; apiKeyEnv: string; apiKey?: string | null; }
 export interface LlmProxyConfig { enabled: boolean; host: string; port: number; timeout: number; }
 
 export interface StudioConfig {
-  executionMode: ExecutionMode; colab: ColabConfig; local: LocalConfig;
+  executionMode: ExecutionMode; local: LocalConfig;
   compilerLlm: CompilerLlmConfig; defaultStoragePath: string; llmProxy: LlmProxyConfig;
 }
 

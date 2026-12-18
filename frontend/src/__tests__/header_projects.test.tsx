@@ -11,7 +11,7 @@ import type { HealthResponse, Project, StudioConfig } from '../types/studio';
 
 vi.mock('../services/apiClient', () => ({
   apiClient: {
-    getConfig: vi.fn(), switchExecutionMode: vi.fn(), updateColabUrl: vi.fn(),
+    getConfig: vi.fn(),
     getHealth: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), deleteProject: vi.fn(),
   },
 }));
@@ -152,7 +152,7 @@ describe('TopNavBar and Header Components', () => {
 
   describe('TopNavBar', () => {
     it('renders all sections without duplicate Projets drawer button', async () => {
-      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'colab' } as StudioConfig);
+      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'local' } as StudioConfig);
       vi.mocked(apiClient.getHealth).mockResolvedValue({ worker: { reachable: true } } as HealthResponse);
       render(
         <TopNavBar
@@ -171,7 +171,7 @@ describe('TopNavBar and Header Components', () => {
     });
 
     it('renders clean home header without project tools when isProjectView is false', async () => {
-      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'colab' } as StudioConfig);
+      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'local' } as StudioConfig);
       vi.mocked(apiClient.getHealth).mockResolvedValue({ worker: { reachable: true } } as HealthResponse);
       render(
         <TopNavBar
@@ -191,7 +191,7 @@ describe('TopNavBar and Header Components', () => {
     });
 
     it('invokes theme, scenebuilder, and side panel toggles with aria-pressed states', async () => {
-      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'colab' } as StudioConfig);
+      vi.mocked(apiClient.getConfig).mockResolvedValue({ executionMode: 'local' } as StudioConfig);
       vi.mocked(apiClient.getHealth).mockResolvedValue({ worker: { reachable: true } } as HealthResponse);
       const onToggleTheme = vi.fn();
       const onToggleScenebuilder = vi.fn();
