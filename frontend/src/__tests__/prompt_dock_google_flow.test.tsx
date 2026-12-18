@@ -128,11 +128,10 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
 
     fireEvent.click(pill);
 
-    // Menu should appear with Cloud API and Hybride
-    const cloudOption = await screen.findByRole('button', { name: /Option Cloud API/i });
-    fireEvent.click(cloudOption);
-
-    expect(screen.getByRole('button', { name: /Moteur: Cloud API/i })).toBeInTheDocument();
+    // Menu should expose pure local RTX engine without Cloud/Colab options
+    expect(await screen.findByText(/100% Local/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Option Cloud API/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Option Hybride/i })).not.toBeInTheDocument();
   });
 
   it('opens Agent Instructions drawer and Ingredients popover', async () => {
@@ -330,6 +329,75 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
       const payload = mockSubmit.mock.calls[0][0];
       expect(payload.references.startFrame).toBeUndefined();
       expect(payload.references.imageRefs).toEqual([]);
+    });
+  });
+
+  it('retains audio model acestep-1.5 across models reload and remixes audio without video params', async () => {
+    const mockSubmit = vi.fn().mockResolvedValue({});
+    const audioModels: ModelDefinition[] = [
+      {
+        id: 'ltx-2.5',
+        name: 'LTX-2.5 22B Distilled',
+        type: 'video',
+        badge: 'Local',
+        capabilities: { aspectRatios: ['16:9', '9:16'], resolutions: ['1080p'], durations: ['5s', '10s'] },
+      },
+      {
+        id: 'acestep-1.5',
+        name: 'ACE-Step 1.5 Turbo Music',
+        type: 'audio',
+        badge: 'Local',
+        capabilities: { aspectRatios: [], resolutions: [], durations: ['30s', '60s'] },
+      },
+    ];
+    const audioRemix: Generation = {
+      id: 'gen_audio_1',
+      status: 'completed',
+      mediaType: 'audio',
+      prompt: 'Ambient cyber noir synth',
+      modelId: 'acestep-1.5',
+      modelName: 'ACE-Step 1.5 Turbo Music',
+      parameters: { seed: 5, aspectRatio: '16:9', resolution: '1080p', duration: '30s' },
+      references: {},
+      isFavorite: false,
+      createdAt: '2026-12-17T10:00:00Z',
+    };
+
+    const { rerender } = render(
+      <FloatingPromptDock
+        models={audioModels}
+        brandKits={mockBrandKits}
+        remixContext={audioRemix}
+        onClearRemix={vi.fn()}
+        onSubmitGeneration={mockSubmit}
+      />,
+    );
+
+    const summaryPill = await screen.findByTestId('dock-summary-pill');
+    await waitFor(() => {
+      expect(summaryPill).toHaveTextContent('ACE-Step 1.5 Turbo Music');
+      expect(summaryPill).not.toHaveTextContent('1080p');
+    });
+
+    // Updating models prop must NOT overwrite the selected audio model
+    rerender(
+      <FloatingPromptDock
+        models={[...audioModels]}
+        brandKits={mockBrandKits}
+        onClearRemix={vi.fn()}
+        onSubmitGeneration={mockSubmit}
+      />,
+    );
+    expect(summaryPill).toHaveTextContent('ACE-Step 1.5 Turbo Music');
+
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    await waitFor(() => {
+      expect(mockSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelId: 'acestep-1.5',
+          type: 'audio',
+        }),
+      );
     });
   });
 });

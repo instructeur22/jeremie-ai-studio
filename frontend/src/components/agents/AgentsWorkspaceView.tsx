@@ -55,17 +55,37 @@ export interface MediaIntent {
   startFrameRef?: string;
 }
 
-function detectMediaIntent(text: string): MediaIntent | null {
+function pickAgentModel(
+  models: ModelDefinition[] | undefined,
+  mediaType: 'image' | 'video',
+  fallbackId: string,
+  fallbackName: string
+): { id: string; name: string } {
+  if (!models || models.length === 0) {
+    return { id: fallbackId, name: fallbackName };
+  }
+  const matching = models.filter((m) => m.type === mediaType);
+  const preferred =
+    mediaType === 'video'
+      ? matching.find((m) => m.id.includes('ltx'))
+      : matching.find((m) => m.id.includes('klein') || m.id.includes('z-image'));
+  const found = preferred || matching.find((m) => m.badge === 'Local') || matching[0];
+  return found ? { id: found.id, name: found.name } : { id: fallbackId, name: fallbackName };
+}
+
+function detectMediaIntent(text: string, models?: ModelDefinition[]): MediaIntent | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
+  const imgModel = pickAgentModel(models, 'image', 'noctq-v4', 'NoctQ V4 Cinema');
+  const vidModel = pickAgentModel(models, 'video', 'minimax-h3', 'MiniMax H3 Video');
 
   if (trimmed.startsWith('/image ') || trimmed.startsWith('/img ')) {
     const prompt = trimmed.replace(/^\/(?:image|img)\s+/i, '').trim();
-    return { type: 'image', modelId: 'noctq-v4', modelName: 'NoctQ V4 Cinema', prompt };
+    return { type: 'image', modelId: imgModel.id, modelName: imgModel.name, prompt };
   }
   if (trimmed.startsWith('/video ') || trimmed.startsWith('/vid ')) {
     const prompt = trimmed.replace(/^\/(?:video|vid)\s+/i, '').trim();
-    return { type: 'video', modelId: 'minimax-h3', modelName: 'MiniMax H3 Video', prompt };
+    return { type: 'video', modelId: vidModel.id, modelName: vidModel.name, prompt };
   }
   if (trimmed.startsWith('/3d ') || trimmed.startsWith('/mesh ')) {
     const prompt = trimmed.replace(/^\/(?:3d|mesh)\s+/i, '').trim();
@@ -87,8 +107,8 @@ function detectMediaIntent(text: string): MediaIntent | null {
   if (mentionsVideo && !mentionsImage) {
     return {
       type: 'video',
-      modelId: 'minimax-h3',
-      modelName: 'MiniMax H3 Video',
+      modelId: vidModel.id,
+      modelName: vidModel.name,
       prompt: trimmed,
     };
   }
@@ -96,8 +116,8 @@ function detectMediaIntent(text: string): MediaIntent | null {
   if (mentionsImage && !mentionsVideo) {
     return {
       type: 'image',
-      modelId: 'noctq-v4',
-      modelName: 'NoctQ V4 Cinema',
+      modelId: imgModel.id,
+      modelName: imgModel.name,
       prompt: trimmed,
     };
   }
@@ -108,15 +128,15 @@ function detectMediaIntent(text: string): MediaIntent | null {
     if (imgIndex !== -1 && (vidIndex === -1 || imgIndex < vidIndex)) {
       return {
         type: 'image',
-        modelId: 'noctq-v4',
-        modelName: 'NoctQ V4 Cinema',
+        modelId: imgModel.id,
+        modelName: imgModel.name,
         prompt: trimmed,
       };
     }
     return {
       type: 'video',
-      modelId: 'minimax-h3',
-      modelName: 'MiniMax H3 Video',
+      modelId: vidModel.id,
+      modelName: vidModel.name,
       prompt: trimmed,
     };
   }
@@ -188,12 +208,21 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
   });
   const abortControllerRef = useRef<AbortController | null>(null);
   const taskSubscriptionsRef = useRef<Map<string, () => void>>(new Map());
+  const waitCleanupRef = useRef<Set<() => void>>(new Set());
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const subscriptions = taskSubscriptionsRef.current;
+    const waitCleanups = waitCleanupRef.current;
     return () => {
+      isMountedRef.current = false;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
       subscriptions.forEach((unsub) => unsub());
       subscriptions.clear();
+      waitCleanups.forEach((fn) => fn());
+      waitCleanups.clear();
     };
   }, []);
 
@@ -512,7 +541,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
       return;
     }
 
-    const mediaIntent = detectMediaIntent(trimmed);
+    const mediaIntent = detectMediaIntent(trimmed, models);
     if (mediaIntent) {
       void executeMediaGeneration(mediaIntent);
       return;
@@ -541,7 +570,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          model: 'qwen-2.5-coder-32b',
+          model: models?.find((m) => m.type === 'text')?.id || 'qwen4-35b-a3b',
           messages: [
             {
               role: 'system',
@@ -706,10 +735,11 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
       prev.map((s) => (s.index === segment.index ? { ...s, status: 'running' } : s))
     );
     try {
+      const vidModel = pickAgentModel(models, 'video', 'minimax-h3', 'MiniMax H3 Video');
       const taskId = await executeMediaGeneration({
         type: 'video',
-        modelId: 'minimax-h3',
-        modelName: 'MiniMax H3 Video',
+        modelId: vidModel.id,
+        modelName: vidModel.name,
         prompt: segment.compiledPrompt,
         durationSec: segment.durationSec,
         characterIds: segment.characterIds,
@@ -732,27 +762,54 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
 
   const waitForTaskCompletion = (taskId: string, timeoutMs = 180000): Promise<TaskStatusEvent> => {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        unsub();
-        reject(new Error(`Délai d'attente dépassé pour la tâche ${taskId}`));
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let unsub: (() => void) | null = null;
+
+      const cleanup = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (unsub) {
+          unsub();
+          unsub = null;
+        }
+        waitCleanupRef.current.delete(cleanup);
+      };
+
+      const settle = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        fn();
+      };
+
+      waitCleanupRef.current.add(cleanup);
+
+      timer = setTimeout(() => {
+        settle(() => reject(new Error(`Délai d'attente dépassé pour la tâche ${taskId}`)));
       }, timeoutMs);
 
-      const unsub = apiClient.subscribeTaskStatus(
+      const maybeUnsub = apiClient.subscribeTaskStatus(
         taskId,
         (evt) => {
           if (evt.status === 'completed' || evt.status === 'failed' || evt.status === 'cancelled') {
-            clearTimeout(timer);
-            unsub();
-            if (evt.status === 'completed') resolve(evt);
-            else reject(new Error(evt.error || `Tâche terminée avec statut ${evt.status}`));
+            settle(() => {
+              if (evt.status === 'completed') resolve(evt);
+              else reject(new Error(evt.error || `Tâche terminée avec statut ${evt.status}`));
+            });
           }
         },
         (err) => {
-          clearTimeout(timer);
-          unsub();
-          reject(err);
+          settle(() => reject(err));
         }
       );
+      if (settled) {
+        maybeUnsub();
+      } else {
+        unsub = maybeUnsub;
+      }
     });
   };
 
@@ -763,6 +820,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
     let prevTaskId: string | undefined;
     try {
       for (const segment of storySegments) {
+        if (!isMountedRef.current) break;
         const taskId = await handleGeneratePlan(segment, prevTaskId);
         prevTaskId = undefined;
         if (taskId) {
@@ -771,11 +829,26 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
             prevTaskId = taskId;
           } catch (planErr) {
             console.warn('Plan terminé avec avertissement/erreur:', segment.index, planErr);
+            if (isMountedRef.current) {
+              setStorySegments((prev) =>
+                prev.map((s) => (s.index === segment.index ? { ...s, status: 'failed' } : s))
+              );
+            }
+            break;
           }
+        } else {
+          if (isMountedRef.current) {
+            setStorySegments((prev) =>
+              prev.map((s) => (s.index === segment.index ? { ...s, status: 'failed' } : s))
+            );
+          }
+          break;
         }
       }
     } finally {
-      setIsGeneratingAllPlans(false);
+      if (isMountedRef.current) {
+        setIsGeneratingAllPlans(false);
+      }
     }
   };
 
@@ -1036,37 +1109,39 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
               <button
                 type="button"
                 data-testid="quick-generate-image-btn"
-                onClick={() =>
+                onClick={() => {
+                  const imgModel = pickAgentModel(models, 'image', 'noctq-v4', 'NoctQ V4 Cinema');
                   executeMediaGeneration({
                     type: 'image',
-                    modelId: 'noctq-v4',
-                    modelName: 'NoctQ V4 Cinema',
-                    prompt: 'Composition cinématique haute fidélité NoctQ V4',
-                  })
-                }
-                title="Générer une image cinématique locale avec NoctQ V4"
+                    modelId: imgModel.id,
+                    modelName: imgModel.name,
+                    prompt: `Composition cinématique haute fidélité (${imgModel.name})`,
+                  });
+                }}
+                title="Générer une image cinématique locale"
                 className="flex items-center space-x-1.5 px-2.5 py-1 text-xs font-medium rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors shadow-xs"
               >
                 <ImageIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                <span>+ Image NoctQ V4</span>
+                <span>+ Image {models?.length ? 'Locale' : 'NoctQ V4'}</span>
               </button>
 
               <button
                 type="button"
                 data-testid="quick-generate-video-btn"
-                onClick={() =>
+                onClick={() => {
+                  const vidModel = pickAgentModel(models, 'video', 'minimax-h3', 'MiniMax H3 Video');
                   executeMediaGeneration({
                     type: 'video',
-                    modelId: 'minimax-h3',
-                    modelName: 'MiniMax H3 Video',
-                    prompt: 'Séquence vidéo cinématique 1080p MiniMax H3',
-                  })
-                }
-                title="Générer une vidéo cinématique locale avec MiniMax H3"
+                    modelId: vidModel.id,
+                    modelName: vidModel.name,
+                    prompt: `Séquence vidéo cinématique 1080p (${vidModel.name})`,
+                  });
+                }}
+                title="Générer une vidéo cinématique locale"
                 className="flex items-center space-x-1.5 px-2.5 py-1 text-xs font-medium rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-900 transition-colors shadow-xs"
               >
                 <Film className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                <span>+ Vidéo MiniMax H3</span>
+                <span>+ Vidéo {models?.length ? 'Locale' : 'MiniMax H3'}</span>
               </button>
 
               {/* Action Passerelle 6 Pôles : Génération 3D */}

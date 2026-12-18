@@ -22,7 +22,7 @@ export const AskHelpDrawer: React.FC = () => {
               <section className="space-y-2">
                 <h2 className="text-sm font-semibold text-content-primary">Foire Aux Questions</h2>
                 <p><strong>Floating Dock :</strong> Rassemble commandes, ratios, pôle et bouton générer.</p>
-                <p><strong>Colab vs Local :</strong> Déport sur GPU Cloud (Tesla T4) vs machine hôte.</p>
+                <p><strong>Exécution 100 % Locale :</strong> Inférence directe sur votre GPU RTX 5000 Ada (16 Go VRAM), ComfyUI et LM Studio locaux sans cloud ni tunnel externe.</p>
               </section>
               <section className="space-y-2">
                 <h2 className="text-sm font-semibold text-content-primary">Gestion de la VRAM</h2>

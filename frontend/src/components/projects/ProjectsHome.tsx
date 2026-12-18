@@ -37,7 +37,7 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
     title: 'Ruelle néon sous l’orage',
     mode: 'video',
     aspectRatio: '16:9',
-    modelLabel: 'Wan 2.2 I2V 14B',
+    modelLabel: 'LTX-2.5 22B Distilled',
     prompt:
       'Travelling avant lent dans une ruelle néon sous la pluie battante, reflets cyan et ambre sur les flaques, vapeur atmosphérique, 35mm anamorphique.',
     gradient: 'from-sky-900/80 via-indigo-950 to-zinc-950',
@@ -47,7 +47,7 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
     title: 'Portrait éditorial lumière dorée',
     mode: 'image',
     aspectRatio: '16:9',
-    modelLabel: 'FLUX.1 Kontext [dev]',
+    modelLabel: 'FLUX.2 [klein 9B] Q8',
     prompt:
       'Portrait cinématographique en contre-jour doré, grain pellicule 50mm f/1.4, regard intense, ombres douces et texture de peau ultra-naturelle.',
     gradient: 'from-amber-900/70 via-stone-900 to-zinc-950',
@@ -57,7 +57,7 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
     title: 'Expédition sur glacier arctique',
     mode: 'video',
     aspectRatio: '16:9',
-    modelLabel: 'Wan 2.2 I2V 14B',
+    modelLabel: 'LTX-2.5 22B Distilled',
     prompt:
       'Plan aérien drone au-dessus d’une faille glaciaire turquoise au lever du soleil, brume rasante soulevée par le vent polaire.',
     gradient: 'from-teal-900/70 via-slate-900 to-zinc-950',

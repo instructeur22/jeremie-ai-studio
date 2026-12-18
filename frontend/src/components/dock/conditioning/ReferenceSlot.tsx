@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { UploadCloud, X, Music, Video as VideoIcon } from 'lucide-react';
+import { isVideoFilePath } from '../../../services/mediaUtils';
 
 export interface ReferenceSlotProps {
   label: string;
@@ -85,10 +86,10 @@ export const ReferenceSlot: React.FC<ReferenceSlotProps> = ({
         }}
         className={`relative w-20 h-16 rounded-slot border overflow-hidden flex flex-col items-center justify-center transition-all ${
           isWarning
-            ? 'border-rose-400 bg-rose-50/50'
+            ? 'border-status-error bg-status-error/10'
             : fileUrl
-            ? 'border-studio-border bg-gray-900 shadow-sm'
-            : 'border-dashed border-gray-300 hover:border-gray-500 bg-white hover:bg-studio-subtle cursor-pointer'
+            ? 'border-border-strong bg-surface-card shadow-sm'
+            : 'border-dashed border-border-strong hover:border-content-secondary bg-surface-slot hover:bg-surface-hover cursor-pointer'
         } ${disabled ? 'opacity-40 pointer-events-none' : ''}`}
       >
         <input
@@ -103,11 +104,11 @@ export const ReferenceSlot: React.FC<ReferenceSlotProps> = ({
         {fileUrl ? (
           <>
             {mediaType === 'audio' ? (
-              <div className="flex flex-col items-center justify-center text-indigo-400">
+              <div className="flex flex-col items-center justify-center text-accent-focus">
                 <Music className="w-5 h-5" />
-                <span className="text-[9px] font-mono mt-0.5 text-gray-300">Audio</span>
+                <span className="text-[9px] font-mono mt-0.5 text-content-secondary">Audio</span>
               </div>
-            ) : mediaType === 'video' || fileUrl.endsWith('.mp4') ? (
+            ) : mediaType === 'video' || isVideoFilePath(fileUrl) ? (
               <div className="relative w-full h-full bg-black flex items-center justify-center">
                 <video src={getDisplayUrl(fileUrl)} className="w-full h-full object-cover" muted />
                 <VideoIcon className="w-4 h-4 text-white/80 absolute" />
@@ -137,9 +138,9 @@ export const ReferenceSlot: React.FC<ReferenceSlotProps> = ({
             )}
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center text-gray-400 p-1 text-center">
+          <div className="flex flex-col items-center justify-center text-content-muted p-1 text-center">
             <UploadCloud className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] font-medium leading-tight text-gray-600 line-clamp-2">
+            <span className="text-[10px] font-medium leading-tight text-content-secondary line-clamp-2">
               {label}
             </span>
           </div>

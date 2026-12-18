@@ -16,6 +16,7 @@ const CATEGORY_TABS = [
   { id: 'video', label: 'Vidéo' },
   { id: 'lip_sync', label: 'Lip sync' },
   { id: 'upscale', label: 'Upscale' },
+  { id: 'audio', label: 'Audio' },
   { id: 'text', label: 'LLM' },
 ];
 

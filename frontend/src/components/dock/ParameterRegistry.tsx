@@ -86,7 +86,7 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
   const showResolution =
     Boolean(caps?.resolutions?.length);
   const showDuration =
-    mode === 'video' && caps?.durations !== undefined;
+    (mode === 'video' || model?.type === 'audio') && caps?.durations !== undefined;
   const showAudio =
     mode === 'video' && caps?.supportsAudio === true;
   const showLipSync =
@@ -131,8 +131,8 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
         />
       )}
 
-      {/* 4b. Mouvement de caméra (mode Vidéo) */}
-      {mode === 'video' && (
+      {/* 4b. Mouvement de caméra (mode Vidéo hors modèle audio) */}
+      {mode === 'video' && model?.type !== 'audio' && (
         <CameraMotionPill
           value={parameters.cameraMotion || 'static'}
           onChange={(cameraMotion: string) => onParametersChange({ cameraMotion })}
@@ -200,14 +200,24 @@ export const ParameterRegistry: React.FC<ParameterRegistryProps> = ({
       <FineSettingsPopover
         negativePrompt={negativePrompt}
         onNegativePromptChange={onNegativePromptChange}
-        steps={mode === 'image' || mode === 'video' ? steps : undefined}
-        onStepsChange={mode === 'image' || mode === 'video' ? onStepsChange : undefined}
+        steps={model?.type !== 'audio' && (mode === 'image' || mode === 'video') ? steps : undefined}
+        onStepsChange={
+          model?.type !== 'audio' && (mode === 'image' || mode === 'video')
+            ? onStepsChange
+            : undefined
+        }
         guidanceScale={guidanceScale}
         onGuidanceScaleChange={onGuidanceScaleChange}
-        frameRate={mode === 'video' ? (parameters.frameRate ?? '48fps') : undefined}
-        frameRateOptions={mode === 'video' ? caps?.fps : undefined}
+        frameRate={
+          mode === 'video' && model?.type !== 'audio'
+            ? (parameters.frameRate ?? '48fps')
+            : undefined
+        }
+        frameRateOptions={
+          mode === 'video' && model?.type !== 'audio' ? caps?.fps : undefined
+        }
         onFrameRateChange={
-          mode === 'video'
+          mode === 'video' && model?.type !== 'audio'
             ? (frameRate: string) => onParametersChange({ frameRate })
             : undefined
         }

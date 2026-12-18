@@ -320,4 +320,40 @@ describe('ModelSelectorPopover & ParameterRegistry', () => {
     );
     expect(screen.queryByRole('group', { name: /fluidité vidéo/i })).not.toBeInTheDocument();
   });
+
+  it('ModelSelectorPopover Audio tab and ParameterRegistry duration support audio models', async () => {
+    const audioModel: ModelDefinition = {
+      id: 'acestep-1.5',
+      name: 'ACE-Step 1.5 Turbo',
+      type: 'audio',
+      capabilities: { durations: ['15s', '30s', '60s'] },
+    };
+    const onSelect = vi.fn();
+    render(
+      <ModelSelectorPopover
+        activeModel={mockModels[0]}
+        models={[...mockModels, audioModel]}
+        mode="image"
+        onSelect={onSelect}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /FLUX\.1 Dev/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Audio' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'Audio' }));
+    await waitFor(() => expect(screen.getByText('ACE-Step 1.5 Turbo')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('ACE-Step 1.5 Turbo'));
+    expect(onSelect).toHaveBeenCalledWith(audioModel);
+
+    render(
+      <ParameterRegistry
+        mode="image"
+        model={audioModel}
+        models={[audioModel]}
+        parameters={{ aspectRatio: '16:9', resolution: '1080p', seed: 7, duration: '30s' }}
+        onParametersChange={vi.fn()}
+        onModelChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /30s/i })).toBeInTheDocument();
+  });
 });

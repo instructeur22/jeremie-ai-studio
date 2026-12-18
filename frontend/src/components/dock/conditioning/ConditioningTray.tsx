@@ -29,8 +29,8 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
 
   const imageRefs = references.imageRefs ?? [];
   const videoRefs = references.videoRefs ?? [];
-  const isImageOverLimit = imageRefs.length > maxImageRefs;
-  const isVideoOverLimit = videoRefs.length > maxVideoRefs;
+  const isImageOverLimit = mode !== 'upscale' && imageRefs.length > maxImageRefs;
+  const isVideoOverLimit = mode !== 'upscale' && videoRefs.length > maxVideoRefs;
   const isOverLimit = isImageOverLimit || isVideoOverLimit;
 
   const canAddImage = imageRefs.length < maxImageRefs;
@@ -39,8 +39,36 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
   const ingredientAccept = canAddVideo ? (canAddImage ? 'image/*,video/*' : 'video/*') : 'image/*';
 
   const createdUrlsRef = useRef<Set<string>>(new Set());
+  const cancelledBlobUrlsRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
+  const slotSeqRef = useRef<Record<string, number>>({});
   const latestRefsRef = useRef(references);
   latestRefsRef.current = references;
+
+  const bumpSlotSeq = (slotKey: string): number => {
+    const next = (slotSeqRef.current[slotKey] || 0) + 1;
+    slotSeqRef.current[slotKey] = next;
+    return next;
+  };
+
+  const revokeBlobUrl = (url: string) => {
+    if (createdUrlsRef.current.has(url)) {
+      try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      createdUrlsRef.current.delete(url);
+    }
+  };
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    const urls = createdUrlsRef.current;
+    return () => {
+      isMountedRef.current = false;
+      urls.forEach((url) => {
+        try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+      });
+      urls.clear();
+    };
+  }, []);
 
   const isUrlReferenced = (url: string, refs: GenerationReferences) => {
     if (refs.startFrame === url || refs.endFrame === url || refs.upscaleSource === url) return true;
@@ -92,16 +120,27 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
     createdUrlsRef.current.add(blobUrl);
 
     if (slotType === 'startFrame') {
+      const seq = bumpSlotSeq('startFrame');
       updateReferences({ ...latestRefsRef.current, startFrame: blobUrl });
       apiClient.uploadFile(file).then((res) => {
+        if (!isMountedRef.current || slotSeqRef.current.startFrame !== seq) {
+          revokeBlobUrl(blobUrl);
+          return;
+        }
         updateReferences({ ...latestRefsRef.current, startFrame: res.filePath });
       }).catch((e) => console.warn('Erreur téléversement startFrame:', e));
     } else if (slotType === 'endFrame') {
+      const seq = bumpSlotSeq('endFrame');
       updateReferences({ ...latestRefsRef.current, endFrame: blobUrl });
       apiClient.uploadFile(file).then((res) => {
+        if (!isMountedRef.current || slotSeqRef.current.endFrame !== seq) {
+          revokeBlobUrl(blobUrl);
+          return;
+        }
         updateReferences({ ...latestRefsRef.current, endFrame: res.filePath });
       }).catch((e) => console.warn('Erreur téléversement endFrame:', e));
     } else if (slotType === 'upscaleSource') {
+      const seq = bumpSlotSeq('upscaleSource');
       const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
       updateReferences({
         ...latestRefsRef.current,
@@ -110,6 +149,10 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
         upscaleSourceFilename: file.name,
       });
       apiClient.uploadFile(file).then((res) => {
+        if (!isMountedRef.current || slotSeqRef.current.upscaleSource !== seq) {
+          revokeBlobUrl(blobUrl);
+          return;
+        }
         updateReferences({
           ...latestRefsRef.current,
           upscaleSource: res.filePath,
@@ -120,29 +163,42 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
         console.warn('Erreur téléversement média source:', e);
       });
     } else if (slotType === 'lipSyncImage') {
+      const seq = bumpSlotSeq('lipSyncImage');
       const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv|avi)$/i.test(file.name);
       if (isVideo) {
         updateReferences({ ...latestRefsRef.current, videoRefs: [blobUrl], imageRefs: [] });
         apiClient.uploadFile(file).then((res) => {
+          if (!isMountedRef.current || slotSeqRef.current.lipSyncImage !== seq) {
+            revokeBlobUrl(blobUrl);
+            return;
+          }
           updateReferences({ ...latestRefsRef.current, videoRefs: [res.filePath], imageRefs: [] });
         }).catch((e) => console.warn('Erreur téléversement lipSyncVideo:', e));
       } else {
         updateReferences({ ...latestRefsRef.current, imageRefs: [blobUrl], videoRefs: [] });
         apiClient.uploadFile(file).then((res) => {
+          if (!isMountedRef.current || slotSeqRef.current.lipSyncImage !== seq) {
+            revokeBlobUrl(blobUrl);
+            return;
+          }
           updateReferences({ ...latestRefsRef.current, imageRefs: [res.filePath], videoRefs: [] });
         }).catch((e) => console.warn('Erreur téléversement lipSyncImage:', e));
       }
     } else if (slotType === 'lipSyncAudio') {
+      const seq = bumpSlotSeq('lipSyncAudio');
       updateReferences({ ...latestRefsRef.current, audioRefs: [blobUrl] });
       apiClient.uploadFile(file).then((res) => {
+        if (!isMountedRef.current || slotSeqRef.current.lipSyncAudio !== seq) {
+          revokeBlobUrl(blobUrl);
+          return;
+        }
         updateReferences({ ...latestRefsRef.current, audioRefs: [res.filePath] });
       }).catch((e) => console.warn('Erreur téléversement lipSyncAudio:', e));
     } else if (slotType === 'ingredient') {
       const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
       if (isVideo) {
         if (!supportsVideoRef || (latestRefsRef.current.videoRefs || []).length >= maxVideoRefs) {
-          try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ }
-          createdUrlsRef.current.delete(blobUrl);
+          revokeBlobUrl(blobUrl);
           return;
         }
         updateReferences({
@@ -150,21 +206,25 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
           videoRefs: [...(latestRefsRef.current.videoRefs || []), blobUrl],
         });
         apiClient.uploadFile(file).then((res) => {
+          if (!isMountedRef.current || cancelledBlobUrlsRef.current.has(blobUrl)) {
+            cancelledBlobUrlsRef.current.delete(blobUrl);
+            revokeBlobUrl(blobUrl);
+            return;
+          }
           const cur = latestRefsRef.current;
           const currentVideoRefs = cur.videoRefs || [];
-          const nextList = currentVideoRefs.map((u) => (u === blobUrl ? res.filePath : u));
-          if (!nextList.includes(res.filePath) && !currentVideoRefs.includes(res.filePath)) {
-            nextList.push(res.filePath);
+          if (!currentVideoRefs.includes(blobUrl)) {
+            revokeBlobUrl(blobUrl);
+            return;
           }
           updateReferences({
             ...cur,
-            videoRefs: nextList,
+            videoRefs: currentVideoRefs.map((u) => (u === blobUrl ? res.filePath : u)),
           });
         }).catch((e) => console.warn('Erreur téléversement ingrédient vidéo:', e));
       } else {
         if ((latestRefsRef.current.imageRefs || []).length >= maxImageRefs) {
-          try { URL.revokeObjectURL(blobUrl); } catch { /* ignore */ }
-          createdUrlsRef.current.delete(blobUrl);
+          revokeBlobUrl(blobUrl);
           return;
         }
         updateReferences({
@@ -172,15 +232,20 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
           imageRefs: [...(latestRefsRef.current.imageRefs || []), blobUrl],
         });
         apiClient.uploadFile(file).then((res) => {
+          if (!isMountedRef.current || cancelledBlobUrlsRef.current.has(blobUrl)) {
+            cancelledBlobUrlsRef.current.delete(blobUrl);
+            revokeBlobUrl(blobUrl);
+            return;
+          }
           const cur = latestRefsRef.current;
           const currentImageRefs = cur.imageRefs || [];
-          const nextList = currentImageRefs.map((u) => (u === blobUrl ? res.filePath : u));
-          if (!nextList.includes(res.filePath) && !currentImageRefs.includes(res.filePath)) {
-            nextList.push(res.filePath);
+          if (!currentImageRefs.includes(blobUrl)) {
+            revokeBlobUrl(blobUrl);
+            return;
           }
           updateReferences({
             ...cur,
-            imageRefs: nextList,
+            imageRefs: currentImageRefs.map((u) => (u === blobUrl ? res.filePath : u)),
           });
         }).catch((e) => console.warn('Erreur téléversement ingrédient image:', e));
       }
@@ -189,6 +254,10 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
 
   const removeIngredient = (idx: number, isVideo: boolean) => {
     const cur = latestRefsRef.current;
+    const removedUrl = isVideo ? cur.videoRefs?.[idx] : cur.imageRefs?.[idx];
+    if (removedUrl && removedUrl.startsWith('blob:')) {
+      cancelledBlobUrlsRef.current.add(removedUrl);
+    }
     if (isVideo) {
       updateReferences({ ...cur, videoRefs: (cur.videoRefs || []).filter((_, i) => i !== idx) });
     } else {
@@ -201,7 +270,7 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
   return (
     <div className="w-full flex flex-col gap-2 pt-1 pb-2">
       {isOverLimit && (
-        <div className="flex items-center gap-1.5 text-xs text-rose-600 bg-rose-50 px-3 py-1 rounded-lg border border-rose-200">
+        <div className="flex items-center gap-1.5 text-xs text-status-error bg-status-error/10 px-3 py-1 rounded-lg border border-status-error/30">
           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
           <span>
             {isVideoOverLimit && isImageOverLimit
@@ -220,14 +289,20 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
               <ReferenceSlot
                 label="Start frame" fileUrl={references.startFrame} accept="image/*"
                 onFileSelected={(f: File) => handleFileSelect('startFrame', f)}
-                onClear={() => updateReferences({ ...latestRefsRef.current, startFrame: null })}
+                onClear={() => {
+                  bumpSlotSeq('startFrame');
+                  updateReferences({ ...latestRefsRef.current, startFrame: null });
+                }}
               />
             )}
             {supportsLastFrame && (
               <ReferenceSlot
                 label="End frame" fileUrl={references.endFrame} accept="image/*"
                 onFileSelected={(f: File) => handleFileSelect('endFrame', f)}
-                onClear={() => updateReferences({ ...latestRefsRef.current, endFrame: null })}
+                onClear={() => {
+                  bumpSlotSeq('endFrame');
+                  updateReferences({ ...latestRefsRef.current, endFrame: null });
+                }}
               />
             )}
             {imageRefs.map((url, idx) => (
@@ -277,12 +352,18 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
               accept="video/*,image/*"
               badge={videoRefs[0] ? 'Vidéo' : undefined}
               onFileSelected={(f: File) => handleFileSelect('lipSyncImage', f)}
-              onClear={() => updateReferences({ ...latestRefsRef.current, videoRefs: [], imageRefs: [] })}
+              onClear={() => {
+                bumpSlotSeq('lipSyncImage');
+                updateReferences({ ...latestRefsRef.current, videoRefs: [], imageRefs: [] });
+              }}
             />
             <ReferenceSlot
               label="Voix / Audio vocal" mediaType="audio" fileUrl={references.audioRefs?.[0] || null} accept="audio/*"
               onFileSelected={(f: File) => handleFileSelect('lipSyncAudio', f)}
-              onClear={() => updateReferences({ ...latestRefsRef.current, audioRefs: [] })}
+              onClear={() => {
+                bumpSlotSeq('lipSyncAudio');
+                updateReferences({ ...latestRefsRef.current, audioRefs: [] });
+              }}
             />
           </>
         )}
@@ -292,7 +373,10 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
             label="Média source" fileUrl={references.upscaleSource}
             mediaType={references.upscaleSourceType || 'image'} accept="image/*,video/*"
             onFileSelected={(f: File) => handleFileSelect('upscaleSource', f)}
-            onClear={() => updateReferences({ ...latestRefsRef.current, upscaleSource: null, upscaleSourceType: null, upscaleSourceFilename: null })}
+            onClear={() => {
+              bumpSlotSeq('upscaleSource');
+              updateReferences({ ...latestRefsRef.current, upscaleSource: null, upscaleSourceType: null, upscaleSourceFilename: null });
+            }}
           />
         )}
       </div>

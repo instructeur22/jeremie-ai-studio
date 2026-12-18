@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
-  User, Plus, Trash2, X, Upload, Sparkles, Check, Mic, Cpu, Cloud, Shuffle, Tag, Loader2,
+  User, Plus, Trash2, X, Upload, Sparkles, Check, Mic, Cpu, Tag, Loader2,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
-import type { Character, CharacterArchetype, EnginePreference } from '../../types/studio';
+import type { Character, CharacterArchetype } from '../../types/studio';
 import {
   CHARACTER_ARCHETYPES,
   VOICE_STYLE_OPTIONS,
@@ -34,7 +34,7 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
   const [selectedArchetype, setSelectedArchetype] = useState<CharacterArchetype>('The Familiar');
   const [visualAnchors, setVisualAnchors] = useState<string[]>([]);
   const [anchorInputText, setAnchorInputText] = useState('');
-  const [enginePreference, setEnginePreference] = useState<EnginePreference>('local');
+  const enginePreference = 'local' as const;
   const [newVoiceStyle, setNewVoiceStyle] = useState('feminine_soft');
   const [uploadedImage, setUploadedImage] = useState<{ path: string; url: string } | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
@@ -464,56 +464,28 @@ export const CharactersModal: React.FC<CharactersModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   {/* Engine Preference */}
                   <div>
-                    <label className="text-[11px] font-semibold text-neutral-300 block mb-1">
-                      Préférence Moteur d'Inférence
-                    </label>
-                    <div className="grid grid-cols-3 gap-1 p-1 bg-black/40 border border-white/10 rounded-xl text-[10px]">
-                      <button
-                        type="button"
-                        onClick={() => setEnginePreference('local')}
-                        className={`py-1.5 rounded-lg font-medium transition-all flex flex-col items-center gap-0.5 ${
-                          enginePreference === 'local'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-neutral-400 hover:text-white'
-                        }`}
-                      >
+                    <span className="text-[11px] font-semibold text-neutral-300 block mb-1">
+                      Moteur d&apos;Inférence
+                    </span>
+                    <div className="p-1 bg-black/40 border border-white/10 rounded-xl text-[10px]">
+                      <div className="py-1.5 rounded-lg font-medium flex items-center justify-center gap-1.5 bg-emerald-600 text-white shadow-xs">
                         <Cpu className="w-3.5 h-3.5" />
-                        <span>Local RTX</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEnginePreference('cloud')}
-                        className={`py-1.5 rounded-lg font-medium transition-all flex flex-col items-center gap-0.5 ${
-                          enginePreference === 'cloud'
-                            ? 'bg-indigo-600 text-white shadow-xs'
-                            : 'text-neutral-400 hover:text-white'
-                        }`}
-                      >
-                        <Cloud className="w-3.5 h-3.5" />
-                        <span>Cloud API</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEnginePreference('hybrid')}
-                        className={`py-1.5 rounded-lg font-medium transition-all flex flex-col items-center gap-0.5 ${
-                          enginePreference === 'hybrid'
-                            ? 'bg-purple-600 text-white shadow-xs'
-                            : 'text-neutral-400 hover:text-white'
-                        }`}
-                      >
-                        <Shuffle className="w-3.5 h-3.5" />
-                        <span>Hybride</span>
-                      </button>
+                        <span>Local RTX 5000 Ada (100 % Local)</span>
+                      </div>
                     </div>
                   </div>
 
                   {/* Voice Profile */}
                   <div>
-                    <label className="text-[11px] font-semibold text-neutral-300 block mb-1 flex items-center gap-1">
+                    <label
+                      htmlFor="char-voice-profile-select"
+                      className="text-[11px] font-semibold text-neutral-300 block mb-1 flex items-center gap-1"
+                    >
                       <Mic className="w-3.5 h-3.5 text-indigo-400" />
                       Profil vocal (Audio Weaver)
                     </label>
                     <select
+                      id="char-voice-profile-select"
                       value={newVoiceStyle}
                       onChange={(e) => setNewVoiceStyle(e.target.value)}
                       aria-label="Profil vocal"
