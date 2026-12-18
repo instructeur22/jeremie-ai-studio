@@ -126,13 +126,23 @@ async def _get_bionic_endpoint() -> tuple[str | None, list[str]]:
             try:
                 r = await client.get(f"{base}/models")
                 if r.status_code == 200:
-                    data = r.json().get("data") or []
-                    models = [
-                        m["id"]
-                        for m in data
-                        if isinstance(m, dict) and isinstance(m.get("id"), str) and m.get("id")
-                    ]
-                    return base, models
+                    payload = r.json()
+                    data = payload.get("data") if isinstance(payload, dict) else None
+                    if not isinstance(data, list) or not data:
+                        continue
+                    models: list[str] = []
+                    valid_listing = True
+                    for item in data:
+                        if (
+                            not isinstance(item, dict)
+                            or not isinstance(item.get("id"), str)
+                            or not item["id"].strip()
+                        ):
+                            valid_listing = False
+                            break
+                        models.append(item["id"])
+                    if valid_listing and models:
+                        return base, models
             except Exception as exc:
                 logger.debug("Bionic non joignable sur %s: %s", base, exc)
     return None, []

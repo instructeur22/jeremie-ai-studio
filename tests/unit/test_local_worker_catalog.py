@@ -85,16 +85,31 @@ async def test_get_bionic_endpoint_success_gateway_and_failure(
             calls.append(url)
             if "127.0.0.1" in url:
                 raise OSError("down")
-            return _Resp(
-                200,
-                {"data": [{"id": "qwen4"}, {"id": ""}, "bad", {"no_id": True}]},
-            )
+            return _Resp(200, {"data": [{"id": "qwen4"}]})
 
     monkeypatch.setattr(catalog.httpx, "AsyncClient", _ClientGatewayHit)
     base, models = await catalog._get_bionic_endpoint()
     assert base == "http://192.168.1.254:1235/v1"
     assert models == ["qwen4"]
     assert any("192.168.1.254:1235" in u for u in calls)
+
+    class _ClientLoopbackNullFallsBack(_ClientGatewayHit):
+        async def get(self, url: str) -> _Resp:
+            if "127.0.0.1" in url:
+                return _Resp(200, {"data": None})
+            return _Resp(200, {"data": [{"id": "qwen4"}]})
+
+    monkeypatch.setattr(catalog.httpx, "AsyncClient", _ClientLoopbackNullFallsBack)
+    assert await catalog._get_bionic_endpoint() == ("http://192.168.1.254:1235/v1", ["qwen4"])
+
+    class _ClientMixedMalformedFallsBack(_ClientGatewayHit):
+        async def get(self, url: str) -> _Resp:
+            if "127.0.0.1" in url:
+                return _Resp(200, {"data": [{"id": "qwen4"}, {"no_id": True}]})
+            return _Resp(200, {"data": [{"id": "qwen4"}]})
+
+    monkeypatch.setattr(catalog.httpx, "AsyncClient", _ClientMixedMalformedFallsBack)
+    assert await catalog._get_bionic_endpoint() == ("http://192.168.1.254:1235/v1", ["qwen4"])
 
     class _ClientAllDown(_ClientGatewayHit):
         async def get(self, url: str) -> _Resp:

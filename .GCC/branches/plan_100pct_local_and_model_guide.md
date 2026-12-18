@@ -20,8 +20,8 @@
 [En attente d'exécution]
 ```
 
-### Step 2: Bascule `app/local_worker/`, suppression `colab_worker.ipynb` & renommage MCP (`studio_mcp_server.py`)
-- [ ] **Action**: Supprimer `app/colab_worker/`, `colab_worker.ipynb` et `tests/unit/test_notebook_structure.py` ; renommer `scripts/colab_mcp_server.py` -> `scripts/studio_mcp_server.py` (`studio_*` dans `app/api/routes_mcp.py`) ; mettre à jour `scripts/run_local_worker.py`, `scripts/start.sh`, `scripts/stop.sh` et `app/services/lipsync_dubber.py`.
+### Step 2: Bascule `app/local_worker/`, suppression `colab_worker.ipynb`, migration imports & renommage MCP (`studio_mcp_server.py`)
+- [ ] **Action**: Mettre à jour tous les imports `app.colab_worker` vers `app.local_worker` dans les modules de tests (`test_model_swapper.py`, `test_local_worker_catalog.py`, `test_pr1_security.py`, `test_production_pipeline_fixes.py`, `test_prompt_sanitizer_and_thumbs.py`, `test_sota_2026_upgrades.py`, `test_minimax_video_steps.py`, `test_wan_t2i_and_video_fluidity.py`, `test_full_pipeline.py` et renommer `test_colab_worker_api.py` -> `test_local_worker_api.py`) ainsi que dans `scripts/run_local_worker.py` et `app/services/lipsync_dubber.py` ; supprimer `app/colab_worker/`, `colab_worker.ipynb` et `tests/unit/test_notebook_structure.py` ; renommer `scripts/colab_mcp_server.py` en `scripts/studio_mcp_server.py` (`studio_*` dans `app/api/routes_mcp.py`) et nettoyer `scripts/start.sh` / `scripts/stop.sh`.
 - [ ] **Verify**: `pytest -q tests/ && .githooks/pre-push` + redémarrage `jeremie-worker`
 - **Verification Proof**:
 ```text
@@ -29,7 +29,7 @@
 ```
 
 ### Step 3: Nettoyage Backend & Tests (suppression mode/routes Colab & tunnels)
-- [ ] **Action**: Supprimer `ExecutionMode.COLAB`, `ColabConfig`, `colabCredits`, `/api/config/colab-url`, `/api/config/execution-mode`, `X-Colab-Secret`, `COLAB_STUDIO_SECRET`, `get_colab_worker_url` dans `app/models/domain.py`, `app/config.py`, `app/services/worker_gateway.py`, `app/api/routes_config.py`, `app/api/routes_crud.py`, `app/api/routes_llm_proxy.py`, `app/services/task_orchestrator.py`, `app/services/brand_extractor.py`, `app/storage/sqlite_migrations.py`, et adapter/renommer `tests/api/test_local_worker_api.py` + tests impactés (en retirant `tests/api/test_execution_mode.py`).
+- [ ] **Action**: Supprimer `ExecutionMode.COLAB`, `ColabConfig`, `colabCredits`, `/api/config/colab-url`, `/api/config/execution-mode`, `X-Colab-Secret`, `COLAB_STUDIO_SECRET`, `get_colab_worker_url` dans `app/models/domain.py`, `app/config.py`, `app/services/worker_gateway.py`, `app/api/routes_config.py`, `app/api/routes_crud.py`, `app/api/routes_llm_proxy.py`, `app/services/task_orchestrator.py`, `app/services/brand_extractor.py`, `app/storage/sqlite_migrations.py`, et supprimer `tests/api/test_execution_mode.py` en adaptant les suites `test_crud_routes.py`, `test_health_and_models.py`, `test_llm_proxy.py`, `test_worker_gateway.py`, `test_models.py`, `test_pr1_security.py` et `test_local_worker_api.py`.
 - [ ] **Verify**: `pytest -q tests/ && ruff check . && .githooks/pre-push`
 - **Verification Proof**:
 ```text
@@ -45,8 +45,8 @@
 ```
 
 ### Step 5: Rédaction de `GUIDE_MODELES.md`, purge Colab dans la documentation & régénération UML SVG/PNG
-- [ ] **Action**: Créer `GUIDE_MODELES.md` (matrice complète besoins -> modèles pour toutes les fonctions de Jeremie AI Studio, VRAM/RAM/Disque, règles d'éviction GPU RTX 5000 Ada), mettre à jour `README.md`, `ARCHITECTURE*.md`, `SPECIFICATION*.md`, `UI_SPECIFICATION*.md`, `DESIGN_SPECIFICATION01.md`, `INTEGRATION_PLAN_V3.md`, `SECURITY.md`, `.modelisation/logiciel/README*.md`, `.modelisation/logiciel/diagrammes/*.svg` + régénération `.png`.
-- [ ] **Verify**: `grep -rniE "colab|ngrok|tunnelUrl|torch_xla" .` (zéro occurrence résiduelle hors `.GCC/` historique et chemins venv OS), vérification SVG XML + `.githooks/pre-push`.
+- [ ] **Action**: Créer `GUIDE_MODELES.md` (matrice complète besoins-modèles pour toutes les fonctions de Jeremie AI Studio, VRAM/RAM/Disque, règles d'éviction GPU RTX 5000 Ada), mettre à jour `README.md`, `ARCHITECTURE*.md`, `SPECIFICATION*.md`, `UI_SPECIFICATION*.md`, `DESIGN_SPECIFICATION01.md`, `INTEGRATION_PLAN_V3.md`, `SECURITY.md`, `.modelisation/logiciel/README*.md`, `.modelisation/logiciel/diagrammes/*.svg` + régénération `.png`.
+- [ ] **Verify**: `git grep -niE "colab|ngrok|tunnelUrl|torch_xla" -- . ':(exclude).GCC/*' ':(exclude).githooks/*' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md'` (zéro occurrence résiduelle sur les fichiers suivis modifiés en Step 5, hors chemins venv OS conservés), validation XML des `.svg` + `.githooks/pre-push`.
 - **Verification Proof**:
 ```text
 [En attente d'exécution]
@@ -54,7 +54,7 @@
 
 ### Step 6: Mise à jour finale des politiques sanctuarisées (`AGENTS.md`, `CLAUDE.md`, `.githooks/`)
 - [ ] **Action**: Ouvrir une PR dédiée alignant `AGENTS.md`, `CLAUDE.md` et `.githooks/pre-commit` (`ngrok.token` éventuel) sur l'architecture 100 % locale (soumise à approbation explicite du mainteneur avant fusion).
-- [ ] **Verify**: `diff -u AGENTS.md CLAUDE.md && .githooks/pre-push` + vérification services live `4/4 active`.
+- [ ] **Verify**: `diff -u AGENTS.md CLAUDE.md && git grep -niE "colab|ngrok|tunnelUrl|torch_xla" -- AGENTS.md CLAUDE.md && .githooks/pre-push` + vérification services live `4/4 active`.
 - **Verification Proof**:
 ```text
 [En attente d'exécution]
