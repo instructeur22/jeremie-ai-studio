@@ -53,6 +53,7 @@ async def run_subprocess_cancellable(
     *,
     timeout_sec: float,
     cancel_event: asyncio.Event | None = None,
+    cwd: Path | None = None,
 ) -> tuple[int | None, bytes, bytes, str | None]:
     """Exécute un sous-processus avec timeout strict et annulation coopérative."""
     if cancel_event is not None and cancel_event.is_set():
@@ -61,6 +62,7 @@ async def run_subprocess_cancellable(
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd,
+            cwd=str(cwd) if cwd is not None else None,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -214,6 +216,12 @@ async def probe_video_info(
         "duration": 0.0,
         "nb_frames": 0,
         "has_audio": False,
+        "width": 0,
+        "height": 0,
+        "v_codec": "",
+        "a_codec": "",
+        "sample_rate": 0,
+        "channels": 0,
     }
     if not await asyncio.to_thread(lambda: video_path.is_file() and video_path.stat().st_size > 0):
         return default_info
@@ -246,10 +254,24 @@ async def probe_video_info(
     duration = 0.0
     nb_frames = 0
     has_audio = False
+    width = 0
+    height = 0
+    v_codec = ""
+    a_codec = ""
+    sample_rate = 0
+    channels = 0
 
     for st in streams:
         ctype = st.get("codec_type")
         if ctype == "video":
+            if not v_codec:
+                v_codec = str(st.get("codec_name") or "").lower()
+            if width <= 0 or height <= 0:
+                with contextlib.suppress(TypeError, ValueError):
+                    w_val = int(st.get("width") or 0)
+                    h_val = int(st.get("height") or 0)
+                    if w_val > 0 and h_val > 0:
+                        width, height = w_val, h_val
             if fps <= 0:
                 fps = _parse_rate_fraction(st.get("avg_frame_rate")) or _parse_rate_fraction(
                     st.get("r_frame_rate")
@@ -266,6 +288,11 @@ async def probe_video_info(
                         nb_frames = parsed_frames
         elif ctype == "audio":
             has_audio = True
+            if not a_codec:
+                a_codec = str(st.get("codec_name") or "").lower()
+                with contextlib.suppress(TypeError, ValueError):
+                    sample_rate = int(st.get("sample_rate") or 0)
+                    channels = int(st.get("channels") or 0)
 
     if duration <= 0:
         fmt = data.get("format")
@@ -280,7 +307,188 @@ async def probe_video_info(
         "duration": duration,
         "nb_frames": nb_frames,
         "has_audio": has_audio,
+        "width": width,
+        "height": height,
+        "v_codec": v_codec,
+        "a_codec": a_codec,
+        "sample_rate": sample_rate,
+        "channels": channels,
     }
+
+
+async def interpolate_video_fps_rife(
+    video_path: Path,
+    target_fps: int = 48,
+    *,
+    source_info: Mapping[str, Any] | None = None,
+    timeout_sec: float = 120.0,
+    cancel_event: asyncio.Event | None = None,
+    comfy_base: str = "http://127.0.0.1:8188",
+    comfy_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Interpole la vidéo sur GPU via ComfyUI RIFE v4.26 (`RIFE_VFI_api.json`)."""
+    if target_fps <= 0:
+        return {"interpolated": False, "targetFps": target_fps, "reason": "disabled"}
+
+    base_comfy = comfy_dir or Path("/home/instructeur/ComfyUI")
+    wf_path = base_comfy / "_setup" / "RIFE_VFI_api.json"
+    ckpt_path = (
+        base_comfy
+        / "custom_nodes"
+        / "ComfyUI-Frame-Interpolation"
+        / "ckpts"
+        / "rife"
+        / "rife426.pth"
+    )
+    has_assets = await asyncio.to_thread(lambda: wf_path.is_file() and ckpt_path.is_file())
+    if not has_assets:
+        return {"interpolated": False, "targetFps": target_fps, "reason": "rife_assets_missing"}
+
+    try:
+        import httpx
+    except ImportError:
+        return {"interpolated": False, "targetFps": target_fps, "reason": "httpx_missing"}
+
+    info = dict(source_info) if source_info is not None else await probe_video_info(
+        video_path, cancel_event=cancel_event
+    )
+    src_fps = float(info.get("fps") or 0.0)
+    if src_fps <= 0 and float(info.get("duration") or 0.0) <= 0:
+        return {"interpolated": False, "targetFps": target_fps, "reason": "unreadable_source"}
+    if src_fps > 0 and src_fps >= (target_fps - 0.5):
+        return {
+            "interpolated": False,
+            "targetFps": target_fps,
+            "reason": "already_at_or_above_target",
+        }
+
+    eff_src_fps = src_fps if src_fps > 0 else 24.0
+    multiplier = max(2, min(4, math.ceil(float(target_fps) / eff_src_fps)))
+    out_fps = round(eff_src_fps * multiplier, 3)
+
+    tag = uuid.uuid4().hex[:10]
+    in_dir = base_comfy / "input"
+    await asyncio.to_thread(in_dir.mkdir, parents=True, exist_ok=True)
+    staged_name = f"rife_in_{tag}{video_path.suffix or '.mp4'}"
+    staged_path = in_dir / staged_name
+    prefix = f"video/rife_vfi_{tag}"
+
+    try:
+        async with httpx.AsyncClient(timeout=1.5) as probe_client:
+            sys_resp = await probe_client.get(f"{comfy_base}/system_stats")
+            if sys_resp.status_code != 200:
+                return {
+                    "interpolated": False,
+                    "targetFps": target_fps,
+                    "reason": "comfy_unavailable",
+                }
+    except Exception:
+        return {"interpolated": False, "targetFps": target_fps, "reason": "comfy_unavailable"}
+
+    created_outputs: list[Path] = []
+    try:
+        graph = json.loads(await asyncio.to_thread(wf_path.read_text, encoding="utf-8"))
+        if "1" in graph and isinstance(graph["1"].get("inputs"), dict):
+            graph["1"]["inputs"]["file"] = staged_name
+        if "3" in graph and isinstance(graph["3"].get("inputs"), dict):
+            graph["3"]["inputs"]["ckpt_name"] = "rife426.pth"
+            graph["3"]["inputs"]["multiplier"] = multiplier
+        if "4" in graph and isinstance(graph["4"].get("inputs"), dict):
+            graph["4"]["inputs"]["fps"] = out_fps
+            if not info.get("has_audio"):
+                graph["4"]["inputs"].pop("audio", None)
+        if "5" in graph and isinstance(graph["5"].get("inputs"), dict):
+            graph["5"]["inputs"]["filename_prefix"] = prefix
+
+        await asyncio.to_thread(shutil.copy2, video_path, staged_path)
+
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                f"{comfy_base}/prompt",
+                json={"prompt": graph, "client_id": f"rife_{tag}"},
+            )
+            if resp.status_code != 200:
+                return {
+                    "interpolated": False,
+                    "targetFps": target_fps,
+                    "reason": "rife_prompt_error",
+                }
+            pid = resp.json().get("prompt_id")
+            if not pid:
+                return {
+                    "interpolated": False,
+                    "targetFps": target_fps,
+                    "reason": "rife_no_prompt_id",
+                }
+
+            deadline = asyncio.get_running_loop().time() + timeout_sec
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    with contextlib.suppress(Exception):
+                        await client.post(f"{comfy_base}/interrupt")
+                    raise asyncio.CancelledError("RIFE VFI annulé")
+                if asyncio.get_running_loop().time() > deadline:
+                    with contextlib.suppress(Exception):
+                        await client.post(f"{comfy_base}/interrupt")
+                    return {"interpolated": False, "targetFps": target_fps, "reason": "timeout"}
+
+                hr_data: dict[str, Any] = {}
+                with contextlib.suppress(httpx.HTTPError):
+                    hr = await client.get(f"{comfy_base}/history/{pid}")
+                    if hr.status_code == 200:
+                        hr_data = hr.json()
+                hist = hr_data
+                if pid in hist:
+                    item = hist[pid]
+                    if item.get("status", {}).get("status_str") != "success":
+                        return {
+                            "interpolated": False,
+                            "targetFps": target_fps,
+                            "reason": "rife_exec_error",
+                        }
+                    comfy_out = (base_comfy / "output").resolve()
+                    out_file: Path | None = None
+                    for n_out in item.get("outputs", {}).values():
+                        for key in ("videos", "images", "gifs"):
+                            entries = n_out.get(key) or []
+                            if entries:
+                                sub = entries[0].get("subfolder", "")
+                                fname = entries[0].get("filename", "")
+                                cand = (comfy_out / sub / fname).resolve()
+                                if cand.is_relative_to(comfy_out) and await asyncio.to_thread(
+                                    cand.is_file
+                                ):
+                                    out_file = cand
+                                    created_outputs.append(cand)
+                                    break
+                        if out_file is not None:
+                            break
+                    if out_file is None:
+                        return {
+                            "interpolated": False,
+                            "targetFps": target_fps,
+                            "reason": "rife_output_missing",
+                        }
+                    await atomic_copy_replace(out_file, video_path)
+                    return {
+                        "interpolated": True,
+                        "engine": "rife426",
+                        "targetFps": target_fps,
+                        "effectiveFps": out_fps,
+                        "sourceFps": src_fps,
+                        "multiplier": multiplier,
+                    }
+                await asyncio.sleep(0.5)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.warning("Repli FFmpeg après erreur RIFE GPU : %s", exc)
+        return {"interpolated": False, "targetFps": target_fps, "reason": "rife_exception"}
+    finally:
+        await asyncio.to_thread(staged_path.unlink, missing_ok=True)
+        for p in created_outputs:
+            with contextlib.suppress(OSError):
+                await asyncio.to_thread(p.unlink, missing_ok=True)
 
 
 async def interpolate_video_fps_ffmpeg(
@@ -289,8 +497,9 @@ async def interpolate_video_fps_ffmpeg(
     *,
     timeout_sec: float = 180.0,
     cancel_event: asyncio.Event | None = None,
+    use_rife: bool | None = None,
 ) -> dict[str, Any]:
-    """Lisse la fluidité d'un clip MP4 par interpolation optique FFmpeg `minterpolate`."""
+    """Lisse la fluidité d'un clip MP4 via GPU RIFE v4.26 ou repli FFmpeg `minterpolate`."""
     if target_fps is None or target_fps <= 0:
         return {"interpolated": False, "targetFps": target_fps, "reason": "disabled"}
 
@@ -304,6 +513,25 @@ async def interpolate_video_fps_ffmpeg(
             "targetFps": target_fps,
             "reason": "already_at_or_above_target",
         }
+
+    rife_enabled = (
+        use_rife
+        if use_rife is not None
+        else (
+            not os.environ.get("PYTEST_CURRENT_TEST")
+            and not os.environ.get("JEREMIE_DISABLE_COMFY_RIFE")
+        )
+    )
+    if rife_enabled:
+        rife_res = await interpolate_video_fps_rife(
+            video_path,
+            target_fps=target_fps,
+            source_info=info,
+            timeout_sec=min(120.0, timeout_sec),
+            cancel_event=cancel_event,
+        )
+        if rife_res.get("interpolated"):
+            return rife_res
 
     ffmpeg_bin = await asyncio.to_thread(resolve_ffmpeg_bin)
     filter_expr = (
@@ -365,6 +593,51 @@ async def interpolate_video_fps_ffmpeg(
         return {"interpolated": False, "targetFps": target_fps, "reason": "ffmpeg_error"}
 
 
+async def _probe_concat_segment(
+    video_path: Path,
+    *,
+    cancel_event: asyncio.Event | None = None,
+) -> dict[str, Any]:
+    """Sonde les flux vidéo et audio d'un segment pour vérifier l'homogénéité concat."""
+    return await probe_video_info(video_path, cancel_event=cancel_event)
+
+
+def _are_segments_stream_compatible(infos: list[dict[str, Any]]) -> bool:
+    """Vérifie si les segments partagent exactement les mêmes codecs, dimensions, FPS et audio."""
+    if not infos:
+        return False
+    first = infos[0]
+    w0, h0 = int(first.get("width") or 0), int(first.get("height") or 0)
+    if w0 <= 0 or h0 <= 0:
+        return False
+    fps0 = float(first.get("fps") or 0.0)
+    if fps0 <= 0.0:
+        return False
+    v0 = str(first.get("v_codec") or "")
+    has_a0 = bool(first.get("has_audio"))
+    a0 = str(first.get("a_codec") or "")
+    sr0 = int(first.get("sample_rate") or 0)
+    ch0 = int(first.get("channels") or 0)
+    if has_a0 and (not a0 or sr0 <= 0):
+        return False
+    for inf in infos[1:]:
+        if (int(inf.get("width") or 0), int(inf.get("height") or 0)) != (w0, h0):
+            return False
+        if not v0 or str(inf.get("v_codec") or "") != v0:
+            return False
+        if abs(float(inf.get("fps") or 0.0) - fps0) > 0.05:
+            return False
+        if bool(inf.get("has_audio")) != has_a0:
+            return False
+        if has_a0 and (
+            str(inf.get("a_codec") or "") != a0
+            or int(inf.get("sample_rate") or 0) != sr0
+            or int(inf.get("channels") or 0) != ch0
+        ):
+            return False
+    return True
+
+
 async def concat_video_segments_ffmpeg(
     segment_paths: list[Path],
     output_path: Path,
@@ -372,7 +645,7 @@ async def concat_video_segments_ffmpeg(
     timeout_sec: float = 180.0,
     cancel_event: asyncio.Event | None = None,
 ) -> bool:
-    """Assemble bout à bout plusieurs segments MP4 via FFmpeg concat demuxer."""
+    """Assemble bout à bout plusieurs segments MP4 (copy si homogènes, sinon filter_complex)."""
     valid_segments = await asyncio.to_thread(
         lambda: [p.resolve() for p in segment_paths if p.is_file()]
     )
@@ -382,20 +655,124 @@ async def concat_video_segments_ffmpeg(
         await atomic_copy_replace(valid_segments[0], output_path)
         return True
 
+    infos = await asyncio.gather(
+        *(_probe_concat_segment(seg, cancel_event=cancel_event) for seg in valid_segments)
+    )
+    is_homogeneous = _are_segments_stream_compatible(infos)
+
     ffmpeg_bin = await asyncio.to_thread(resolve_ffmpeg_bin)
     with tempfile.TemporaryDirectory(prefix="video_concat_") as tmp_dir:
         tmp_path = Path(tmp_dir)
-        list_file = tmp_path / "concat_list.txt"
-        lines: list[str] = []
-        for seg in valid_segments:
-            escaped = str(seg).replace("'", "'\\''")
-            lines.append(f"file '{escaped}'")
-        await asyncio.to_thread(list_file.write_text, "\n".join(lines) + "\n", encoding="utf-8")
-
         out_mp4 = tmp_path / "concat_output.mp4"
-        for mode_args in (
-            ["-c", "copy", "-movflags", "+faststart"],
+
+        if is_homogeneous:
+            list_file = tmp_path / "concat_list.txt"
+            lines = [
+                f"file '{str(seg).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'"
+                for seg in valid_segments
+            ]
+            await asyncio.to_thread(
+                list_file.write_text, "\n".join(lines) + "\n", encoding="utf-8"
+            )
+            for mode_args in (
+                ["-c", "copy", "-movflags", "+faststart"],
+                [
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-preset",
+                    "fast",
+                    "-crf",
+                    "18",
+                    "-c:a",
+                    "aac",
+                    "-movflags",
+                    "+faststart",
+                ],
+            ):
+                await asyncio.to_thread(out_mp4.unlink, missing_ok=True)
+                cmd = [
+                    ffmpeg_bin,
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "0",
+                    "-i",
+                    str(list_file),
+                    *mode_args,
+                    str(out_mp4),
+                ]
+                rc, _, stderr, reason = await run_subprocess_cancellable(
+                    cmd,
+                    timeout_sec=timeout_sec,
+                    cancel_event=cancel_event,
+                )
+                if reason in {"bin_missing", "timeout"}:
+                    logger.warning("Échec concat FFmpeg : %s", reason)
+                    return False
+
+                ok = await asyncio.to_thread(
+                    lambda: out_mp4.is_file() and out_mp4.stat().st_size > 500
+                )
+                if rc == 0 and ok:
+                    await atomic_copy_replace(out_mp4, output_path)
+                    return True
+                logger.debug(
+                    "Repli concat réencodé après erreur stream copy : %s",
+                    stderr.decode("utf-8", errors="ignore")[:200],
+                )
+
+        # Normalisation filter_complex (résolutions / FPS / fréquences audio hétérogènes)
+        ref_w = next((int(inf["width"]) for inf in infos if int(inf.get("width") or 0) > 0), 1080)
+        ref_h = next((int(inf["height"]) for inf in infos if int(inf.get("height") or 0) > 0), 1920)
+        ref_w += ref_w % 2
+        ref_h += ref_h % 2
+        max_fps = max((float(inf.get("fps") or 0.0) for inf in infos), default=25.0)
+        target_fps = max(24, min(60, round(max_fps) if max_fps > 0 else 25))
+        any_audio = any(bool(inf.get("has_audio")) for inf in infos)
+
+        fc_cmd = [ffmpeg_bin, "-nostdin", "-v", "error", "-y"]
+        filter_parts: list[str] = []
+        concat_inputs: list[str] = []
+        for idx, (seg, inf) in enumerate(zip(valid_segments, infos, strict=True)):
+            fc_cmd.extend(["-i", str(seg)])
+            filter_parts.append(
+                f"[{idx}:v]fps={target_fps},"
+                f"scale={ref_w}:{ref_h}:force_original_aspect_ratio=decrease,"
+                f"pad={ref_w}:{ref_h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,"
+                f"setpts=PTS-STARTPTS[v{idx}]"
+            )
+            concat_inputs.append(f"[v{idx}]")
+            if any_audio:
+                if inf.get("has_audio"):
+                    filter_parts.append(
+                        f"[{idx}:a]aresample=48000,aformat=sample_rates=48000:"
+                        f"channel_layouts=stereo,asetpts=PTS-STARTPTS[a{idx}]"
+                    )
+                else:
+                    dur_s = max(0.2, float(inf.get("duration") or 5.0))
+                    filter_parts.append(
+                        f"anullsrc=r=48000:cl=stereo:d={dur_s:.3f}[a{idx}]"
+                    )
+                concat_inputs.append(f"[a{idx}]")
+
+        a_flag = "1" if any_audio else "0"
+        filter_parts.append(
+            f"{''.join(concat_inputs)}concat=n={len(valid_segments)}:v=1:a={a_flag}"
+            + ("[vout][aout]" if any_audio else "[vout]")
+        )
+        fc_cmd.extend(["-filter_complex", ";".join(filter_parts), "-map", "[vout]"])
+        if any_audio:
+            fc_cmd.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
+        fc_cmd.extend(
             [
+                "-r",
+                str(target_fps),
                 "-c:v",
                 "libx264",
                 "-pix_fmt",
@@ -404,45 +781,23 @@ async def concat_video_segments_ffmpeg(
                 "fast",
                 "-crf",
                 "18",
-                "-c:a",
-                "aac",
                 "-movflags",
                 "+faststart",
-            ],
-        ):
-            await asyncio.to_thread(out_mp4.unlink, missing_ok=True)
-            cmd = [
-                ffmpeg_bin,
-                "-nostdin",
-                "-v",
-                "error",
-                "-y",
-                "-f",
-                "concat",
-                "-safe",
-                "0",
-                "-i",
-                str(list_file),
-                *mode_args,
                 str(out_mp4),
             ]
-            rc, _, stderr, reason = await run_subprocess_cancellable(
-                cmd,
-                timeout_sec=timeout_sec,
-                cancel_event=cancel_event,
-            )
-            if reason in {"bin_missing", "timeout"}:
-                logger.warning("Échec concat FFmpeg : %s", reason)
-                return False
-
-            ok = await asyncio.to_thread(
-                lambda: out_mp4.is_file() and out_mp4.stat().st_size > 500
-            )
-            if rc == 0 and ok:
-                await atomic_copy_replace(out_mp4, output_path)
-                return True
-            logger.debug(
-                "Repli concat réencodé après erreur stream copy : %s",
-                stderr.decode("utf-8", errors="ignore")[:200],
-            )
+        )
+        await asyncio.to_thread(out_mp4.unlink, missing_ok=True)
+        rc, _, stderr, reason = await run_subprocess_cancellable(
+            fc_cmd, timeout_sec=timeout_sec * 2.0, cancel_event=cancel_event
+        )
+        ok = await asyncio.to_thread(
+            lambda: out_mp4.is_file() and out_mp4.stat().st_size > 500
+        )
+        if reason is None and rc == 0 and ok:
+            await atomic_copy_replace(out_mp4, output_path)
+            return True
+        logger.warning(
+            "Échec concat filter_complex : %s",
+            stderr.decode("utf-8", errors="ignore")[:240],
+        )
     return False

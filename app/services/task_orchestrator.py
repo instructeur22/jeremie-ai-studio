@@ -8,6 +8,7 @@ import dataclasses
 import json
 import logging
 import re
+import shutil
 import time
 import uuid
 from collections import defaultdict
@@ -53,7 +54,7 @@ from app.storage.media_store import MediaFileStore
 logger = logging.getLogger(__name__)
 
 _ALLOWED_SEGMENT_SUFFIXES = frozenset(
-    {".mp4", ".webm", ".mov", ".mkv", ".png", ".jpg", ".jpeg", ".webp"}
+    {".mp4", ".webm", ".mov", ".mkv", ".png", ".jpg", ".jpeg", ".webp", ".mp3", ".wav"}
 )
 
 
@@ -217,6 +218,28 @@ class TaskOrchestrator:
             )
             if char_seed and (params.seed is None or params.seed <= 0):
                 params.seed = char_seed
+            if matched_char_ids:
+                lead_char = next(
+                    (c for c in chars_raw if c.get("id") == matched_char_ids[0]),
+                    None,
+                )
+                if lead_char:
+                    if not params.characterVoiceStyle and lead_char.get("voiceStyle"):
+                        params.characterVoiceStyle = str(lead_char["voiceStyle"])
+                    if not params.characterVoiceSamplePath and lead_char.get("voiceSamplePath"):
+                        voice_uploads_dir = (
+                            self._json_store.data_dir / "uploads"
+                            if self._json_store.data_dir != DATA_DIR
+                            else UPLOADS_DIR
+                        )
+                        resolved_voice = await asyncio.to_thread(
+                            resolve_media_ref,
+                            str(lead_char["voiceSamplePath"]),
+                            all_gens_for_ref,
+                            voice_uploads_dir,
+                        )
+                        if resolved_voice:
+                            params.characterVoiceSamplePath = resolved_voice
 
             merged_user_img_refs = list(req.references.imageRefs or [])
             for ing_img in ingredient_imgs:
@@ -322,7 +345,11 @@ class TaskOrchestrator:
             first_seg_clean_prompt: str | None = None
             if is_auto_timeline:
                 director = StoryDirector()
-                max_seg_sec = 5.0 if "wan" in req.modelId.lower() else 10.0
+                max_seg_sec = (
+                    5.0
+                    if ("wan" in req.modelId.lower() or "ltx" in req.modelId.lower())
+                    else 10.0
+                )
                 script_plan = await director.plan_timeline(
                     char_prompt, max_segment_sec=max_seg_sec
                 )
@@ -351,29 +378,35 @@ class TaskOrchestrator:
                 self._task_directives[gen_id] = directives_suffix
             refs = req.references.model_copy()
             # Remplacement systématique de refs.imageRefs par le résultat compilé (même vide)
-            refs.imageRefs = [
-                resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
-                for r in compiled.image_refs
-                if r
-            ]
-            refs.videoRefs = [
-                resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
-                for r in (refs.videoRefs or [])
-                if r
-            ]
+            refs.imageRefs = await asyncio.to_thread(
+                lambda: [
+                    resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
+                    for r in compiled.image_refs
+                    if r
+                ]
+            )
+            refs.videoRefs = await asyncio.to_thread(
+                lambda: [
+                    resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
+                    for r in (refs.videoRefs or [])
+                    if r
+                ]
+            )
             for ing_vid in ingredient_vids:
                 if ing_vid not in refs.videoRefs:
                     refs.videoRefs.append(ing_vid)
-            refs.audioRefs = [
-                resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
-                for r in (refs.audioRefs or [])
-                if r
-            ]
+            refs.audioRefs = await asyncio.to_thread(
+                lambda: [
+                    resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
+                    for r in (refs.audioRefs or [])
+                    if r
+                ]
+            )
             # Chaînage inter-plans : startFrame = id/URL du plan précédent -> chemin disque.
             # Le worker en extrait la dernière image pour conditionner le plan suivant (I2V).
             if refs.startFrame:
-                refs.startFrame = resolve_media_ref(
-                    refs.startFrame, all_gens_for_ref, UPLOADS_DIR
+                refs.startFrame = await asyncio.to_thread(
+                    resolve_media_ref, refs.startFrame, all_gens_for_ref, UPLOADS_DIR
                 )
 
             for c_img in matched_char_imgs:
@@ -391,8 +424,8 @@ class TaskOrchestrator:
 
             # Résolution de la source d'upscaling
             if refs.upscaleSource:
-                refs.upscaleSource = resolve_media_ref(
-                    refs.upscaleSource, all_gens_for_ref, UPLOADS_DIR
+                refs.upscaleSource = await asyncio.to_thread(
+                    resolve_media_ref, refs.upscaleSource, all_gens_for_ref, UPLOADS_DIR
                 )
 
             seq_total = script_plan.num_segments if script_plan else None
@@ -494,23 +527,39 @@ class TaskOrchestrator:
         return None
 
     async def _link_character_sheet(self, gen: Generation, dest_file: Path) -> None:
-        """Associe la planche générée au personnage (uniquement si c'est une vraie image)."""
+        """Associe la planche générée au personnage et l'expose via /api/uploads."""
         char_tag = next((t for t in (gen.tags or []) if t.startswith("char_")), None)
         if not char_tag or not await asyncio.to_thread(is_image_path, str(dest_file)):
             return
-        with contextlib.suppress(Exception):
+
+        def _mirror_to_uploads() -> Path:
+            uploads_dir = (
+                self._json_store.data_dir / "uploads"
+                if self._json_store.data_dir != DATA_DIR
+                else UPLOADS_DIR
+            )
+            uploads_dir.mkdir(parents=True, exist_ok=True)
+            target = uploads_dir / dest_file.name
+            if dest_file.resolve() != target.resolve():
+                shutil.copy2(dest_file, target)
+            return target if target.is_file() else dest_file
+
+        try:
+            linked_path = await asyncio.to_thread(_mirror_to_uploads)
             async with self._json_store.lock_for(CHARACTERS_FILE.name):
                 chars = await self._json_store.read_list_unlocked(CHARACTERS_FILE.name)
                 for c in chars:
                     if c.get("id") != char_tag:
                         continue
-                    c["referenceImagePath"] = str(dest_file)
+                    c["referenceImagePath"] = str(linked_path)
                     if getattr(gen.parameters, "seed", None):
                         c["defaultSeed"] = gen.parameters.seed
                     c["updatedAt"] = _utc_now_iso()
                     await self._json_store.write_list_unlocked(CHARACTERS_FILE.name, chars)
-                    logger.info("Planche liée au personnage %s: %s", char_tag, dest_file)
+                    logger.info("Planche liée au personnage %s: %s", char_tag, linked_path)
                     break
+        except Exception as exc:
+            logger.warning("Liaison planche personnage %s échouée: %s", char_tag, exc)
 
     async def _persist_segment_media(
         self,
@@ -671,6 +720,8 @@ class TaskOrchestrator:
             # Timeout dynamique par segment (1200s par défaut sur GPU local)
             segment_timeout = self._task_timeout
             overall_timeout = segment_timeout * max(1, total_segs_planned)
+            if gen.mediaType == "upscale" and segment_timeout >= 30.0:
+                overall_timeout = max(overall_timeout, 5400.0)
 
             while True:
                 if cancel_evt.is_set():
@@ -935,7 +986,12 @@ class TaskOrchestrator:
                         if output_url.startswith("/files/"):
                             artifact_uri = output_url[len("/files/") :]
                         else:
-                            ext = "png" if gen.mediaType == "image" else "mp4"
+                            if gen.mediaType == "image":
+                                ext = "png"
+                            elif gen.mediaType == "audio":
+                                ext = "mp3"
+                            else:
+                                ext = "mp4"
                             artifact_uri = f"{gen_id}.{ext}"
                     media_bytes = await self._gateway.download_file(
                         artifact_uri, base_url=target_worker_url
@@ -963,6 +1019,8 @@ class TaskOrchestrator:
 
                     if artifact_uri and "." in artifact_uri:
                         ext = artifact_uri.split(".")[-1].lower()
+                    elif gen.mediaType == "audio":
+                        ext = "mp3"
                     else:
                         is_v = (
                             gen.mediaType in {"video", "lipsync"}

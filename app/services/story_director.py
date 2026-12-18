@@ -208,8 +208,8 @@ def build_chained_segment_prompt(
         "no text, subtitles, or watermarks."
     )
     audio_guard = (
-        "Audio: Continuous realistic room acoustics, authentic natural human sounds "
-        "matching physical action with consistent voice timbre, no abrupt audio cuts."
+        "Audio: Subtle realistic room acoustics and ambient environmental sound only, "
+        "zero singing, zero unscripted human speech or babbling, no abrupt audio cuts."
     )
 
     active_profiles = filter_active_character_profiles(action_prompt, char_profiles)

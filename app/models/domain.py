@@ -75,6 +75,8 @@ class GenerationParameters(DomainBase):
     agentEnabled: bool | None = None
     enginePreference: EnginePreference | None = None
     activeInstructionIds: list[str] | None = None
+    characterVoiceStyle: str | None = None
+    characterVoiceSamplePath: str | None = None
 
     @field_validator("aspectRatio")
     @classmethod
@@ -97,6 +99,18 @@ class GenerationParameters(DomainBase):
             return None
         if len(clean) > 64 or not re.match(r"^[a-z0-9_-]+$", clean):
             raise ValueError(f"Mouvement de caméra invalide : '{v}'")
+        return clean
+
+    @field_validator("characterVoiceStyle")
+    @classmethod
+    def validate_character_voice_style(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        clean = v.strip()
+        if not clean:
+            return None
+        if len(clean) > 64 or not re.match(r"^[a-zA-Z0-9_-]+$", clean):
+            raise ValueError(f"Style vocal personnage invalide : '{v}'")
         return clean
 
     def validate(self) -> bool:

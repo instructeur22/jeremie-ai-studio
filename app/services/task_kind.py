@@ -7,8 +7,26 @@ from pathlib import Path
 from typing import Any
 
 _VIDEO_TYPES = {"video", "lipsync", "lip_sync"}
-_NON_VIDEO_TYPES = {"image", "upscale", "text", "3d", "mesh_3d"}
+_AUDIO_TYPES = {"audio", "music"}
+_NON_VIDEO_TYPES = {"image", "upscale", "text", "3d", "mesh_3d", "audio", "music"}
 _VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
+
+
+def is_audio_task(
+    payload_type: str | None,
+    model_id: str | None,
+    catalog: Iterable[Mapping[str, Any]],
+) -> bool:
+    """Vrai si la tâche produit un fichier audio/musical (ex. ACE-Step 1.5)."""
+    ptype = (payload_type or "").strip().lower()
+    if ptype in _AUDIO_TYPES:
+        return True
+    if ptype in _VIDEO_TYPES or ptype in {"image", "upscale", "text", "3d", "mesh_3d"}:
+        return False
+    mid = (model_id or "").lower()
+    if any(m.get("id") == model_id and m.get("type") in _AUDIO_TYPES for m in catalog):
+        return True
+    return "acestep" in mid or "ace-step" in mid
 
 
 def is_video_task(
@@ -29,12 +47,13 @@ def is_video_task(
     mid = (model_id or "").lower()
     if any(m.get("id") == model_id and m.get("type") in _VIDEO_TYPES for m in catalog):
         return True
-    return "minimax" in mid or "wan" in mid
+    return "minimax" in mid or "wan" in mid or "ltx" in mid
 
 
 def model_has_native_audio(model_id: str | None) -> bool:
-    """Vrai si le workflow du modèle génère déjà sa propre piste audio (ex. MiniMax H3)."""
-    return "minimax" in (model_id or "").lower()
+    """Vrai si le workflow du modèle génère déjà sa propre piste audio (MiniMax H3, LTX-2.5)."""
+    mid = (model_id or "").lower()
+    return "minimax" in mid or "ltx" in mid
 
 
 def should_weave_audio(
