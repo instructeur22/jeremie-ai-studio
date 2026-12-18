@@ -271,10 +271,15 @@ def build_chained_segment_prompt(
 def parse_explicit_script_segments(prompt_text: str) -> tuple[str, list[str]]:
     """Analyse si un prompt contient déjà des plans numérotés ou horodatés."""
     # Normaliser les plans en ligne unique en lignes distinctes
+    raw_stripped = prompt_text.strip()
     norm_text = re.sub(
-        r"(?i)(?<=\S)[ \t]+(?=(?:plan|shot|segment|sc[eè]ne|clip|partie)[ \t]*\d+[ \t]*[:\-–—\.])",
-        "\n",
-        prompt_text.strip(),
+        r"(?i)\b(?:plan|shot|segment|sc[eè]ne|clip|partie)[ \t]*\d+[ \t]*[:\-–—\.]",
+        lambda m: (
+            f"\n{m.group(0)}"
+            if m.start() > 0 and raw_stripped[m.start() - 1] != "\n"
+            else m.group(0)
+        ),
+        raw_stripped,
     )
     lines = [line.strip() for line in norm_text.splitlines() if line.strip()]
     if len(lines) <= 1:
