@@ -8,7 +8,7 @@
 
   <!-- En-tête -->
   <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">03 · Topologie de déploiement hybride — Jeremie AI Studio</text>
-  <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Déploiement UML 2.5 · Poste de travail local (SPA + FastAPI + ComfyUI Headless :8188), Worker GPU Local (GPU &amp; TPU) et Cloud API</text>
+  <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Déploiement UML 2.5 · Poste de travail local (SPA + FastAPI + ComfyUI Headless :8188 + Worker :8190 + Bionic :1235)</text>
   <line x1="48" y1="82" x2="1852" y2="82" stroke="#D5DEE5" stroke-width="1.5"/>
 
   <!-- ===================================================================== -->
@@ -83,7 +83,7 @@
   <text x="655" y="596" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• models/clip/ &amp; models/vae/ (encodeurs texte T5/CLIP et décodeurs latents)</text>
   <text x="655" y="616" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• models/audio/ (SeedAudio, ACE-Step, DiffRhythm, Kokoro, MMAudio...)</text>
   <text x="655" y="636" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• models/3d/ (Hunyuan3D-2, TripoSG, TRELLIS, Step1X-3D, UniRig...)</text>
-  <text x="655" y="656" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• models/upscale_models/ &amp; models/lipsync/ (Real-ESRGAN, LatentSync...)</text>
+  <text x="655" y="656" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• models/FlashVSR/, upscale_models/4x-UltraSharpV2 &amp; models/latentsync/</text>
   <text x="640" y="682" font-family="Arial, sans-serif" font-size="11" font-style="italic" fill="#52616B">Scannés automatiquement au démarrage ou à la demande via GET /object_info</text>
 
   <!-- Note mode hybride processus -->
@@ -114,18 +114,18 @@
   <!-- Local Worker Environment -->
   <rect x="1255" y="295" width="570" height="340" rx="6" fill="#FFFFFF" stroke="#2C3E50" stroke-width="1.8"/>
   <rect x="1255" y="295" width="570" height="32" rx="6" fill="#F0F4F8" stroke="#2C3E50" stroke-width="1.2"/>
-  <text x="1540" y="316" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">«executionEnvironment» Runtime Python GPU (CUDA 12) &amp; TPU (PyTorch/XLA HBM)</text>
+  <text x="1540" y="316" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">«executionEnvironment» Runtime Python GPU (CUDA 12 · RTX 5000 Ada (PyTorch)</text>
 
   <rect x="1275" y="340" width="530" height="280" rx="5" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="1.4"/>
   <text x="1290" y="362" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1E4E5F">«artifact» app/local_worker/</text>
-  <text x="1290" y="386" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• HardwareProfiler : détection réelle VRAM (T4 16G, L4 24G, A100 40/80G) &amp; HBM TPU</text>
+  <text x="1290" y="386" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• HardwareProfiler : détection réelle VRAM (RTX 5000 Ada 15 352 MiB VRAM</text>
   <text x="1290" y="406" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• ModelSwapper Multi-Modèles LRU : éviction uniquement si free_mem &lt; model_req</text>
   <text x="1290" y="426" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Chargement dynamique des modèles de data/models.json (zéro liste codée en dur)</text>
   <text x="1290" y="446" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Montage dynamique d'adaptateurs LoRA et serveur LLM OpenAI-compatible</text>
-  <text x="1290" y="466" font-family="Arial, sans-serif" font-size="11.5" fill="#52616B">• Stockage temporaire d'artefacts (/tmp/outputs/) avant rapatriement local</text>
+  <text x="1290" y="466" font-family="Arial, sans-serif" font-size="11.5" fill="#52616B">• Écriture directe vers outputs/ ou storagePath du projet</text>
 
   <!-- ===================================================================== -->
-  <!-- NŒUD 3 : FOURNISSEURS API CLOUD EXTERNES (Mode API)                   -->
+  <!-- NŒUD 3 : FOURNISSEURS API CLOUD EXTERNES (Option future API)                   -->
   <!-- ===================================================================== -->
   <rect x="1230" y="680" width="620" height="395" rx="8" fill="#FFFBEB" stroke="#8C6418" stroke-width="2.4"/>
   <rect x="1230" y="680" width="620" height="42" rx="8" fill="#FEF3C7" stroke="#8C6418" stroke-width="1.5"/>
@@ -137,7 +137,7 @@
 
   <rect x="1275" y="780" width="530" height="60" rx="4" fill="#FFFDF5" stroke="#8C6418" stroke-width="1.2"/>
   <text x="1290" y="800" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#8C6418">«artifact» cloud_inference_api.oas</text>
-  <text x="1290" y="820" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Spécification OpenAPI d'inférence distante (Image, Vidéo, Audio, LLM)</text>
+  <text x="1290" y="820" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Spécification OpenAPI d'inférence locale (Image, Vidéo, Audio, LLM)</text>
 
   <text x="1275" y="865" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Option future API externe (non active par défaut)</text>
   <text x="1275" y="887" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Endpoints distants Image, Vidéo, Audio, Lip-Sync, Upscaling et 3D Gen</text>

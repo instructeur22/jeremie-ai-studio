@@ -136,7 +136,7 @@
 
   <rect x="1155" y="512" width="460" height="42" rx="4" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.2"/>
   <text x="1165" y="529" font-family="Arial, sans-serif" font-size="10.5" font-weight="700" fill="#6D28D9">«subcomponent» Canvas2DFallback</text>
-  <text x="1165" y="545" font-family="Arial, sans-serif" font-size="10" fill="#17212B">Fallback transparent 2D optimisé pour processeur Intel i7 / GPU intégré HD 520</text>
+  <text x="1165" y="545" font-family="Arial, sans-serif" font-size="10" fill="#17212B">Fallback transparent 2D optimisé pour processeur Intel i7 / GPU intégré fallback Canvas2D</text>
 
   <rect x="1155" y="562" width="460" height="42" rx="4" fill="#FAF5FF" stroke="#7C3AED" stroke-width="1.2"/>
   <text x="1165" y="579" font-family="Arial, sans-serif" font-size="10.5" font-weight="700" fill="#6D28D9">«subcomponent» LayerHierarchy</text>
@@ -174,7 +174,7 @@
   <!-- 3.1 WorkerGateway & LocalOrchestrator -->
   <rect x="70" y="1085" width="460" height="135" rx="6" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.6"/>
   <text x="85" y="1105" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">«component» WorkerGateway (Local)</text>
-  <text x="85" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">TaskOrchestrator &amp; Session Cloud</text>
+  <text x="85" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">TaskOrchestrator &amp; Worker Local</text>
   <text x="85" y="1145" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• WorkerGateway : routage tri-mode (Local :8190 · ComfyUI :8188)</text>
   <text x="85" y="1163" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• LocalWorker : HTTP local X-Worker-Secret &amp; gestion VRAM RTX 5000 Ada</text>
   <text x="85" y="1181" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Cycle asynchrone des tâches (pending, running, completed, failed, cancelled)</text>
@@ -185,9 +185,9 @@
   <text x="565" y="1105" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">«component» ComfyWorkflowCompiler &amp; ModelSwapperLRU</text>
   <text x="565" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">Compilateur de Graphes &amp; Cache VRAM</text>
   <text x="565" y="1145" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• ComfyWorkflowCompiler : compilation .api.json &amp; injection LoRA Loaders</text>
-  <text x="565" y="1163" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• ModelSwapperLRU : gestion de mémoire VRAM/HBM sur GPU NVIDIA &amp; TPU XLA</text>
+  <text x="565" y="1163" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• ModelSwapperLRU : gestion de mémoire VRAM sur GPU NVIDIA RTX 5000 Ada</text>
   <text x="565" y="1181" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Évite les OOM en déchargeant dynamiquement les modèles inactifs</text>
-  <text x="565" y="1199" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#166534">• Support Wan2.1, Hunyuan, TripoSR, Kokoro, SadTalker</text>
+  <text x="565" y="1199" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#166534">• Support FLUX.2, LTX-2.5, LatentSync v1.6, Wan 2.2 S2V, FlashVSR, ACE-Step</text>
 
   <!-- 3.3 OpenAIProxy, JSONStoreLock & MediaFileStore64k -->
   <rect x="70" y="1235" width="460" height="135" rx="6" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.6"/>

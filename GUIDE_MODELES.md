@@ -1,6 +1,6 @@
 # Guide de répartition des modèles — Jeremie AI Studio (100 % Local)
 
-Ce guide documente la répartition officielle des modèles IA locaux utilisés par **Jeremie AI Studio** sur la station de travail, sans aucun déport vers le cloud ni Google Colab. Toutes les tailles disque et identifiants ci-dessous correspondent à l'inventaire réel de la machine et à la détection dynamique de [`app/local_worker/catalog.py`](app/local_worker/catalog.py).
+Ce guide documente la répartition officielle des modèles IA locaux utilisés par **Jeremie AI Studio** sur la station de travail (exécution **100 % locale**). Toutes les tailles disque et identifiants ci-dessous correspondent à l'inventaire réel de la machine et à la détection dynamique de [`app/local_worker/catalog.py`](app/local_worker/catalog.py).
 
 ---
 
@@ -42,7 +42,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 
 ### 3.1. Image (`flux-2-klein-9b`)
 
-Modèle unique retenu pour éliminer toute redondance (NoctQ V4 et Z-Image-Turbo retirés du disque).
+Modèle unique retenu pour la génération et l'édition d'images.
 
 | Composant | Fichier | Taille |
 | :--- | :--- | :--- |
@@ -51,7 +51,6 @@ Modèle unique retenu pour éliminer toute redondance (NoctQ V4 et Z-Image-Turbo
 | VAE | `ComfyUI/models/vae/full_encoder_small_decoder.safetensors` | `238 Mo` |
 
 - **Capacités déclarées** : `1:1`, `16:9`, `9:16`, `4:3`, `3:4` · `1024x1024`, `1536x1024`, `1024x1536` · jusqu'à `4` images de référence · `seed` supporté.
-- **Note de compatibilité** : Si un ancien prompt cible `noctq-v4`, `z-image-turbo` ou `flux-kontext-dev`, l'interface et le catalogue n'exposent plus ces modèles tant que leurs poids ne sont pas réinstallés.
 
 ### 3.2. Vidéo & interpolation (`ltx-2.5` + `RIFE 4.26`)
 
@@ -65,11 +64,10 @@ Modèle unique retenu pour éliminer toute redondance (NoctQ V4 et Z-Image-Turbo
 | Interpolation optique | `ComfyUI/custom_nodes/ComfyUI-Frame-Interpolation/ckpts/rife/rife426.pth` | `24 Mo` |
 
 - **Capacités déclarées** : `16:9`, `9:16`, `1:1`, `4:3`, `3:4` · `720p`, `1080p` · `5s`, `10s`, `auto` · `fps` (`Same as source`, `24fps`, `48fps`, `60fps`) · jusqu'à `2` images de référence · audio natif stéréo.
-- **Remarque** : Les modèles vidéo `MiniMax H3` et `Wan 2.2 I2V` ne sont pas installés sur la station afin d'éviter la duplication avec `LTX-2.5`. La détection dans `catalog.py` ne les affiche donc pas tant que leurs poids sont absents.
 
 ### 3.3. Lip-Sync (`latentsync` & `wan2.2-s2v`)
 
-Les deux moteurs couvrent des besoins complémentaires non redondants (`InfiniteTalk` a été supprimé) :
+Les deux moteurs couvrent des besoins complémentaires non redondants :
 
 | Moteur | Cas d'usage idéal | Composants clés | Taille |
 | :--- | :--- | :--- | :--- |
@@ -113,5 +111,5 @@ Les deux moteurs couvrent des besoins complémentaires non redondants (`Infinite
    - **Étape 4 (Voix & Lip-Sync)** : `Qwen3-TTS` / `Kokoro` / `Phonon` produit les dialogues, puis `LatentSync v1.6` (doublage) ou `Wan 2.2 S2V` (avatar parlant) synchronise le visage.
    - **Étape 5 (Musique)** : `ACE-Step 1.5 Turbo` génère l'habillage musical stéréo.
    - **Étape 6 (Finition 4K)** : `FlashVSR 1.1` met à l'échelle les vidéos finales, `4x-UltraSharpV2` traite les images fixes.
-3. **Ne pas dupliquer les rôles** : Les modèles redondants ou vieillissants (`NoctQ V4`, `Z-Image-Turbo`, `MiniMax H3`, `Wan 2.2 I2V`, `InfiniteTalk`, `Huihui-Qwen3.8-27B`) ne font plus partie de la cible locale afin de préserver l'espace disque et simplifier le sélecteur de modèles.
+3. **Un seul modèle actif par rôle** : La station conserve uniquement les `8` modèles locaux complémentaires actifs dans `/api/models` (plus les modèles auxiliaires TTS/STT/RIFE/Embeddings) afin de préserver l'espace disque et simplifier le sélecteur de modèles.
 4. **Détection dynamique** : La source de vérité exécutée au démarrage du worker local reste [`app/local_worker/catalog.py`](app/local_worker/catalog.py) ; un modèle n'apparaît comme `Local` dans `/api/models` que si l'ensemble de ses poids et gabarits de workflow requis est présent sur disque.

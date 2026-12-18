@@ -204,7 +204,7 @@
   <text x="585" y="1067" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#52616B">(Proxy compatible OpenAI POST /v1/chat/completions)</text>
   <ellipse cx="1215" cy="1055" rx="220" ry="28" fill="#FFFFFF" stroke="#2C3E50" stroke-width="1.6"/>
   <text x="1215" y="1051" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#17212B">Superviser la santé VRAM et les workers</text>
-  <text x="1215" y="1067" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#52616B">(GET /api/health · télémétrie GPU/TPU &amp; /system_stats)</text>
+  <text x="1215" y="1067" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#52616B">(GET /api/health · télémétrie GPU &amp; /system_stats)</text>
 
   <!-- ===================================================================== -->
   <!-- ASSOCIATIONS ACTEURS <-> CAS D'UTILISATION (TRAITS PLEINS SANS FLÈCHE)-->

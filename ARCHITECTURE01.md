@@ -1,6 +1,6 @@
 # Architecture & Cartographie du Projet — Jeremie AI Studio
 
-> **Statut documentaire — architecture 100 % locale.** Les documents numérotés décrivent l'évolution Jeremie AI Studio. Le déport Google Colab a été intégralement supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic / LM Studio (`:1235`). Catalogue hors-ligne, LoRAs avancés, mode API externe et validation `acceptedInputTypes` restent des évolutions cibles. Voir [SPECIFICATION01.md](SPECIFICATION01.md) et [GUIDE_MODELES.md](GUIDE_MODELES.md).
+> **Statut documentaire — architecture de référence 100 % locale.** Le code actuel de **Jeremie AI Studio** exécute exclusivement le moteur `local` via `app/local_worker/` (`:8190`, `/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic / LM Studio (`:1235`). Le catalogue éditable hors-ligne, le mode API optionnel et la validation `acceptedInputTypes` sont des évolutions futures. Voir [SPECIFICATION01.md](SPECIFICATION01.md) et [GUIDE_MODELES.md](GUIDE_MODELES.md).
 
 **Catalogue cible** : le sélecteur lit uniquement `data/models.json` ; scans Local et imports custom y écrivent via `JSONDocumentStore`. Les signatures de `known_models_catalog.json` servent de gabarits en lecture seule. Voir le contrat détaillé dans [SPECIFICATION01.md](SPECIFICATION01.md).
 

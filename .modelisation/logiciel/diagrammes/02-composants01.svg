@@ -155,7 +155,7 @@
   <!-- ===================================================================== -->
   <rect x="1490" y="105" width="470" height="270" rx="8" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="2.2"/>
   <rect x="1490" y="105" width="470" height="38" rx="8" fill="#EBF3F5" stroke="#1E4E5F" stroke-width="1.5"/>
-  <text x="1725" y="129" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#123C4A">«externe» Local Worker (GPU T4 16 Go &amp; TPU)</text>
+  <text x="1725" y="129" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#123C4A">«local» Worker GPU (RTX 5000 Ada 15 352 MiB VRAM)</text>
   <rect x="1515" y="160" width="420" height="95" rx="6" fill="#FFFFFF" stroke="#2C3E50" stroke-width="1.6"/>
   <text x="1530" y="181" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">«component»</text>
   <text x="1530" y="200" font-family="Arial, sans-serif" font-size="13.5" font-weight="700" fill="#17212B">LocalInferenceServer &amp; ModelSwapper</text>

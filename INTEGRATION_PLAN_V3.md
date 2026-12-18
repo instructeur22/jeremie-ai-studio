@@ -164,14 +164,14 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 ---
 
 ### Phase 5 : Durcissement Matériel Hôte, Fallback WebGPU & Validation End-to-End
-- **Objectif** : Garantir des performances optimales sur la configuration cible de l'utilisateur (Intel Core i7-6600U @ 2.60GHz, 16 Go RAM, GPU Intel HD Graphics 520).
+- **Objectif** : Garantir des performances fluides sur la station GPU locale de référence (`NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM, `52 Gi` RAM, `Intel Core i9-13950HX`).
 - **Tâches d'ingénierie** :
   1. Profilage de l'empreinte mémoire totale hôte :
      - Electron Main (~60 Mo) + Studio View (~45 Mo) + Agents View (~120 Mo) + FastAPI (~75 Mo) + NestJS (~95 Mo) = ~395 Mo RAM sans ComfyUI ; avec ComfyUI au repos (~140 Mo supplémentaires), total estimé ~535 Mo. Ces estimations excluent les modèles chargés et doivent être mesurées sur l’ensemble des sous-processus, dont Auth et Local Service.
      - Le scénario sans ComfyUI vise le plafond de 450 Mo RAM au repos ; le scénario avec ComfyUI (~535 Mo estimés hors modèles) le dépasse et ne doit pas être déclaré conforme à ce plafond. Valider les deux scénarios séparément ; aucune mesure réelle n’est fournie ici.
   2. Validation du fallback WebGPU :
      - Détection des capacités graphiques au montage du canevas.
-     - Bascule automatique vers le moteur `Canvas2DFallback` si WebGPU n'est pas supporté par le pilote Intel HD Graphics 520, préservant 60 fps sur le manipulateur de calques.
+     - Bascule automatique vers le moteur `Canvas2DFallback` si WebGPU n'est pas disponible dans l'environnement graphique, préservant 60 fps sur le manipulateur de calques.
   3. Déport systématique des calculs lourds :
      - Modèles de diffusion vidéo et 3D strictement exécutés sur le worker GPU local (`:8190`) ou ComfyUI Headless (`:8188`), avec éviction séquentielle VRAM.
   - Parcours complet d'une session de création (Prompt Studio → LoRA → Génération locale → Bascule Agents → Rendu Canevas) avec fluidité constante et température CPU maîtrisée.
@@ -186,7 +186,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 | **Collision de ports réseau locaux** | Modéré | Faible | Détection au boot, réservation du port et publication de toute attribution de secours dans `runtimeEndpoints`. Electron, BrowserViews, sondes de santé et clients FastAPI/LLM consomment cette même configuration avant de se connecter ; aucun consommateur ne conserve le port initial. |
 | **Saturation VRAM GPU local (15 352 MiB)** | Élevé | Moyenne | Éviction séquentielle VRAM via `ModelSwapper` local (`del active_pipeline`, `gc.collect()`, `torch.cuda.empty_cache()`) ; FastAPI reste bridé à moins de 80 Mo de RAM. |
 | **Conflits d'accès concurrent à SQLite** | Faible | Faible | Mode WAL (*Write-Ahead Logging*) activé sur `.hilo/index.sqlite` ; la Gateway NestJS centralise l'accès en écriture exclusive. |
-| **Crash pilote WebGPU sur GPU Intel HD 520** | Modéré | Moyenne | Maintien du composant `Canvas2DFallback` avec détection automatique du contexte `navigator.gpu`. |
+| **Crash pilote WebGPU / contexte graphique absent** | Modéré | Moyenne | Maintien du composant `Canvas2DFallback` avec détection automatique du contexte `navigator.gpu`. |
 
 ---
 

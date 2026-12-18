@@ -245,7 +245,7 @@
 <!-- 5. SOUS-SYSTÈME WORKER GPU LOCAL -->
 <rect x="1680" y="145" width="430" height="740" rx="8" fill="#FBFCFD" stroke="#126A78" stroke-width="2"/>
 <text x="1705" y="178" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#126A78">«subsystem» Worker GPU Local</text>
-<text x="1705" y="198" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#596875">Moteur d’inférence distant PyTorch (GPU T4 16 Go VRAM)</text>
+<text x="1705" y="198" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#596875">Moteur d’inférence local PyTorch/ComfyUI (RTX 5000 Ada 15 352 MiB VRAM)</text>
 <rect x="2075" y="160" width="18" height="14" rx="0" fill="#EDF5F6" stroke="#126A78" stroke-width="1.2"/>
 <rect x="2071" y="162.5" width="6" height="3" rx="0" fill="#FFFFFF" stroke="#126A78" stroke-width="1.2"/>
 <rect x="2071" y="168.5" width="6" height="3" rx="0" fill="#FFFFFF" stroke="#126A78" stroke-width="1.2"/>
@@ -295,7 +295,7 @@
 <text x="65" y="937" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">Principes d'ingénierie et responsabilités modulaires :</text>
 <text x="65" y="958" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">• Découplage Frontend / Backend : communication asynchrone via interfaces REST/SSE et délégation du service d'inférence LLM (fournisseur local ou distant).</text>
 <text x="65" y="976" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">• Gestion documentaire et médias : JSONDocumentStore assure la persistance atomique JSON dans data/ (asyncio.Lock), tandis que MediaFileStore gère le stockage binaire dans outputs/.</text>
-<text x="65" y="993" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="400" fill="#596875">• Déport de charge GPU : l'Orchestrateur Asynchrone gère la file d'attente locale et relaie les inférences lourdes au worker distant Worker Local via HTTP local.</text>
+<text x="65" y="993" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="400" fill="#596875">• Déport de charge GPU : l'Orchestrateur Asynchrone gère la file d'attente locale et relaie les inférences lourdes au worker local Worker Local via HTTP local.</text>
 
-<text x="48" y="1060" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture logique distribuée (SPA React locale, backend FastAPI asynchrone et worker distant)</text>
+<text x="48" y="1060" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture logique distribuée (SPA React locale, backend FastAPI asynchrone et worker local)</text>
 </svg>

@@ -81,7 +81,7 @@ jeremie-ai-studio/
 │   ├── local_worker/              # Serveur d'inférence GPU local (`catalog`, `server`, `comfyui_runner`, `chat_proxy`)
 │   └── storage/                   # Gestionnaire documentaire JSON (data/) & SQLite
 │
-├── frontend/                      # [À initialiser] Application React SPA
+├── frontend/                      # Application React SPA (TypeScript strict)
 │   ├── package.json               # Dépendances Vite, React, Radix UI, Lucide, Tailwind
 │   ├── tailwind.config.js         # Configuration des tokens selon DESIGN_SPECIFICATION.md
 │   └── src/                       # Composants atomiques (Dock, ParameterRegistry, boutons isolés), hooks et types
@@ -111,7 +111,7 @@ jeremie-ai-studio/
 4. Le backend local relaie la requête au worker GPU local (`http://127.0.0.1:8190`) avec l'en-tête `X-Worker-Secret`.
 5. Le worker local exécute l'inférence asynchrone (avec éviction dynamique de VRAM si un autre modèle était chargé) et renvoie un `task_id`.
 6. L'interface locale suit l'avancement en direct via Server-Sent Events (SSE).
-7. Dès l'achèvement, le backend local télécharge automatiquement le fichier média dans son dossier de destination résolu (le répertoire dédié `storagePath` si le projet en définit un, le sous-dossier standard `outputs/projects/<id>/` par défaut, ou `outputs/YYYY-MM-DD/` hors projet) et enregistre ses métadonnées dans `data/generations.json`.
+7. Dès l'achèvement, le backend local enregistre automatiquement le fichier média dans son dossier de destination résolu (le répertoire dédié `storagePath` si le projet en définit un, le sous-dossier standard `outputs/projects/<id>/` par défaut, ou `outputs/YYYY-MM-DD/` hors projet) et persiste ses métadonnées dans `data/generations.json`.
 
 ### 3.2. Passerelle LLM Locale (`/v1/chat/completions`)
 1. L'endpoint local FastAPI reçoit les requêtes compatibles avec l'API OpenAI standard.

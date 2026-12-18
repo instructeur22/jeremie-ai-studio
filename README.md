@@ -25,7 +25,7 @@
     * 🎨 **Mode Image** : Conditionnement par référence visuelle (`Image refs`), ratios personnalisés (8:1 à 2:3), résolutions (1K, 2K, 4K), réglages de qualité et tirages multiples.
     * 🎬 **Mode Vidéo** : Plateau complet de conditionnement temporel (5 fentes : *Start frame*, *End frame*, *Image refs*, *Video refs*, *Audio refs*), durées, cadences d'images (24 à 60 fps) et bascule audio.
     * 🗣️ **Mode Lip Sync** : Synchronisation labiale guidée (visage source + piste vocale), styles d'élocution (*Stable* vs *Expressive*), ratios dédiés (16:9, 9:16, 1:1).
-    * 🔍 **Sous-modes Retouche & Upscaling** : Contraction automatique du dock pour les modèles de rehaussement de résolution (Topaz Image & Video Upscale) avec sélection du facteur d'échelle (1.25x à 4x) et de la qualité.
+    * 🔍 **Sous-modes Retouche & Upscaling** : Contraction automatique du dock pour les modèles de super-résolution locaux (`FlashVSR 1.1` vidéo 4K et `4x-UltraSharpV2` image 4K/8K) avec sélection du facteur d'échelle et de la qualité.
     * 💬 **Mode Chat LLM** : Dès la sélection d'un modèle conversationnel, l'interface bascule en messagerie fluide avec streaming Markdown mot à mot.
 
 * **Passerelle d'API Locale pour LLM** :
@@ -71,11 +71,11 @@ Le projet dispose d'une documentation technique et ergonomique complète :
 ## 🚀 Démarrage Rapide
 
 > [!NOTE]  
-> **État du projet** : Le dépôt est actuellement en phase de cadrage et de modélisation (Phase 1). Les commandes ci-dessous documentent le protocole de déploiement et de lancement prévu pour les phases d'implémentation du code (Phases 2 et 3).
+> **État du projet** : **Jeremie AI Studio** est opérationnel en exécution **100 % locale** sur la station de travail GPU (`NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM, `52 Gi` RAM) avec `4` services systemd utilisateur (`comfyui`, `jeremie-worker`, `jeremie-backend`, `jeremie-frontend`).
 
-### 1. Sur la Machine Locale (PC) — *(Prévu en Phase 2 & 3)*
+### 1. Sur la Machine Locale (Station GPU)
 
-#### A. Backend FastAPI *(Phase 2)*
+#### A. Backend FastAPI (`:8000`)
 ```bash
 # 1. Cloner le dépôt
 git clone https://github.com/instructeur22/jeremie-ai-studio.git
@@ -89,7 +89,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-#### B. Frontend React (Build de Production) *(Phase 3)*
+#### B. Frontend React (Build de Production)
 ```bash
 # 4. Installer les dépendances et compiler l'interface React
 cd frontend
@@ -130,7 +130,7 @@ jeremie-ai-studio/
 │   └── studio_mcp_server.py   # Serveur MCP local (outils `studio_*`)
 ├── ui-specifications/         # Dossier des 24 captures et maquettes de référence
 ├── data/                      # Base documentaire JSON (generations, brand_kits, projects, config)
-├── frontend/                  # Application Monopage (SPA) React + Vite (Phase 3)
+├── frontend/                  # Application Monopage (SPA) React + Vite + TypeScript
 │   ├── src/
 │   │   ├── components/        # Composants (FloatingPromptDock, MediaGrid, Popovers)
 │   │   ├── hooks/             # Abonnements SSE (useTaskProgress) et statut worker local
