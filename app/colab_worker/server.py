@@ -22,14 +22,11 @@ import json
 import logging
 import math
 import os
-import re
 import secrets
 import shutil
-import struct
 import tempfile
 import time
 import uuid
-import zlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -39,7 +36,6 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
 
 from app.local_worker.catalog import (
     AVAILABLE_MODELS,
@@ -113,16 +109,70 @@ from app.local_worker.graphs import (
 from app.local_worker.graphs import (
     split_wan_durations as split_wan_durations,
 )
+from app.local_worker.lipsync_runner import execute_lipsync_infer
+from app.local_worker.media_io import (
+    _SAFE_MEDIA_SUFFIXES as _SAFE_MEDIA_SUFFIXES,
+)
+from app.local_worker.media_io import (
+    _STUDIO_ASSETS_DIR as _STUDIO_ASSETS_DIR,
+)
+from app.local_worker.media_io import (
+    _STUDIO_OUTPUTS_DIR as _STUDIO_OUTPUTS_DIR,
+)
+from app.local_worker.media_io import (
+    _STUDIO_UPLOADS_DIR as _STUDIO_UPLOADS_DIR,
+)
+from app.local_worker.media_io import (
+    _extract_media_candidates as _extract_media_candidates,
+)
+from app.local_worker.media_io import (
+    _is_path_within_roots as _is_path_within_roots,
+)
+from app.local_worker.media_io import (
+    _resolve_allowed_media_path as _resolve_allowed_media_path,
+)
+from app.local_worker.media_io import (
+    _resolve_existing_output_file as _resolve_existing_output_file,
+)
+from app.local_worker.media_io import (
+    _resolve_safe_output_path as _resolve_safe_output_path,
+)
+from app.local_worker.media_io import (
+    _split_upscale_chunks as _split_upscale_chunks,
+)
+from app.local_worker.media_io import (
+    _write_output_bytes as _write_output_bytes,
+)
+from app.local_worker.media_io import (
+    make_valid_mp3 as make_valid_mp3,
+)
+from app.local_worker.media_io import (
+    make_valid_mp4 as make_valid_mp4,
+)
+from app.local_worker.media_io import (
+    make_valid_png as make_valid_png,
+)
 from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.schemas import (
+    ChatCancelRequest as ChatCancelRequest,
+)
+from app.local_worker.schemas import (
+    ChatCompletionRequest as ChatCompletionRequest,
+)
+from app.local_worker.schemas import (
+    ChatMessage as ChatMessage,
+)
+from app.local_worker.schemas import (
+    InferRequest as InferRequest,
+)
+from app.local_worker.schemas import (
+    SwitchModelRequest as SwitchModelRequest,
+)
 from app.services.prompt_sanitizer import sanitize_diffusion_prompt
 
 logger = logging.getLogger(__name__)
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _COMFYUI_DIR = Path(os.environ.get("COMFYUI_DIR") or (Path.home() / "ComfyUI"))
-_STUDIO_UPLOADS_DIR = Path(os.environ.get("UPLOADS_DIR") or (_REPO_ROOT / "data" / "uploads"))
-_STUDIO_OUTPUTS_DIR = Path(os.environ.get("OUTPUTS_DIR") or (_REPO_ROOT / "outputs"))
-_STUDIO_ASSETS_DIR = Path(os.environ.get("ASSETS_DIR") or (_REPO_ROOT / "assets"))
 _ALLOWED_PIPELINE_KWARGS = frozenset(
     {
         "num_inference_steps",
@@ -134,240 +184,6 @@ _ALLOWED_PIPELINE_KWARGS = frozenset(
         "clip_skip",
     }
 )
-_SAFE_MEDIA_SUFFIXES = frozenset(
-    {".mp4", ".webm", ".mov", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3"}
-)
-
-
-def _extract_media_candidates(raw_val: str | None) -> list[str]:
-    if not raw_val or not isinstance(raw_val, str):
-        return []
-    clean_val = raw_val.strip()
-    is_remote_or_empty = not clean_val or clean_val.startswith(
-        ("blob:", "http://", "https://", "data:")
-    )
-    if (
-        is_remote_or_empty
-        and "/api/uploads/" not in clean_val
-        and "/api/generations/" not in clean_val
-    ):
-        return []
-    cands: list[str] = []
-    if not clean_val.startswith(("http://", "https://")):
-        cands.append(clean_val)
-    if "/api/uploads/" in clean_val:
-        cands.append(clean_val.split("/api/uploads/", 1)[1].split("?", 1)[0])
-    if "/api/generations/" in clean_val:
-        tail = clean_val.split("/api/generations/", 1)[1].split("?", 1)[0]
-        cands.append(tail.split("/", 1)[0])
-        cands.append(tail.rsplit("/", 1)[-1])
-    return [c for c in cands if c]
-
-
-def _is_path_within_roots(path: Path, roots: list[Path]) -> bool:
-    for root in roots:
-        with contextlib.suppress(OSError):
-            if path.is_relative_to(root.resolve()):
-                return True
-    return False
-
-
-def _resolve_allowed_media_path(
-    raw_val: str | None,
-    output_dir: Path,
-    extra_candidates: tuple[str | None, ...] = (),
-    allowed_suffixes: frozenset[str] = _SAFE_MEDIA_SUFFIXES,
-    prefix_match: bool = False,
-) -> Path | None:
-    """Résout un chemin média en le confinant strictement aux répertoires autorisés."""
-    allowed_roots = [
-        output_dir,
-        _STUDIO_UPLOADS_DIR,
-        _STUDIO_OUTPUTS_DIR,
-        _STUDIO_ASSETS_DIR,
-        _COMFYUI_DIR / "input",
-        _COMFYUI_DIR / "output",
-    ]
-    all_raw = [raw_val, *extra_candidates]
-    candidates: list[str] = []
-    for item in all_raw:
-        candidates.extend(_extract_media_candidates(item))
-
-    for cand in candidates:
-        with contextlib.suppress(OSError):
-            resolved = Path(cand).resolve(strict=True)
-            if (
-                resolved.is_file()
-                and (not allowed_suffixes or resolved.suffix.lower() in allowed_suffixes)
-                and _is_path_within_roots(resolved, allowed_roots)
-            ):
-                return resolved
-
-        fname = Path(cand.replace("\\", "/").split("?", 1)[0]).name
-        if not fname or fname in {".", ".."} or any(ch in fname for ch in "*?[]"):
-            continue
-        for root in allowed_roots:
-            candidate_file = root / fname
-            with contextlib.suppress(OSError):
-                resolved_cand = candidate_file.resolve(strict=True)
-                if (
-                    resolved_cand.is_file()
-                    and (not allowed_suffixes or resolved_cand.suffix.lower() in allowed_suffixes)
-                    and _is_path_within_roots(resolved_cand, [root])
-                ):
-                    return resolved_cand
-
-        if _STUDIO_OUTPUTS_DIR.is_dir():
-            for walk_root, _, files in os.walk(_STUDIO_OUTPUTS_DIR):
-                for file_entry in files:
-                    is_match = file_entry == fname or (
-                        prefix_match
-                        and fname.startswith("gen_")
-                        and "." not in fname
-                        and file_entry.startswith(fname)
-                    )
-                    if not is_match:
-                        continue
-                    with contextlib.suppress(OSError):
-                        matched = (Path(walk_root) / file_entry).resolve(strict=True)
-                        if (
-                            matched.is_file()
-                            and (
-                                not allowed_suffixes
-                                or matched.suffix.lower() in allowed_suffixes
-                            )
-                            and _is_path_within_roots(matched, [_STUDIO_OUTPUTS_DIR])
-                        ):
-                            return matched
-    return None
-
-
-def make_valid_png(
-    width: int = 64, height: int = 64, color: tuple[int, int, int] = (30, 41, 59)
-) -> bytes:
-    """Génère un flux d'octets PNG valide et conforme à la spécification ISO/IEC 15948."""
-    png_sig = b"\x89PNG\r\n\x1a\n"
-    ihdr_data = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    ihdr_crc = struct.pack(">I", zlib.crc32(b"IHDR" + ihdr_data))
-    ihdr = struct.pack(">I", len(ihdr_data)) + b"IHDR" + ihdr_data + ihdr_crc
-    row = b"\x00" + bytes(color) * width
-    raw_data = row * height
-    idat_content = zlib.compress(raw_data)
-    idat_crc = struct.pack(">I", zlib.crc32(b"IDAT" + idat_content))
-    idat = struct.pack(">I", len(idat_content)) + b"IDAT" + idat_content + idat_crc
-    iend_crc = struct.pack(">I", zlib.crc32(b"IEND"))
-    iend = struct.pack(">I", 0) + b"IEND" + iend_crc
-    return png_sig + ihdr + idat + iend
-
-
-def make_valid_mp4() -> bytes:
-    """Génère ou charge un conteneur MP4 H.264 valide et lisible."""
-    for p in (
-        Path(__file__).resolve().parent / "sample_video.mp4",
-        Path("data/assets/sample_video.mp4"),
-    ):
-        if p.is_file():
-            return p.read_bytes()
-    ftyp = struct.pack(">I", 28) + b"ftypisom\x00\x00\x02\x00isomiso2mp41"
-    mvhd = (
-        struct.pack(">I", 108)
-        + b"mvhd"
-        + b"\x00" * 12
-        + struct.pack(">II", 1000, 1000)
-        + b"\x00" * 80
-    )
-    moov = struct.pack(">I", 8 + len(mvhd)) + b"moov" + mvhd
-    mdat = struct.pack(">I", 72) + b"mdat" + b"\x00" * 64
-    return ftyp + moov + mdat
-
-
-def make_valid_mp3() -> bytes:
-    """Génère une trame MP3 silence valide minimale (MPEG1 Layer III 128 kbps 44.1 kHz)."""
-    return (b"\xff\xfb\x90\x00" + b"\x00" * 413) * 4
-
-
-def _split_upscale_chunks(
-    src_dur: float, *, chunk_sec: float, src_fps: float, min_frames: int = 22
-) -> list[tuple[float, float]]:
-    """Découpe une vidéo en tranches régulières garantissant un minimum de frames en fin de clip."""
-    if src_dur <= 0:
-        return []
-    min_span = max(0.5, float(min_frames) / max(src_fps, 16.0))
-    n_chunks = max(1, math.ceil(src_dur / chunk_sec))
-    even_span = src_dur / n_chunks
-    while n_chunks > 1 and even_span < min_span:
-        n_chunks -= 1
-        even_span = src_dur / n_chunks
-    return [(i * even_span, even_span) for i in range(n_chunks)]
-
-
-def _resolve_safe_output_path(base_dir: Path, filename: str) -> Path:
-    """Résout et valide qu'un chemin cible reste strictement confiné dans base_dir."""
-    root = os.path.realpath(str(base_dir))
-    norm_path = os.path.realpath(os.path.join(root, filename))
-    if not norm_path.startswith(root + os.sep):
-        raise ValueError("Tentative d'écriture hors du répertoire de sortie sécurisé")
-    return Path(norm_path)
-
-
-def _write_output_bytes(target: Path, data: bytes) -> None:
-    """Écrit un flux d'octets dans un chemin de sortie préalablement validé."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-
-
-def _resolve_existing_output_file(base_dir: Path, filename: str) -> Path | None:
-    """Résout et vérifie l'existence d'un fichier confiné dans base_dir."""
-    root = os.path.realpath(str(base_dir))
-    norm_path = os.path.realpath(os.path.join(root, filename))
-    if not norm_path.startswith(root + os.sep):
-        raise HTTPException(status_code=400, detail="Chemin de fichier interdit")
-    target = Path(norm_path)
-    return target if target.is_file() else None
-
-
-class SwitchModelRequest(BaseModel):
-    modelId: str
-
-
-class InferRequest(BaseModel):
-    taskId: str | None = None
-    modelId: str
-    type: str | None = None
-    prompt: str = ""
-    negativePrompt: str | None = None
-    parameters: dict[str, Any] = Field(default_factory=dict)
-    references: dict[str, Any] = Field(default_factory=dict)
-    steps: int | None = None
-
-    @field_validator("taskId")
-    @classmethod
-    def validate_task_id(cls, v: str | None) -> str | None:
-        """Valide la structure alphanumérique de l'identifiant de tâche."""
-        if v is not None and not re.match(r"^[a-zA-Z0-9_-]+$", v):
-            raise ValueError(
-                "taskId doit contenir uniquement des caractères alphanumériques, "
-                "tirets ou underscores"
-            )
-        return v
-
-
-class ChatMessage(BaseModel):
-    role: str
-    content: str
-
-
-class ChatCompletionRequest(BaseModel):
-    model: str = "llama-3-8b-instruct"
-    messages: list[ChatMessage]
-    stream: bool = True
-    requestId: str | None = None
-    temperature: float | None = 0.7
-    max_tokens: int | None = None
-
-
-class ChatCancelRequest(BaseModel):
-    requestId: str
 
 
 def create_worker_app(
@@ -1996,152 +1812,16 @@ def create_worker_app(
         file_path: Path,
         cancel_event: asyncio.Event,
     ) -> None:
-        """Exécute un doublage vidéo ou animation portrait Lip Sync (InfiniteTalk / LatentSync)."""
-        from app.services.lipsync_dubber import (
-            dub_video_with_audio_or_speech,
-            render_portrait_lipsync_video,
-        )
-
-        tasks[task_id]["status"] = "running"
-        tasks[task_id]["progress"] = 15
-        tasks[task_id]["step"] = "Analyse des pistes média (vidéo / portrait / voix)..."
-
-        def _locate_media(raw_val: str | None) -> Path | None:
-            return _resolve_allowed_media_path(
-                raw_val, output_dir, prefix_match=True
-            )
-
-        vid_refs = payload.references.get("videoRefs") or []
-        img_refs = payload.references.get("imageRefs") or []
-        aud_refs = payload.references.get("audioRefs") or []
-        start_ref = payload.references.get("startFrame")
-
-        raw_visual = (
-            (vid_refs[0] if vid_refs else None)
-            or (img_refs[0] if img_refs else None)
-            or start_ref
-        )
-        raw_audio = aud_refs[0] if aud_refs else None
-
-        visual_file = await asyncio.to_thread(_locate_media, raw_visual)
-        audio_file = await asyncio.to_thread(_locate_media, raw_audio)
-
-        talking_style = str(payload.parameters.get("talkingStyle", "Stable"))
-        char_voice_style = (
-            str(payload.parameters.get("characterVoiceStyle")).strip()
-            if payload.parameters.get("characterVoiceStyle")
-            else None
-        )
-        raw_voice_sample = payload.parameters.get("characterVoiceSamplePath")
-        char_voice_sample = (
-            await asyncio.to_thread(
-                _resolve_allowed_media_path, str(raw_voice_sample), output_dir
-            )
-            if raw_voice_sample
-            else None
-        )
-        dur_raw = str(payload.parameters.get("duration", "5s")).replace("s", "")
-        try:
-            dur_val = float(dur_raw)
-        except ValueError:
-            dur_val = 5.0
-
-        is_visual_video = bool(
-            visual_file
-            and visual_file.suffix.lower() in {".mp4", ".mov", ".webm", ".mkv", ".avi"}
-        )
-
-        if is_visual_video and visual_file is not None:
-            tasks[task_id]["progress"] = 45
-            tasks[task_id]["step"] = (
-                f"Synchronisation labiale LatentSync sur {visual_file.name}..."
-            )
-            await dub_video_with_audio_or_speech(
-                source_video=visual_file,
-                output_video=file_path,
-                prompt_text=payload.prompt,
-                audio_source=audio_file,
-                talking_style=talking_style,
-                require_neural=not sim_mode,
-                voice_style_override=char_voice_style,
-                voice_sample_path=char_voice_sample,
-                cancel_event=cancel_event,
-            )
-            tasks[task_id]["progress"] = 100
-            tasks[task_id]["step"] = "Doublage vidéo Lip Sync terminé avec succès"
-            return
-
-        mid_ls = (payload.modelId or "").lower()
-        prefer_infinitetalk = mid_ls == "infinitetalk"
-        prefer_wan_s2v = "s2v" in mid_ls
-
-        comfy_ok = await _is_comfyui_available()
-        if comfy_ok and visual_file is not None and await asyncio.to_thread(visual_file.is_file):
-            tasks[task_id]["progress"] = 25
-            tasks[task_id]["step"] = f"Animation portrait Lip Sync ({visual_file.name})..."
-            await render_portrait_lipsync_video(
-                source_image=visual_file,
-                output_video=file_path,
-                prompt_text=payload.prompt,
-                audio_source=audio_file,
-                talking_style=talking_style,
-                duration_sec=dur_val,
-                require_neural=not sim_mode,
-                prefer_infinitetalk=prefer_infinitetalk,
-                prefer_wan_s2v=prefer_wan_s2v,
-                voice_style_override=char_voice_style,
-                voice_sample_path=char_voice_sample,
-                cancel_event=cancel_event,
-            )
-            tasks[task_id]["progress"] = 100
-            tasks[task_id]["step"] = "Animation portrait Lip Sync terminée avec succès"
-            return
-
-        if comfy_ok:
-            tasks[task_id]["progress"] = 25
-            tasks[task_id]["step"] = "Animation faciale I2V et synchronisation vocale..."
-            await _execute_comfyui_infer(
-                task_id, payload, file_path, cancel_event, skip_postprocess=True
-            )
-            if cancel_event.is_set():
-                return
-            await dub_video_with_audio_or_speech(
-                source_video=file_path,
-                output_video=file_path,
-                prompt_text=payload.prompt,
-                audio_source=audio_file,
-                talking_style=talking_style,
-                require_neural=not sim_mode,
-                voice_style_override=char_voice_style,
-                voice_sample_path=char_voice_sample,
-                cancel_event=cancel_event,
-            )
-            tasks[task_id]["progress"] = 100
-            tasks[task_id]["step"] = "Animation portrait Lip Sync terminée avec succès"
-            return
-
-        if visual_file is not None and visual_file.is_file():
-            tasks[task_id]["progress"] = 50
-            tasks[task_id]["step"] = f"Animation portrait Lip Sync ({visual_file.name})..."
-            await render_portrait_lipsync_video(
-                source_image=visual_file,
-                output_video=file_path,
-                prompt_text=payload.prompt,
-                audio_source=audio_file,
-                talking_style=talking_style,
-                duration_sec=dur_val,
-                require_neural=not sim_mode,
-                prefer_infinitetalk=prefer_infinitetalk,
-                voice_style_override=char_voice_style,
-                voice_sample_path=char_voice_sample,
-                cancel_event=cancel_event,
-            )
-            tasks[task_id]["progress"] = 100
-            tasks[task_id]["step"] = "Animation portrait Lip Sync terminée avec succès"
-            return
-
-        raise FileNotFoundError(
-            "Aucune vidéo ou image source valide trouvée pour la synchronisation labiale."
+        await execute_lipsync_infer(
+            task_id=task_id,
+            payload=payload,
+            file_path=file_path,
+            cancel_event=cancel_event,
+            output_dir=output_dir,
+            tasks=tasks,
+            sim_mode=sim_mode,
+            is_comfyui_available=_is_comfyui_available,
+            execute_comfyui_infer=_execute_comfyui_infer,
         )
 
     async def _execute_inference_task(task_id: str, payload: InferRequest) -> None:
