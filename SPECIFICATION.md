@@ -244,7 +244,7 @@ Configuration générale de l'environnement, du mode d'exécution et des liaison
 }
 ```
 * **Règle du Mode d'Exécution (`executionMode`)** :
-  * Valeur unique active : **`"local"`**. Les éventuelles valeurs héritées présentes dans d'anciens `data/config.json` sont automatiquement normalisées vers `"local"` par le validateur `coerce_local_mode` de `StudioConfig`.
+  * Valeur unique active : **`"local"`**. Toute autre valeur dans `data/config.json` est rejetée par la validation Pydantic de `StudioConfig`.
   * L'ensemble des routes (`/api/models`, `/api/models/switch`, `/api/generate/media`) s'adresse exclusivement au worker local (`app/local_worker/`).
 
 ### 4.3. Endpoints Locaux Principaux

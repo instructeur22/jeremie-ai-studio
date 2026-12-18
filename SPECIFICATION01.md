@@ -113,7 +113,7 @@ Affichées uniquement lorsque le modèle sélectionné les déclare dans `capabi
 
 ## 4. Spécifications du Moteur d'Exécution Local (`Local`, cible future `API`)
 
-**Contrat actuel** : `ExecutionMode` et `WorkerGateway` acceptent exclusivement `executionMode: "local"`. Les anciennes valeurs de configuration sont normalisées vers `"local"` par `coerce_local_mode`. Le client API externe reste une évolution future.
+**Contrat actuel** : `ExecutionMode` et `WorkerGateway` acceptent exclusivement `executionMode: "local"`. Toute autre valeur est rejetée par la validation Pydantic. Le client API externe reste une évolution future.
 
 ### 4.1. Worker GPU Local (`app/local_worker/`) & Détection Matérielle
 1. **Architecture 100 % locale sans tunnel externe** :

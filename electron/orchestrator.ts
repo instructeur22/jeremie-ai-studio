@@ -36,7 +36,6 @@ export class ElectronProcessOrchestrator {
     const homeDir = os.homedir();
     const candidates = [
       path.join(homeDir, '.venvs', 'jeremie-ai-studio', 'bin', 'python'),
-      path.join(homeDir, '.venvs', 'colab-ai-studio', 'bin', 'python'),
       path.join(this.repoRoot, '.venv', 'bin', 'python'),
       path.join(this.repoRoot, '.venv', 'Scripts', 'python.exe'),
     ];

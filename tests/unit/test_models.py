@@ -122,9 +122,6 @@ def test_project_and_configs(monkeypatch):
         and cfg.local.is_cpu_fallback()
         and cfg.get_active_endpoint() == "http://127.0.0.1:8190"
     )
-    legacy = StudioConfig.model_validate({"executionMode": "colab", "colab": {"tunnelUrl": "x"}})
-    assert legacy.executionMode == ExecutionMode.LOCAL
-
     monkeypatch.setenv("TEST_KEY", "secret-123")
     assert (
         CompilerLlmConfig(apiKeyEnv="TEST_KEY").get_api_key() == "secret-123"

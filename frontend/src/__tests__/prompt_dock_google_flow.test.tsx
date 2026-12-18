@@ -128,7 +128,7 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
 
     fireEvent.click(pill);
 
-    // Menu should expose pure local RTX engine without Cloud/Colab options
+    // Menu should expose pure local RTX engine without cloud options
     expect(await screen.findByText(/100% Local/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Option Cloud API/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Option Hybride/i })).not.toBeInTheDocument();
