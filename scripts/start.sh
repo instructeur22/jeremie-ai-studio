@@ -5,9 +5,6 @@ echo "=========================================================="
 echo "      JEREMIE AI STUDIO - DEMARRAGE DES SERVICES"
 echo "=========================================================="
 
-# 0. Arret propre des services Colab AI Studio / Omniforge s'ils occupent les ports 8190/8000/5173
-systemctl --user stop colab-frontend colab-backend colab-worker >/dev/null 2>&1 || true
-
 # 1. ComfyUI
 echo "[1/4] Verification de ComfyUI (port 8188)..."
 systemctl --user is-active comfyui >/dev/null 2>&1 || systemctl --user start comfyui || true

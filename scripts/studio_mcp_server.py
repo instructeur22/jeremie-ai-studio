@@ -15,11 +15,11 @@ import sys
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
-STUDIO_API_BASE = os.environ.get("COLAB_STUDIO_API_URL", "http://127.0.0.1:8000")
+STUDIO_API_BASE = os.environ.get("JEREMIE_STUDIO_API_URL", "http://127.0.0.1:8000")
 
 TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
-        "name": "colab_estimate_workload",
+        "name": "studio_estimate_workload",
         "description": (
             "Estime le découpage en plans (10s max), la durée totale, le temps GPU "
             "et la VRAM requise."
@@ -36,7 +36,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "colab_generate_video",
+        "name": "studio_generate_video",
         "description": "Lance une génération vidéo simple ou chaînée sur Jeremie AI Studio.",
         "inputSchema": {
             "type": "object",
@@ -54,7 +54,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "colab_generate_image",
+        "name": "studio_generate_image",
         "description": "Lance une génération d'image locale sur Jeremie AI Studio.",
         "inputSchema": {
             "type": "object",
@@ -69,7 +69,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "colab_generate_angle_matrix",
+        "name": "studio_generate_angle_matrix",
         "description": (
             "Génère 4 angles de caméra orbitaux cohérents (Left, Right, High, Zoom) "
             "depuis une image ou génération."
@@ -94,7 +94,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "colab_upscale_4k",
+        "name": "studio_upscale_4k",
         "description": "Lance un upscaling 4K sur une image ou une vidéo existante.",
         "inputSchema": {
             "type": "object",
@@ -109,7 +109,7 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "colab_create_character",
+        "name": "studio_create_character",
         "description": "Crée une fiche personnage réutilisable (@Nom) avec prompt fixe.",
         "inputSchema": {
             "type": "object",
@@ -123,12 +123,12 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "colab_list_characters",
+        "name": "studio_list_characters",
         "description": "Liste tous les personnages enregistrés dans Jeremie AI Studio.",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
-        "name": "colab_list_generations",
+        "name": "studio_list_generations",
         "description": "Liste les créations de la galerie avec filtrage optionnel.",
         "inputSchema": {
             "type": "object",
@@ -170,7 +170,7 @@ def _api_request(method: str, path: str, body: dict[str, Any] | None = None) -> 
 def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Exécute un outil MCP contre l'API locale de Jeremie AI Studio."""
     try:
-        if name == "colab_estimate_workload":
+        if name == "studio_estimate_workload":
             res = _api_request(
                 "POST",
                 "/api/generate/estimate",
@@ -181,7 +181,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "duration": args.get("duration", "auto"),
                 },
             )
-        elif name == "colab_generate_video":
+        elif name == "studio_generate_video":
             res = _api_request(
                 "POST",
                 "/api/generate/media",
@@ -202,7 +202,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     },
                 },
             )
-        elif name == "colab_generate_image":
+        elif name == "studio_generate_image":
             res = _api_request(
                 "POST",
                 "/api/generate/media",
@@ -219,7 +219,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     },
                 },
             )
-        elif name == "colab_generate_angle_matrix":
+        elif name == "studio_generate_angle_matrix":
             res = _api_request(
                 "POST",
                 "/api/generate/angle-matrix",
@@ -235,7 +235,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "modelId": args.get("modelId", "qwen-image-2.1"),
                 },
             )
-        elif name == "colab_upscale_4k":
+        elif name == "studio_upscale_4k":
             res = _api_request(
                 "POST",
                 "/api/generate/media",
@@ -252,7 +252,7 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "references": {"upscaleSource": args.get("source", "")},
                 },
             )
-        elif name == "colab_create_character":
+        elif name == "studio_create_character":
             res = _api_request(
                 "POST",
                 "/api/characters",
@@ -263,9 +263,9 @@ def handle_tool_call(name: str, args: dict[str, Any]) -> dict[str, Any]:
                     "voiceStyle": args.get("voiceStyle", "feminine_soft"),
                 },
             )
-        elif name == "colab_list_characters":
+        elif name == "studio_list_characters":
             res = _api_request("GET", "/api/characters")
-        elif name == "colab_list_generations":
+        elif name == "studio_list_generations":
             query_params: dict[str, str] = {}
             for key in ("mediaType", "minRating", "tag", "q"):
                 val = args.get(key)
@@ -303,7 +303,7 @@ def process_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "colab-ai-studio-mcp", "version": "1.0.0"},
+                "serverInfo": {"name": "jeremie-ai-studio-mcp", "version": "1.0.0"},
             },
         }
     if method.startswith("notifications/"):

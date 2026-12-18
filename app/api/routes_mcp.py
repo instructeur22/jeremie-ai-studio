@@ -28,42 +28,42 @@ _mcp_lock = asyncio.Lock()
 
 MCP_TOOLS_CATALOG: list[dict[str, Any]] = [
     {
-        "name": "colab_estimate_workload",
+        "name": "studio_estimate_workload",
         "description": "Estime le nombre de plans, durée, temps GPU et VRAM requise.",
     },
     {
-        "name": "colab_generate_video",
+        "name": "studio_generate_video",
         "description": "Lance une génération vidéo locale (simple ou chaînée multi-plans 10s).",
     },
     {
-        "name": "colab_generate_image",
+        "name": "studio_generate_image",
         "description": "Lance une génération d'image haute fidélité locale (Qwen, NoctQ, Flux).",
     },
     {
-        "name": "colab_generate_angle_matrix",
+        "name": "studio_generate_angle_matrix",
         "description": "Génère 4 angles de caméra orbitaux cohérents depuis une image source.",
     },
     {
-        "name": "colab_upscale_4k",
+        "name": "studio_upscale_4k",
         "description": "Lance un upscaling 4K / 8K d'une image ou vidéo (Topaz / Real-ESRGAN).",
     },
     {
-        "name": "colab_create_character",
+        "name": "studio_create_character",
         "description": "Crée une fiche personnage persistante (@Nom) avec identité visuelle fixe.",
     },
     {
-        "name": "colab_list_characters",
+        "name": "studio_list_characters",
         "description": "Liste toutes les fiches personnages enregistrées (@Nom).",
     },
     {
-        "name": "colab_list_generations",
+        "name": "studio_list_generations",
         "description": "Recherche et filtre les créations de la galerie (1-5★, tags, séquences).",
     },
 ]
 
 
 def _get_mcp_script_path() -> Path:
-    return REPO_ROOT / "scripts" / "colab_mcp_server.py"
+    return REPO_ROOT / "scripts" / "studio_mcp_server.py"
 
 
 @router.get("/health")
