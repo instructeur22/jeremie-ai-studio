@@ -26,7 +26,6 @@ export default {
         'status-busy': 'rgb(var(--status-busy) / <alpha-value>)',
         'status-error': 'rgb(var(--status-error) / <alpha-value>)',
         'engine-local': 'rgb(var(--engine-local) / <alpha-value>)',
-        'engine-colab': 'rgb(var(--engine-colab) / <alpha-value>)',
         'engine-api': 'rgb(var(--engine-api) / <alpha-value>)',
         studio: {
           canvas: 'rgb(var(--surface-base) / <alpha-value>)',

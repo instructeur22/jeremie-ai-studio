@@ -15,9 +15,7 @@ def test_local_env_secret_and_header_auth(
 ) -> None:
     """Valide LOCAL_STUDIO_SECRET, x-worker-secret et LOCAL_STUDIO_SIMULATION."""
     monkeypatch.setenv("LOCAL_STUDIO_SECRET", "s3cr3t-local")
-    monkeypatch.delenv("COLAB_STUDIO_SECRET", raising=False)
     monkeypatch.setenv("LOCAL_STUDIO_SIMULATION", "1")
-    monkeypatch.delenv("COLAB_STUDIO_SIMULATION", raising=False)
 
     app = local_server.create_worker_app(storage_dir=tmp_path)
     with TestClient(app) as client:
