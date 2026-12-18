@@ -46,7 +46,7 @@
 
 ### Step 5: Rédaction de `GUIDE_MODELES.md`, purge Colab dans la documentation & régénération UML SVG/PNG
 - [ ] **Action**: Créer `GUIDE_MODELES.md` (matrice complète besoins-modèles pour toutes les fonctions de Jeremie AI Studio, VRAM/RAM/Disque, règles d'éviction GPU RTX 5000 Ada), mettre à jour `README.md`, `ARCHITECTURE*.md`, `SPECIFICATION*.md`, `UI_SPECIFICATION*.md`, `DESIGN_SPECIFICATION01.md`, `INTEGRATION_PLAN_V3.md`, `SECURITY.md`, `.modelisation/logiciel/README*.md`, `.modelisation/logiciel/diagrammes/*.svg` + régénération `.png`.
-- [ ] **Verify**: `git grep -niE "colab|ngrok|tunnelUrl|torch_xla" -- . ':(exclude).GCC/*' ':(exclude).githooks/*' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md'` (zéro occurrence résiduelle sur les fichiers suivis modifiés en Step 5, hors chemins venv OS conservés), validation XML des `.svg` + `.githooks/pre-push`.
+- [ ] **Verify**: `{ out=$(git grep -niE "colab|ngrok|tunnelUrl|torch_xla" -- . ':(exclude).GCC/*' ':(exclude).githooks/*' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md'); rc=$?; test "$rc" -eq 1 || { test "$rc" -eq 0 && { printf '%s\n' "$out" | sed 's|/home/instructeur/\.venvs/colab-ai-studio||g' | grep -qiE "colab|ngrok|tunnelUrl|torch_xla"; test "$?" -eq 1; }; }; } && .githooks/pre-push` (zéro occurrence résiduelle hors chemins venv OS conservés; validation XML des `.svg`).
 - **Verification Proof**:
 ```text
 [En attente d'exécution]
@@ -54,7 +54,7 @@
 
 ### Step 6: Mise à jour finale des politiques sanctuarisées (`AGENTS.md`, `CLAUDE.md`, `.githooks/`)
 - [ ] **Action**: Ouvrir une PR dédiée alignant `AGENTS.md`, `CLAUDE.md` et `.githooks/pre-commit` (`ngrok.token` éventuel) sur l'architecture 100 % locale (soumise à approbation explicite du mainteneur avant fusion).
-- [ ] **Verify**: `diff -u AGENTS.md CLAUDE.md && git grep -niE "colab|ngrok|tunnelUrl|torch_xla" -- AGENTS.md CLAUDE.md && .githooks/pre-push` + vérification services live `4/4 active`.
+- [ ] **Verify**: `diff -u AGENTS.md CLAUDE.md && { out=$(git grep -niE "colab|ngrok|tunnelUrl|torch_xla" -- AGENTS.md CLAUDE.md .githooks/); rc=$?; test "$rc" -eq 1 || { test "$rc" -eq 0 && { printf '%s\n' "$out" | sed 's|/home/instructeur/\.venvs/colab-ai-studio||g' | grep -qiE "colab|ngrok|tunnelUrl|torch_xla"; test "$?" -eq 1; }; }; } && .githooks/pre-push` + vérification services live `4/4 active`.
 - **Verification Proof**:
 ```text
 [En attente d'exécution]
