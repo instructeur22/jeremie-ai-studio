@@ -69,7 +69,7 @@ async def test_mcp_health_route():
         data = resp.json()
         assert "tools" in data
         assert data["toolsCount"] >= 8
-        assert any(t["name"] == "colab_estimate_workload" for t in data["tools"])
+        assert any(t["name"] == "studio_estimate_workload" for t in data["tools"])
 
 
 @pytest.mark.asyncio
