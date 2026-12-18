@@ -93,7 +93,7 @@ async def _validate_safe_url(url: str) -> None:
 
 async def _fetch_safe_website(initial_url: str, max_redirects: int = 5) -> httpx.Response:
     """Récupère une page web de manière sécurisée en appliquant les contrôles anti-SSRF."""
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; ColabAIStudio/1.0)"}
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; JeremieAIStudio/1.0)"}
     current_url = initial_url
 
     async with httpx.AsyncClient(timeout=5.0, follow_redirects=False, headers=headers) as client:

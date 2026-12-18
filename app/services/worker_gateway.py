@@ -30,7 +30,7 @@ class WorkerUnavailableError(WorkerGatewayError):
 
 
 class WorkerGateway:
-    """Passerelle asynchrone unifiée vers le worker de calcul (Colab ou Local)."""
+    """Passerelle asynchrone vers le worker GPU local."""
 
     def __init__(
         self,
@@ -53,43 +53,24 @@ class WorkerGateway:
                 await self._http_client.aclose()
 
     async def get_worker_headers(self) -> dict[str, str]:
-        """Génère les en-têtes d'authentification et de contexte vers le worker."""
+        """Génère les en-têtes d'authentification et de contexte vers le worker local."""
         headers: dict[str, str] = {}
-        with contextlib.suppress(Exception):
-            cfg_dict = await self._json_store.read_dict(
-                CONFIG_FILE.name, default=StudioConfig().model_dump()
-            )
-            cfg = StudioConfig.model_validate(cfg_dict)
-            if cfg.executionMode == ExecutionMode.COLAB and cfg.colab.secret:
-                headers["X-Colab-Secret"] = cfg.colab.secret
-
-        if "X-Colab-Secret" not in headers:
-            env_secret = os.environ.get("COLAB_STUDIO_SECRET")
-            if env_secret:
-                headers["X-Colab-Secret"] = env_secret
+        env_secret = os.environ.get("LOCAL_STUDIO_SECRET")
+        if env_secret:
+            headers["X-Worker-Secret"] = env_secret
         return headers
 
     async def get_active_worker_url(self) -> tuple[str, str]:
-        """Résout dynamiquement le mode actif et l'URL de base du worker."""
+        """Résout dynamiquement l'URL de base du worker GPU local."""
         cfg_dict = await self._json_store.read_dict(
             CONFIG_FILE.name, default=StudioConfig().model_dump()
         )
         cfg = StudioConfig.model_validate(cfg_dict)
 
-        if cfg.executionMode == ExecutionMode.COLAB:
-            if not cfg.colab.is_connected():
-                raise WorkerNotConfiguredError(
-                    "Worker Colab non configuré (tunnelUrl manquant ou invalide)"
-                )
-            return "colab", cfg.colab.tunnelUrl.rstrip("/")
-
-        if cfg.executionMode == ExecutionMode.LOCAL:
-            url = cfg.local.workerUrl.strip() if cfg.local.workerUrl else ""
-            if not url:
-                raise WorkerNotConfiguredError("Worker Local non configuré (workerUrl manquant)")
-            return "local", url.rstrip("/")
-
-        raise WorkerNotConfiguredError(f"Mode d'exécution inconnu : {cfg.executionMode}")
+        url = cfg.local.workerUrl.strip() if cfg.local.workerUrl else ""
+        if not url:
+            raise WorkerNotConfiguredError("Worker local non configuré (workerUrl manquant)")
+        return ExecutionMode.LOCAL.value, url.rstrip("/")
 
     async def health(self) -> dict[str, Any]:
         """Contrôle la santé et la latence du worker actif sans bloquer."""

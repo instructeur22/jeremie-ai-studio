@@ -9,7 +9,6 @@ from app.models.domain import (
     Asset,
     BrandKit,
     BrandKitSnapshot,
-    ColabConfig,
     Color,
     CompilerLlmConfig,
     ExecutionMode,
@@ -118,19 +117,13 @@ def test_project_and_configs(monkeypatch):
 
     cfg = StudioConfig()
     assert (
-        cfg.is_colab_active()
+        cfg.executionMode == ExecutionMode.LOCAL
         and cfg.local.workerUrl == "http://127.0.0.1:8190"
         and cfg.local.is_cpu_fallback()
-    )
-    cfg.set_execution_mode(ExecutionMode.LOCAL)
-    assert (
-        cfg.executionMode == ExecutionMode.LOCAL
         and cfg.get_active_endpoint() == "http://127.0.0.1:8190"
     )
-
-    colab = ColabConfig(tunnelUrl="https://colab.ngrok-free.app")
-    colab.touch_ping()
-    assert colab.is_connected() and colab.lastPing and not ColabConfig(tunnelUrl="").is_connected()
+    legacy = StudioConfig.model_validate({"executionMode": "colab", "colab": {"tunnelUrl": "x"}})
+    assert legacy.executionMode == ExecutionMode.LOCAL
 
     monkeypatch.setenv("TEST_KEY", "secret-123")
     assert (

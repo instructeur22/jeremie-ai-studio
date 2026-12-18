@@ -103,12 +103,12 @@ async def test_worker_auth_rejects_query_secret_and_filters_pipeline_kwargs(
         r_query = await client.get("/models?secret=top-secret")
         assert r_query.status_code == 401
 
-        r_hdr = await client.get("/models", headers={"X-Colab-Secret": "top-secret"})
+        r_hdr = await client.get("/models", headers={"X-Worker-Secret": "top-secret"})
         assert r_hdr.status_code == 200
 
         r_infer = await client.post(
             "/infer",
-            headers={"X-Colab-Secret": "top-secret"},
+            headers={"X-Worker-Secret": "top-secret"},
             json={
                 "taskId": "kw_test",
                 "modelId": "flux-schnell",
@@ -127,7 +127,7 @@ async def test_worker_auth_rejects_query_secret_and_filters_pipeline_kwargs(
         # Duplicate taskId pendant exécution -> 409 strict
         r_dup = await client.post(
             "/infer",
-            headers={"X-Colab-Secret": "top-secret"},
+            headers={"X-Worker-Secret": "top-secret"},
             json={"taskId": "kw_test", "modelId": "flux-schnell"},
         )
         release_pipe.set()
@@ -138,7 +138,7 @@ async def test_worker_auth_rejects_query_secret_and_filters_pipeline_kwargs(
         for _ in range(30):
             st = (
                 await client.get(
-                    "/tasks/kw_test/status", headers={"X-Colab-Secret": "top-secret"}
+                    "/tasks/kw_test/status", headers={"X-Worker-Secret": "top-secret"}
                 )
             ).json()
             if st["status"] == "completed":

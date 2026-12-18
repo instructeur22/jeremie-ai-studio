@@ -9,7 +9,6 @@ Couvre via httpx.AsyncClient (ASGITransport asynchrone pur) :
 - POST /api/brand-kits (Blank, files, website, validation SSRF et redirection)
 - GET /api/projects
 - POST /api/projects (avec validation storagePath)
-- POST /api/config/colab-url
 """
 
 from __future__ import annotations
@@ -341,26 +340,6 @@ async def test_brand_kit_favicon_resolves_against_redirect_url(test_env, monkeyp
     )
     assert res.status_code == 201
     assert res.json()["logos"][0]["filePath"] == "https://google.com/brand/favicon.ico"
-
-
-async def test_config_colab_url_update(test_env):
-    client, store, _, _ = test_env
-    await store.write_list("generations.json", [])
-    res = await client.post(
-        "/api/config/colab-url",
-        json={"tunnelUrl": "https://active-tunnel-123.ngrok-free.app", "secret": "sec-42"},
-    )
-    assert res.status_code == 200
-    assert res.json()["tunnelUrl"] == "https://active-tunnel-123.ngrok-free.app"
-    assert res.json()["secretConfigured"] is True
-
-    # Conflit si tâche active
-    await store.write_list("generations.json", [{"id": "gen_act_colab", "status": "running"}])
-    res_conflict = await client.post(
-        "/api/config/colab-url", json={"tunnelUrl": "https://other-tunnel.ngrok-free.app"}
-    )
-    assert res_conflict.status_code == 409
-    assert "gen_act_colab" in res_conflict.json()["activeTaskIds"]
 
 
 @pytest.mark.asyncio

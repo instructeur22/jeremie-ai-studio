@@ -81,7 +81,7 @@ async def test_llm_proxy_client_disconnect_triggers_cancel(client, tmp_path, mon
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
     gw.get_active_worker_url = lambda: asyncio.sleep(
-        0, result=("colab", "https://colab-active.ngrok-free.app")
+        0, result=("local", "http://127.0.0.1:8190")
     )
     app.dependency_overrides[get_worker_gateway] = lambda: gw
 

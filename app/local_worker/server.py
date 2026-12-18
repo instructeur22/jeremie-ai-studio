@@ -89,15 +89,9 @@ def create_worker_app(
     swapper = model_swapper or ModelSwapper()
     output_dir = storage_dir or (Path(tempfile.gettempdir()) / "local_worker_outputs")
     output_dir.mkdir(parents=True, exist_ok=True)
-    secret = (
-        worker_secret
-        or os.environ.get("LOCAL_STUDIO_SECRET")
-        or os.environ.get("COLAB_STUDIO_SECRET")
-    )
+    secret = worker_secret or os.environ.get("LOCAL_STUDIO_SECRET")
     loaders = model_loaders or {}
-    env_sim = os.environ.get("LOCAL_STUDIO_SIMULATION") or os.environ.get(
-        "COLAB_STUDIO_SIMULATION"
-    )
+    env_sim = os.environ.get("LOCAL_STUDIO_SIMULATION")
     sim_mode = (
         simulation_mode
         if simulation_mode is not None
@@ -158,9 +152,7 @@ def create_worker_app(
 
         if secret:
             auth = request.headers.get("authorization", "")
-            x_sec = request.headers.get("x-worker-secret") or request.headers.get(
-                "x-colab-secret", ""
-            )
+            x_sec = request.headers.get("x-worker-secret", "")
             bearer = auth[7:].strip() if auth.startswith("Bearer ") else ""
             authorized = (
                 bool(x_sec) and hmac.compare_digest(x_sec, secret)

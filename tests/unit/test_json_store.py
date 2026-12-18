@@ -45,8 +45,8 @@ async def test_atomic_replace_leaves_no_temp_files(store: JSONDocumentStore, tmp
 
 
 async def test_singleton_config_read_and_write(store: JSONDocumentStore):
-    cfg = await store.read_dict("config.json", default={"executionMode": "colab"})
-    assert cfg["executionMode"] == "colab"
+    cfg = await store.read_dict("config.json", default={"executionMode": "local"})
+    assert cfg["executionMode"] == "local"
     await store.write_dict(
         "config.json", {"executionMode": "local", "local": {"workerUrl": "http://127.0.0.1:8190"}}
     )

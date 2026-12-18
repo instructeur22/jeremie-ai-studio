@@ -2,7 +2,7 @@
 
 Conforme à 08-sequence-proxy-llm.svg :
 - Expose POST /v1/chat/completions (compatible OpenAI, IDE Cursor, Continue, etc.)
-- Relaye en streaming SSE le flux amont du worker Colab ou Local.
+- Relaye en streaming SSE le flux amont du worker GPU local.
 - Gestion d'interruption propre (request.is_disconnected() == True) :
   envoie POST /v1/chat/cancel au worker pour libérer immédiatement la VRAM GPU,
   et rompt la socket côté backend sans émettre data: [DONE].
@@ -62,7 +62,7 @@ async def list_models_proxy(
                 "id": m.get("id"),
                 "object": "model",
                 "created": 1700000000,
-                "owned_by": "colab-ai-studio",
+                "owned_by": "jeremie-ai-studio",
                 "capabilities": m.get("capabilities", {}),
                 "type": m.get("type", "llm"),
             }

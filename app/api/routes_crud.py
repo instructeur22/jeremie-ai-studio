@@ -8,7 +8,6 @@ Expose :
 - POST /api/brand-kits (Blank, files, website)
 - GET /api/projects
 - POST /api/projects
-- POST /api/config/colab-url
 """
 
 from __future__ import annotations
@@ -25,20 +24,19 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, field_validator
 
 from app.config import (
     ASSETS_DIR,
     BRAND_KITS_FILE,
-    CONFIG_FILE,
     DATA_DIR,
     GENERATIONS_FILE,
     OUTPUTS_DIR,
     PROJECTS_FILE,
     UPLOADS_DIR,
 )
-from app.models.domain import HEX_COLOR_REGEX, Project, StudioConfig, TaskStatus
+from app.models.domain import HEX_COLOR_REGEX, Project
 from app.services.brand_extractor import BrandKitExtractor
 from app.services.video_frames import extract_video_thumbnail
 from app.storage.json_store import JSONDocumentStore
@@ -77,11 +75,6 @@ def verify_trusted_origin(request: Request) -> None:
             raise HTTPException(
                 status_code=403, detail=f"Origine cross-site non autorisée : '{origin}'"
             )
-
-
-class ColabUrlUpdate(BaseModel):
-    tunnelUrl: str
-    secret: str | None = None
 
 
 class ProjectCreate(BaseModel):
@@ -533,49 +526,3 @@ async def delete_project(project_id: str) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail="Projet introuvable")
         await _json_store.write_list_unlocked(PROJECTS_FILE.name, new_projects)
     return {"deleted": True, "id": project_id}
-
-
-# --- Configuration ---
-
-
-@router.post(
-    "/config/colab-url",
-    response_model=dict[str, Any],
-    dependencies=[Depends(verify_trusted_origin)],
-)
-async def update_colab_url(payload: ColabUrlUpdate) -> Any:
-    from app.api.routes_generation import get_task_orchestrator
-
-    orchestrator = get_task_orchestrator()
-    async with orchestrator.coordination_lock:
-        async with _json_store.lock_for(CONFIG_FILE.name):
-            generations = await _json_store.read_list(GENERATIONS_FILE.name)
-            active_tasks = [
-                gen["id"]
-                for gen in generations
-                if gen.get("status") in {TaskStatus.PENDING.value, TaskStatus.RUNNING.value}
-            ]
-            if active_tasks:
-                return JSONResponse(
-                    status_code=409,
-                    content={
-                        "detail": (
-                            "Impossible de modifier le tunnel Colab pendant une tâche en cours"
-                        ),
-                        "activeTaskIds": active_tasks,
-                    },
-                )
-
-            cfg = await _json_store.read_dict_unlocked(
-                CONFIG_FILE.name, default=StudioConfig().model_dump()
-            )
-            colab_dict = cfg.setdefault("colab", {})
-            colab_dict["tunnelUrl"] = payload.tunnelUrl.strip()
-            if payload.secret is not None:
-                colab_dict["secret"] = payload.secret.strip()
-            await _json_store.write_dict_unlocked(CONFIG_FILE.name, cfg)
-        return {
-            "updated": True,
-            "tunnelUrl": payload.tunnelUrl.strip(),
-            "secretConfigured": bool(colab_dict.get("secret")),
-        }

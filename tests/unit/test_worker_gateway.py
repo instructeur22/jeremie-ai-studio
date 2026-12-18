@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from app.models.domain import ColabConfig, ExecutionMode, LocalConfig, StudioConfig
+from app.models.domain import ExecutionMode, LocalConfig, StudioConfig
 from app.services.worker_gateway import (
     WorkerGateway,
     WorkerNotConfiguredError,
@@ -22,27 +22,22 @@ def store(tmp_path):
 @pytest.mark.asyncio
 async def test_resolve_worker_url_dynamically(store):
     cfg = StudioConfig(
-        executionMode=ExecutionMode.COLAB,
-        colab=ColabConfig(tunnelUrl="https://active-colab.ngrok-free.app"),
+        executionMode=ExecutionMode.LOCAL,
         local=LocalConfig(workerUrl="http://127.0.0.1:8190"),
     )
     await store.write_dict("config.json", cfg.model_dump())
     gw = WorkerGateway(json_store=store)
 
-    assert await gw.get_active_worker_url() == ("colab", "https://active-colab.ngrok-free.app")
-    cfg.executionMode = ExecutionMode.LOCAL
-    await store.write_dict("config.json", cfg.model_dump())
     assert await gw.get_active_worker_url() == ("local", "http://127.0.0.1:8190")
     await gw.aclose()
 
 
 @pytest.mark.asyncio
-async def test_unconfigured_colab_raises_explicit_error(store):
-    await store.write_dict(
-        "config.json", StudioConfig(executionMode=ExecutionMode.COLAB).model_dump()
-    )
+async def test_unconfigured_local_raises_explicit_error(store):
+    empty_cfg = StudioConfig(executionMode=ExecutionMode.LOCAL, local=LocalConfig(workerUrl=""))
+    await store.write_dict("config.json", empty_cfg.model_dump())
     gw = WorkerGateway(json_store=store)
-    with pytest.raises(WorkerNotConfiguredError, match="Worker Colab non configuré"):
+    with pytest.raises(WorkerNotConfiguredError, match="Worker local non configuré"):
         await gw.get_active_worker_url()
     await gw.aclose()
 
@@ -86,8 +81,8 @@ async def test_health_check_unreachable_worker(store):
 @pytest.mark.asyncio
 async def test_list_and_switch_models(store):
     cfg = StudioConfig(
-        executionMode=ExecutionMode.COLAB,
-        colab=ColabConfig(tunnelUrl="https://colab.ngrok-free.app"),
+        executionMode=ExecutionMode.LOCAL,
+        local=LocalConfig(workerUrl="http://127.0.0.1:8190"),
     )
     await store.write_dict("config.json", cfg.model_dump())
 

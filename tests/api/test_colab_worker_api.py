@@ -1,4 +1,4 @@
-"""Tests d'intégration de l'API FastAPI du Worker Google Colab."""
+"""Tests d'intégration de l'API FastAPI du Worker local."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def worker_app(swapper: ModelSwapper, temp_storage: Path):
 @pytest.fixture
 async def client(worker_app) -> httpx.AsyncClient:
     async with httpx.AsyncClient(
-        transport=ASGITransport(app=worker_app), base_url="http://test-colab"
+        transport=ASGITransport(app=worker_app), base_url="http://test-local"
     ) as c:
         yield c
 
@@ -160,8 +160,8 @@ async def test_worker_secret_authentication(temp_storage: Path) -> None:
     app_sec = create_worker_app(model_swapper=sw, storage_dir=temp_storage, worker_secret="sec42")
     async with httpx.AsyncClient(transport=ASGITransport(app=app_sec), base_url="http://sec") as sc:
         assert (await sc.get("/models")).status_code == 401
-        assert (await sc.get("/models", headers={"X-Colab-Secret": "bad"})).status_code == 401
-        assert (await sc.get("/models", headers={"X-Colab-Secret": "sec42"})).status_code == 200
+        assert (await sc.get("/models", headers={"X-Worker-Secret": "bad"})).status_code == 401
+        assert (await sc.get("/models", headers={"X-Worker-Secret": "sec42"})).status_code == 200
         h_auth = {"Authorization": "Bearer sec42"}
         assert (await sc.get("/models", headers=h_auth)).status_code == 200
 
