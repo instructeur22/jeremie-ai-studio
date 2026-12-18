@@ -33,8 +33,9 @@
 - [x] **Verify**: `XML OK (26 SVGs)`, `0` référence Colab/ngrok restante dans les SVG, `302 passed` pytest + Vitest + `.githooks/pre-push` + `10/10` checks requis verts.
 
 ### Step 6: Mise à jour finale des politiques sanctuarisées (`AGENTS.md`, `CLAUDE.md`)
-- [ ] **Action**: PR #51 (`chore/governance-100pct-local-policies`) mettant à jour `AGENTS.md`, `CLAUDE.md` et `.GCC/` — **en attente d'approbation explicite du mainteneur avant fusion** (`§5, invariant 4`). Conservation intentionnelle de `ngrok.token` dans `.githooks/pre-commit` (défense en profondeur) et de `.venvs/colab-ai-studio` dans `.githooks/_common/run-tests.sh`.
-- [ ] **Verify**: `diff -u AGENTS.md CLAUDE.md` (0 diff) + `.githooks/pre-push` + CI/CodeQL verts.
+- [x] **Action**: **PR #51** (`b4867c4`) approuvée explicitement par le mainteneur et fusionnée sur `main` : `AGENTS.md`, `CLAUDE.md` (parité stricte `diff -u` = 0 diff) et `.GCC/`. Conservation intentionnelle de `ngrok.token` dans `.githooks/pre-commit` (défense en profondeur) et de `.venvs/colab-ai-studio` dans `.githooks/_common/run-tests.sh`.
+- [x] **Verify**: `diff -u AGENTS.md CLAUDE.md` (0 diff), `.githooks/pre-push`, `10/10` checks requis verts, build frontend + services live `4/4 active` (`comfyui`, `jeremie-worker`, `jeremie-backend`, `jeremie-frontend`).
+- **Statut** : **Complété et archivé le 2026-12-18** (avec confirmation explicite du mainteneur).
 
 ## ⚠️ Mitigations & Edge Cases
 - **Risk**: `governance.yml` calcule les LoC avec `git diff --numstat --no-renames` — déplacer `app/colab_worker/server.py` (`3 990` LoC) d'un coup ferait `7 980` LoC (`FAIL`).
