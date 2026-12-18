@@ -41,8 +41,7 @@ def _resolve_comfy_dir() -> Path:
     return Path(os.environ.get("COMFYUI_DIR") or (Path.home() / "ComfyUI"))
 
 DIALOGUE_RE = re.compile(
-    r"(?:(?P<context>[a-zA-ZÀ-ÿ\s,\-]{0,45}?)\s*)?"
-    r'(?:"(?P<quote_en>[^"\n]{1,240})"|«\s*(?P<quote_fr>[^»\n]{1,240})\s*»)',
+    r'(?:"(?P<quote_en>[^"\n]{1,240})"|«[ \t]*(?P<quote_fr>[^»\n]{1,240})»)',
     re.IGNORECASE,
 )
 _VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9_\-]+)\)", re.IGNORECASE)
@@ -61,7 +60,8 @@ def extract_dialogues(prompt_text: str) -> list[dict[str, str]]:
         text = (match.group("quote_en") or match.group("quote_fr") or "").strip()
         if not text or len(text) < 2:
             continue
-        ctx = (match.group("context") or "").strip().lower()
+        ctx_raw = prompt_text[max(0, match.start() - 45) : match.start()]
+        ctx = ctx_raw.strip().lower()
         voice_style = explicit_tag_style or "feminine_soft"
         if any(w in ctx for w in ("whisper", "murmur", "chuchot", "breath", "soupir")):
             voice_style = "whisper_intimate"

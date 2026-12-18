@@ -47,7 +47,7 @@ class ScriptPlan(BaseModel):
 
 
 CHARACTER_DESCRIPTOR_RE = re.compile(
-    r"\b((?:(?:fit|muscular|tall|slim|lean|athletic|elderly|young|stout|stocky|slender|vieux|vieille|jeune|bel|belle)\s+)?(?:\d{1,2}[-\s]year[-\s]old|\d{1,2}\s+ans)?\s*(?:American\s+|French\s+|Asian\s+|Black\s+|Caucasian\s+|Latin\s+|European\s+)?(?:man|woman|guy|girl|boy|person|fisherman|warrior|doctor|nurse|soldier|cop|officer|detective|chef|driver|homme|femme|pecheur|pêcheur|enfant|garçon|fille)\b[^.\n;]{10,160})",
+    r"\b((?:(?:fit|muscular|tall|slim|lean|athletic|elderly|young|stout|stocky|slender|vieux|vieille|jeune|bel|belle)\s+)?(?:\d{1,2}[-\s]year[-\s]old\s+|\d{1,2}\s+ans\s+)?(?:(?:American|French|Asian|Black|Caucasian|Latin|European)\s+)?(?:man|woman|guy|girl|boy|person|fisherman|warrior|doctor|nurse|soldier|cop|officer|detective|chef|driver|homme|femme|pecheur|pêcheur|enfant|garçon|fille)\b[^.\n;]{10,160})",
     re.IGNORECASE,
 )
 
@@ -272,7 +272,7 @@ def parse_explicit_script_segments(prompt_text: str) -> tuple[str, list[str]]:
     """Analyse si un prompt contient déjà des plans numérotés ou horodatés."""
     # Normaliser les plans en ligne unique en lignes distinctes
     norm_text = re.sub(
-        r"(?i)(?<=[^\n])\s+(?=(?:plan|shot|segment|sc[eè]ne|clip|partie)\s*\d+\s*[:\-–—\.])",
+        r"(?i)(?<=\S)[ \t]+(?=(?:plan|shot|segment|sc[eè]ne|clip|partie)[ \t]*\d+[ \t]*[:\-–—\.])",
         "\n",
         prompt_text.strip(),
     )
