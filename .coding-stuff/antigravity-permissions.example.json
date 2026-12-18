@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "command(git (status|diff|log).*)",
+      "command(git (status|diff|log|pull).*)",
+      "command(git merge.*)",
+      "command(gh pr merge.*)",
       "command(npm run (lint|test|build).*)",
       "command(pytest.*)",
       "command(ruff check.*)",
@@ -21,8 +23,12 @@
       "command(git push.*--force.*)",
       "command(git commit.*--no-verify.*)",
       "command(git push.*--no-verify.*)",
-      "command(git (tag|merge|rebase).*)",
-      "command(gh pr merge.*)",
+      "command(git .*--no-verify.*)",
+      "command(git .*--skip-hooks.*)",
+      "command(gh pr merge.*--admin.*)",
+      "command(git pull.*(--rebase(=[^ ]+)?|-r)( |$).*)",
+      "command(git .*(--force|-f|--force-with-lease)( |$).*)",
+      "command(git (tag|rebase).*)",
       "command(gh release.*)",
       "command(npm publish.*)",
       "command(sudo.*)",
@@ -33,6 +39,7 @@
       "write_file(.env.*)",
       "write_file(.git/)",
       "write_file(AGENTS.md)",
+      "write_file(CLAUDE.md)",
       "write_file(.claude/)",
       "write_file(.cursor/)",
       "write_file(.agents/)",

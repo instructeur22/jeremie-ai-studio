@@ -16,7 +16,7 @@
   2. **Layer 2 (Cloud PR Review)**: Push dedicated branch and open PR using `PULL_REQUEST_TEMPLATE.md`.
   3. **Mandatory Full-Text Reading**: Read 100% of full-text comments from review bots (CodeRabbit, Greptile, Codex). Never rely solely on green CI checkmarks.
   4. **Thread Resolution**: Address and resolve 100% of review threads with follow-up commits.
-  5. **Human Maintainer Sign-Off**: The human maintainer conducts final approval and performs the merge.
+  5. **Gated Merge & Local Sync**: Once all required CI checks and independent/bot reviews have completed and passed with `0` unresolved findings (without self-approving), agents or maintainers may execute `gh pr merge`, perform non-destructive local working-branch `git merge`, and run `git pull --ff-only` to synchronize `main` (`--no-rebase` elsewhere). Never use `--admin`, `--no-verify`, `--force`, `--force-with-lease`, or destructive `git rebase` (including `git pull --rebase`), never bypass PR-only delivery into `main`, and never merge modifications to protected policy files without explicit maintainer approval.
 
 ---
 
