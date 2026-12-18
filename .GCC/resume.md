@@ -1,55 +1,36 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: Corriger les deux défauts découverts lors des tests E2E réels sur `http://127.0.0.1:8000/` (`BUG-E2E-01` : incrustation de `[Active Agent Directives: ...]` dans les images NoctQ V4 / Wan 2.2 avec Agent ON ; `BUG-E2E-02` : cartes vidéo noires avant mise en cache et accueil `ProjectsHome` bloqué sur « Projet prêt » + `404 /vite.svg`), puis valider avec les tests, la revue locale et une vérification en conditions réelles.
-- **Functional Status**: SUCCESS
+- **Requested Task**: Préparer et livrer les Pull Requests respectant le plafond de `2 000` LoC et les garde-fous qualité/gouvernance à partir des modifications validées.
+- **Functional Status**: SUCCESS (PRs #30–#34 fusionnées sur `main`, PR #35 ouverte sur `main`, PR #36 en cours de soumission pour les tests SOTA CI-safe et les journaux `.GCC/`).
 - **Behavioral Proof**:
-  - `GET /api/generations/gen_97b149731e/thumbnail` retourne `200 OK` (`Content-Type: image/jpeg`, `X-Content-Type-Options: nosniff`, image JPEG `640×370`).
-  - Playwright E2E réel sur `http://127.0.0.1:8000/` après reconstruction `frontend/dist` et redémarrage des services systemd (`jeremie-worker`, `jeremie-backend`, `jeremie-frontend`) :
-    - `ProjectsHome` affiche `/api/generations/gen_97b149731e/thumbnail` (`640×370`, `complete=true`, zéro « Projet prêt »).
-    - Galerie : `9` cartes vidéo présentes, aucune URL `/file` (`.mp4`) dans `poster`, zéro `404 /vite.svg`.
-    - Génération **Wan 2.2** `5s` + **Agent ON** (`gen_24e6dc8d38`, `162s` sur RTX 5000 Ada) : `prompt` sauvegardé propre sans directives brutes, `compiledPrompt` déroulé en prose visuelle propre (`Plan large d'un phare isolé sur un cap rocheux battu par les vagues au crépuscule. Focale 35mm anamorphique, lumière naturelle tamisée`), `thumbnailPath` généré à la complétion (`gen_24e6dc8d38.mp4.thumb.jpg`), miniature visible sur la carte avant ouverture de la modale, et rendu `832×480` (`5.035s`, `readyState=4`) sans aucun texte incrusté.
+  - Chaîne livrée sous le seuil strict de `<= 2 000` LoC par PR :
+    - PR #30 (`feat/worker-models-and-bionic` -> `main`, `4ceb2f0`, `1 140` LoC) : **MERGED** (`bdd5266a`, `v1.7.0`) + correctif `has_custom_loader` / `custom_streamer` sur `test_colab_worker_api.py` (`15 passed in 7.91s`).
+    - PR #31 (`feat/ui-dock-and-agents` -> `main`, `ad1f109`, `1 052` LoC) : **MERGED** (`v1.8.0`).
+    - PR #32 (`feat/ui-storyboard-concat` -> `main`, `36fd9af`, `858` LoC) : **MERGED** (`aa136ac`, `v1.9.0`).
+    - PR #33 (`feat/backend-video-audio-concat` -> `main`, `1a3f03f`, `1 247` LoC) : **MERGED**.
+    - PR #34 (`feat/lipsync-portrait-and-s2v` -> `main`, `f39b248`, `992` LoC) : **MERGED** (`40ef49a`, `v1.11.0`).
+    - PR #35 (`feat/worker-sota-inference-execution` -> `main`, `521aad7`, `1 337` LoC) : **OPEN** sur `main` (`CI/Backend Quality Gate`, `Pull request governance`, `Workflow hygiene`, `Pull request labeler`, `CI/Workflow & Security` verts).
+    - PR #36 (`test/sota-2026-upgrades-and-docs` -> `feat/worker-sota-inference-execution`, `820` LoC code) : tests `test_sota_2026_upgrades.py` + journaux `.GCC/`.
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **File**: `app/services/prompt_sanitizer.py` *(nouveau)*
-- **Scope**: `ANTI_TEXT_NEGATIVE_TOKENS`, `sanitize_diffusion_prompt`
-- **Exact Technical Change**: Extraction par parenthésage équilibré (`[` / `]`) des blocs internes (`[Active Agent Directives:]`, `[Camera Motion:]`, `[Brand Identity:]`, `[Character Identity Continuity Anchors:]`, `[Visual Anchors for ...:]`, `[<Name> Identity:]`, `[Anchors:]`), suppression des marqueurs de continuité, codes `#HEX` et lignes `Audio:`/`Palette:`/`Typography:`/`Style:`/`Guidelines:`, puis réinsertion des indices visuels en prose propre après la scène principale.
-
-- **File**: `app/colab_worker/server.py`
-- **Scope**: `configure_minimax_h3_graph`, `configure_noctq_graph`, `configure_wan22_graph`, `_generate_noctq_start_frame`, `_stage_comfy_start_image`, branches Case 1/2/Image Edit
-- **Exact Technical Change**: Application systématique de `sanitize_diffusion_prompt` sans repli sur le texte brut, renforcement des négatifs anti-texte (`typography`/`watermark`), et extraction unifiée de la dernière frame via `_stage_comfy_start_image` lorsque `startFrame` / `imageRefs` est une vidéo.
-
-- **File**: `app/services/video_frames.py`, `app/services/task_orchestrator.py`, `app/api/routes_crud.py`
-- **Scope**: `extract_video_thumbnail`, `_communicate_with_timeout`, `_persist_lazy_thumbnail`, `get_generation_thumbnail`, persistance `TaskOrchestrator`
-- **Exact Technical Change**: Extraction JPEG atomique par FFmpeg bornée par timeout (`15.0s`, capture `(asyncio.TimeoutError, TimeoutError, asyncio.CancelledError)` pour compatibilité Python 3.10+), extraction automatique à la sauvegarde des vidéos et segments chaînés, déduplication sous verrou `_THUMB_LOCKS` et régénération paresseuse / guérison de `thumbnailPath` sur `GET /api/generations/{id}/thumbnail`, plus correction d'annulation concurrente et nettoyage d'orphelin dans les segments chaînés.
-
-- **File**: `frontend/src/services/apiClient.ts`, `frontend/src/components/gallery/MediaCard.tsx`, `frontend/src/components/projects/ProjectsHome.tsx`, `frontend/src/components/dock/IngredientsPopover.tsx`, `frontend/index.html`, `frontend/public/assets/favicon.svg`
-- **Scope**: `getMediaThumbnailUrl`, `isSafeClientMediaUrl`, `MediaCard`, `ProjectsHome`, favicon
-- **Exact Technical Change**: Routage des aperçus vidéo (`video`, `lip_sync`, `lipsync`, `upscale` vidéo) vers `/api/generations/{id}/thumbnail`, filtrage `data:` raster strict sans `//`, `preload="metadata"` sans `.mp4` dans `poster`, garde `mediaType !== 'audio'` dans `MediaCard`, sélection d'un aperçu visuel valide et suivi par ID dans `ProjectsHome` (sans hex codé en dur `#8AB4F8`), et favicon SVG statique `frontend/public/assets/favicon.svg` servi via `/assets/favicon.svg` dans `frontend/index.html`.
-
-- **File**: `tests/unit/test_prompt_sanitizer_and_thumbs.py` *(nouveau)*, `tests/api/test_crud_routes.py`, `frontend/src/__tests__/api_client.test.ts`, `frontend/src/__tests__/gallery.test.tsx`, `frontend/src/__tests__/flow_ui_refonte.test.tsx`
-- **Scope**: Couverture unitaire et d'intégration des correctifs backend et frontend.
+- **Files**:
+  - `tests/unit/test_sota_2026_upgrades.py` (`820` LoC) : suite de tests unitaires CI-safe couvrant la stack SOTA 2026-12 (`LTX-2.5`, `FLUX.2 [klein 9B]`, `tanarchy Qwen4 v1.2 IQ2_S`, `FlashVSR 1.1`, `4x-UltraSharpV2`, `LatentSync 1.6`, `Wan 2.2 S2V`, `ACE-Step 1.5`) et les replis automatiques.
+  - `.GCC/main.md`, `.GCC/branches/test.md`, `.GCC/resume.md`, `.GCC/branches/plan_mass_production_pipeline.md` : synchronisation GCC de la livraison PR #30–#36 et des preuves d'exécution complètes.
 
 ## 🛠️ Static Codebase Health
 - **Verification Command Run**:
-  1. `python3 -m py_compile .github/scripts/*.py app/services/*.py app/api/*.py app/colab_worker/*.py && ruff check .`
-  2. `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q`
-  3. `cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0`
-  4. `npm --prefix frontend test -- --run`
-  5. `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs && npm --prefix frontend run build`
-  6. `systemctl --user is-active jeremie-worker jeremie-backend jeremie-frontend && curl -sS http://127.0.0.1:8000/api/health`
-- **Linter/Compiler Status**:
-  - `All checks passed!` (`py_compile` + `ruff`)
-  - `248 passed, 1 warning in 65.02s (0:01:05)` (`pytest`)
-  - `tsc --noEmit` + `eslint --max-warnings=0`: exit `0`
-  - `Test Files  20 passed (20)` / `Tests  151 passed (151)` (`vitest --run`)
-  - `✔ no dependency violations found (97 modules, 369 dependencies cruised)` + `✓ built in 23.14s`
-  - Revue locale `code-reviewer` (`2afa1bcf-5e44-40a3-bc94-7503f9c9dfb6`): `APPROVED` (sa dernière remarque `LOW` sur `asyncio.TimeoutError` Python 3.10 a été appliquée ensuite dans `app/services/video_frames.py`).
+  - Arbre complet pré-découpage : `ruff check .` -> `All checks passed!`, `/home/instructeur/.venvs/colab-ai-studio/bin/pytest -q tests/` -> `273 passed, 1 warning in 181.08s`, `frontend` (`tsc --noEmit && npm run lint && npm test -- --run && npm run build`) -> `Test Files 20 passed (20), Tests 159 passed (159)`, `built in 28.79s`, `depcruise` -> `0` violation (`98 modules, 377 dependencies`), `semgrep` -> `Ran 452 rules on 206 files: 0 findings`.
+  - Branche PR #36 : `pytest -q tests/unit/test_sota_2026_upgrades.py && ruff check tests/unit/test_sota_2026_upgrades.py` -> `13 passed in 3.08s`, `All checks passed!`.
+- **Linter/Compiler Status**: `0` erreur Python, TypeScript, ESLint, DepCruiser ni Semgrep ; exécution de `.githooks/pre-push` déclenchée au `git push` de la PR #36.
 
 ## 🚧 Unfinished Work & Technical Failures
-- **Blocker / Failure Explanation**: Aucun blocage technique. Autorisation accordée par le mainteneur (`.gouvernance/accompanied-agent.md`) pour la livraison sur `fix/prompt-sanitizer-video-thumbnails` : commit, `.githooks/pre-push`, push et ouverture de la Pull Request pour revue en ligne.
+- Remarques de gouvernance/bots externes sur PR #35 (sans lien avec des défauts du diff) :
+  - `Dependency review` échoue côté GitHub faute d'activation de Dependency Graph / GitHub Advanced Security sur dépôt privé.
+  - `ECC Tools / PR Config Audit` requiert un plan Pro/Enterprise pour dépôt privé.
+  - `coderabbitai[bot]` a atteint la limite Free-tier sur l'organisation (résumé uniquement).
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `.gouvernance/review-policy.md`
-2. **Immediate Action**: Inspecter 100 % des commentaires complets de CodeRabbit, Greptile, Codex et des workflows CI sur la PR de `fix/prompt-sanitizer-video-thumbnails`, corriger et résoudre tous les fils avant fusion par le mainteneur.
-3. **Verification Command**: `gh pr view --comments && git status && /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q`
+1. **Target File**: `.GCC/main.md` et les PRs ouvertes `#35` puis `#36`.
+2. **Immediate Action**: Vérifier le passage au vert de PR #36 (`gh pr checks 36`), retargeter PR #36 sur `main` (`gh api repos/instructeur22/jeremie-ai-studio/pulls/36 -X PATCH -f base=main`) une fois PR #35 fusionnée par le mainteneur.
+3. **Verification Command**: `gh pr checks 35 && gh pr checks 36`
