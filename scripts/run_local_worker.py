@@ -9,8 +9,8 @@ from datetime import datetime
 
 import uvicorn
 
-from app.colab_worker.model_swapper import ModelSwapper
-from app.colab_worker.server import create_worker_app
+from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.server import create_worker_app
 
 swapper = ModelSwapper(idle_timeout_seconds=300.0)
 today_str = datetime.now().strftime("%Y-%m-%d")

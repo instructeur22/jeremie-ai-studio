@@ -9,8 +9,8 @@ import httpx
 import pytest
 from httpx import ASGITransport
 
-from app.colab_worker.model_swapper import ModelSwapper
-from app.colab_worker.server import create_worker_app
+from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.server import create_worker_app
 
 
 class MockCudaBackend:
@@ -573,7 +573,7 @@ async def test_worker_recreates_missing_output_dir_before_save(temp_storage: Pat
 
 def test_configure_noctq_multiref_edit_respects_9_16_ratio() -> None:
     """Vérifie que NoctQ Multi-Ref force un latent 9:16 même si l'image ref est 16:9."""
-    from app.colab_worker.server import configure_noctq_multiref_edit_graph
+    from app.local_worker.graphs import configure_noctq_multiref_edit_graph
 
     graph = {
         "4": {"inputs": {"image": "sheet.png"}},
@@ -600,7 +600,7 @@ async def test_real_mode_lists_only_local_models_without_colab_duplicates(
     temp_storage: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """En mode réel, /models ne retourne aucun modèle cloud/Colab ni doublon."""
-    import app.colab_worker.server as worker_server
+    import app.local_worker.server as worker_server
 
     monkeypatch.setattr(worker_server, "_COMFYUI_DIR", temp_storage)
     sw = ModelSwapper(cuda_backend=MockCudaBackend())

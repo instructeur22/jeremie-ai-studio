@@ -30,12 +30,11 @@ def _current_comfyui_dir() -> Path:
     """Retourne le dossier ComfyUI actif en respectant les overrides de tests."""
     if _COMFYUI_DIR != _DEFAULT_COMFYUI_DIR:
         return Path(_COMFYUI_DIR)
-    for mod_name in ("app.local_worker.server", "app.colab_worker.server"):
-        mod = sys.modules.get(mod_name)
-        if mod is not None and hasattr(mod, "_COMFYUI_DIR"):
-            cand = Path(mod._COMFYUI_DIR)
-            if cand != _DEFAULT_COMFYUI_DIR:
-                return cand
+    mod = sys.modules.get("app.local_worker.server")
+    if mod is not None and hasattr(mod, "_COMFYUI_DIR"):
+        cand = Path(mod._COMFYUI_DIR)
+        if cand != _DEFAULT_COMFYUI_DIR:
+            return cand
     return Path(_COMFYUI_DIR)
 
 
@@ -43,10 +42,9 @@ def _current_httpx() -> Any:
     """Retourne le module httpx actif en respectant les monkeypatches de tests."""
     if httpx is not _DEFAULT_HTTPX:
         return httpx
-    for mod_name in ("app.local_worker.server", "app.colab_worker.server"):
-        mod = sys.modules.get(mod_name)
-        if mod is not None and hasattr(mod, "httpx") and mod.httpx is not _DEFAULT_HTTPX:
-            return mod.httpx
+    mod = sys.modules.get("app.local_worker.server")
+    if mod is not None and hasattr(mod, "httpx") and mod.httpx is not _DEFAULT_HTTPX:
+        return mod.httpx
     return httpx
 
 

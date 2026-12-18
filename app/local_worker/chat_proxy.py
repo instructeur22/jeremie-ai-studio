@@ -38,11 +38,10 @@ def _resolve_catalog_callable(attr_name: str, local_fn: Any, default_fn: Any) ->
     cat_fn = getattr(catalog, attr_name, default_fn)
     if cat_fn is not default_fn:
         return cat_fn
-    for mod_name in ("app.local_worker.server", "app.colab_worker.server"):
-        mod = sys.modules.get(mod_name)
-        mod_fn = getattr(mod, attr_name, default_fn) if mod is not None else default_fn
-        if mod_fn is not default_fn:
-            return mod_fn
+    mod = sys.modules.get("app.local_worker.server")
+    mod_fn = getattr(mod, attr_name, default_fn) if mod is not None else default_fn
+    if mod_fn is not default_fn:
+        return mod_fn
     return default_fn
 
 

@@ -610,11 +610,8 @@ async def _generate_silent_portrait_base_video(
 
     import httpx
 
-    from app.colab_worker.server import (
-        _is_ltx25_ready,
-        configure_ltx25_graph,
-        configure_wan22_graph,
-    )
+    from app.local_worker.catalog import _is_ltx25_ready
+    from app.local_worker.graphs import configure_ltx25_graph, configure_wan22_graph
 
     comfy_dir = _resolve_comfy_dir()
     wf_path = comfy_dir / "_setup" / "Wan22_I2V_LightX2V_api.json"

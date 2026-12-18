@@ -12,14 +12,14 @@ import pytest
 from fastapi.testclient import TestClient
 from httpx import ASGITransport
 
-import app.colab_worker.server as worker_server
+import app.local_worker.server as worker_server
 from app.api.routes_crud import get_json_store
-from app.colab_worker.model_swapper import ModelSwapper
-from app.colab_worker.server import (
+from app.local_worker.graphs import (
     compute_wan_segment_frames,
-    create_worker_app,
     split_wan_durations,
 )
+from app.local_worker.model_swapper import ModelSwapper
+from app.local_worker.server import create_worker_app
 from app.main import app as studio_app
 from app.models.domain import GenerationParameters, GenerationReferences, TaskStatus
 from app.services.brand_compiler import BrandContextCompiler
@@ -439,7 +439,7 @@ async def test_orchestrator_limits_wan_auto_timeline_to_5s_and_estimate_reflects
 
 
 def test_configure_wan22_graph_requires_start_image() -> None:
-    from app.colab_worker.server import configure_wan22_graph
+    from app.local_worker.graphs import configure_wan22_graph
 
     with pytest.raises(ValueError, match="start_image"):
         configure_wan22_graph(
