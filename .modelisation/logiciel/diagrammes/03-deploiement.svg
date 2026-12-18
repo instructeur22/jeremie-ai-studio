@@ -152,7 +152,7 @@
   <text x="622" y="358" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="700" fill="#126A78">«Loopback»</text>
 
   <!-- ========================================================================================= -->
-  <!-- NŒUD 2 : «device» Machine Distante Google Cloud (Google Colab VM)                          -->
+  <!-- NŒUD 2 : «device» Machine Distante Google Cloud (Worker Local VM)                          -->
   <!-- ========================================================================================= -->
 
   <!-- Boîte 3D UML : Face supérieure (biseau) -->
@@ -164,7 +164,7 @@
 
   <!-- En-tête du nœud device distant -->
   <text x="1245" y="178" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#126A78">«device»</text>
-  <text x="1245" y="200" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">Serveur Distant Cloud (Instance Google Colab)</text>
+  <text x="1245" y="200" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">Serveur Distant Cloud (Instance Worker Local)</text>
   <rect x="1245" y="212" width="630" height="24" rx="3" fill="#F0F4F7" stroke="#CBD5DF" stroke-width="1"/>
   <text x="1255" y="228" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="600" fill="#405364">Ressources matérielles intégrées : GPU NVIDIA Tesla T4 (16 Go VRAM GDDR6) · 2 vCPU · 12 Go RAM</text>
 
@@ -176,11 +176,11 @@
   <text x="1265" y="298" text-anchor="start" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#17212B">Runtime Linux / PyTorch 2.x &amp; CUDA 12</text>
   <text x="1265" y="314" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#596875">Environnement d'exécution Python pour modèles d'inférence neuronale</text>
 
-  <!-- Artefact 2.1.1 : colab-worker.py -->
+  <!-- Artefact 2.1.1 : local_worker/server.py -->
   <rect x="1265" y="325" width="290" height="95" rx="3" fill="#FFFFFF" stroke="#405364" stroke-width="1.2"/>
   <path d="M1537 332 L1545 332 L1545 344 L1537 344 Z" fill="#F0F4F7" stroke="#405364" stroke-width="0.8"/>
   <text x="1275" y="342" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#596875">«artifact»</text>
-  <text x="1275" y="357" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#17212B">colab-worker.py</text>
+  <text x="1275" y="357" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#17212B">local_worker/server.py</text>
   <text x="1275" y="373" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-weight="600" fill="#126A78">API REST d'inférence</text>
   <text x="1275" y="388" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Route POST /infer</text>
   <text x="1275" y="402" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Route GET /health &amp; /cancel</text>
@@ -203,7 +203,7 @@
   <text x="1275" y="491" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Lip-Sync audio-visuel (SadTalker / Wav2Lip) &amp; Upscaling (Real-ESRGAN)</text>
   <text x="1275" y="505" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Chargement séquentiel dynamique sous contrôle du ModelSwapper</text>
 
-  <!-- STOCKAGE PHYSIQUE CLOUD (Disque SSD de l'instance Colab) -->
+  <!-- STOCKAGE LOCAL (Modèles ComfyUI &amp; LM Studio) -->
   <rect x="1245" y="580" width="630" height="280" rx="3" fill="#FFFFFF" stroke="#405364" stroke-width="1.6"/>
   <text x="1265" y="602" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#126A78">Stockage disque de l'instance Cloud (/content/ &amp; cache HuggingFace)</text>
   <text x="1265" y="618" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#596875">Stockage volatile sur SSD Cloud VM pour checkpoints et poids de modèles de diffusion</text>
@@ -219,13 +219,13 @@
   <text x="1275" y="775" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Chargement conditionnel à la volée vers la VRAM par le Model Swapper</text>
   <text x="1275" y="790" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Une seule famille active en mémoire GPU T4 à un instant donné</text>
 
-  <!-- LIAISON WAN SECURISEE PC HÔTE <-> GOOGLE COLAB (Tunnel) -->
+  <!-- LIAISON HTTP LOCALE FASTAPI <-> WORKER GPU -->
   <line x1="900" y1="450" x2="1220" y2="450" stroke="#17212B" stroke-width="3"/>
   <text x="910" y="440" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">1</text>
   <text x="1210" y="440" text-anchor="end" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">1</text>
   <rect x="940" y="405" width="240" height="90" rx="5" fill="#FFFFFF" stroke="#17212B" stroke-width="1.8" filter="url(#nodeShadow)"/>
   <text x="1060" y="425" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#126A78">«HTTPS / TLS (Tunnel)»</text>
-  <text x="1060" y="443" text-anchor="middle" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#17212B">Tunnel ngrok / Cloudflare</text>
+  <text x="1060" y="443" text-anchor="middle" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#17212B">HTTP local (X-Worker-Secret)</text>
   <text x="1060" y="460" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="500" fill="#405364">Liaison WAN bidirectionnelle chiffrée</text>
   <text x="1060" y="474" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Requêtes POST /infer &amp; /health</text>
   <text x="1060" y="487" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Flux SSE d'état &amp; rapatriement média</text>
@@ -257,6 +257,6 @@
   <!-- Note d'ingénierie système et déploiement -->
   <rect x="50" y="1065" width="1880" height="42" rx="4" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
   <text x="65" y="1084" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#126A78">Principes de déploiement et topologie réseau :</text>
-  <text x="65" y="1098" font-family="Arial, sans-serif" font-size="11" fill="#475569">Station hôte locale hébergeant l'IDE et l'application Studio (loopback 127.0.0.1) · Tunnel chiffré vers le worker GPU Google Colab pour l'inférence lourde · Passerelle HTTPS optionnelle vers les APIs LLM distantes [0..1] · Stockage direct sur système de fichiers local.</text>
+  <text x="65" y="1098" font-family="Arial, sans-serif" font-size="11" fill="#475569">Station hôte locale hébergeant l'IDE et l'application Studio (loopback 127.0.0.1) · Tunnel chiffré vers le worker GPU Worker Local pour l'inférence lourde · Passerelle HTTPS optionnelle vers les APIs LLM distantes [0..1] · Stockage direct sur système de fichiers local.</text>
 
 </svg>

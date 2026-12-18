@@ -67,9 +67,9 @@
 <text x="1420" y="181" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#596875">Proxy / OpenAI Ext.</text>
 <line x1="1420" y1="191" x2="1420" y2="1200" stroke="#405364" stroke-width="1.2" stroke-dasharray="6 6"/>
 
-<!-- 7. Participant : :ColabWorker (x = 1700) -->
+<!-- 7. Participant : :LocalWorker (x = 1700) -->
 <rect x="1610" y="145" width="180" height="46" rx="3" fill="#EDF5F6" stroke="#405364" stroke-width="1.6"/>
-<text x="1700" y="165" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">:ColabWorker</text>
+<text x="1700" y="165" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">:LocalWorker</text>
 <text x="1700" y="181" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#596875">Worker Distant GPU</text>
 <line x1="1700" y1="191" x2="1700" y2="1200" stroke="#405364" stroke-width="1.2" stroke-dasharray="6 6"/>
 
@@ -103,7 +103,7 @@
 <!-- :LLMProvider -->
 <rect x="1413" y="495" width="14" height="40" fill="#FFFFFF" stroke="#405364" stroke-width="1.4"/>
 
-<!-- :ColabWorker -->
+<!-- :LocalWorker -->
 <rect x="1693" y="1045" width="14" height="50" fill="#FFFFFF" stroke="#405364" stroke-width="1.4"/>
 
 <!-- ========================================== -->
@@ -196,11 +196,11 @@
 <path d="M853 1015 L587 1015" fill="none" stroke="#405364" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#openArrow)"/>
 <text x="720" y="1007" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="500" fill="#17212B">compiledContext {enrichedPrompt, selectedRefs, modelParams}</text>
 
-<!-- 8. Transmission de la tâche compilée par le Backend au Worker Colab (Découplage modulaire & médiation) -->
+<!-- 8. Transmission de la tâche compilée par le Backend au Worker Local (Découplage modulaire & médiation) -->
 <path d="M587 1045 L1693 1045" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
 <text x="1140" y="1037" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="500" fill="#17212B">POST /infer (taskSpec: compiledContext)</text>
 
-<!-- 9. Retour du ColabWorker vers le FastAPIBackend -->
+<!-- 9. Retour du LocalWorker vers le FastAPIBackend -->
 <path d="M1693 1095 L587 1095" fill="none" stroke="#405364" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#openArrow)"/>
 <text x="1140" y="1087" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="500" fill="#17212B">202 Accepted {taskId, status: "queued"}</text>
 
@@ -218,9 +218,9 @@
 <!-- ========================================== -->
 <rect x="85" y="1225" width="1690" height="90" rx="4" fill="#FFF8E8" stroke="#8C6418" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="105" y="1250" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#8C6418">RÈGLES D'INVARIANCE MÉTIER &amp; CONTRAT D'ARCHITECTURE :</text>
-<text x="105" y="1273" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">1. Découplage modulaire &amp; Symétrie réseau : La SPA React contacte le backend FastAPI. BrandContextCompiler est un service interne de domaine sans accès au réseau distant. Seul FastAPI émet POST /infer vers Colab.</text>
+<text x="105" y="1273" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">1. Découplage modulaire &amp; Symétrie réseau : La SPA React contacte le backend FastAPI. BrandContextCompiler est un service interne de domaine sans accès au réseau distant. Seul FastAPI émet POST /infer vers le worker local.</text>
 <text x="105" y="1293" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">2. Déterminisme hors-ligne : La lecture de persistance Brand Kit s'exécute toujours en amont afin d'assurer l'injection des tokens même en cas de panne LLM.</text>
 <text x="105" y="1313" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">3. Arbitrage de quota d'images : Si userRefs.length &gt; maxImageRefs, les N premières références sont conservées par ordre de dépôt avec avertissement toast avant envoi.</text>
 
-<text x="48" y="1380" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Compilation du contexte de marque, arbitrage des références visuelles et émission vers Colab</text>
+<text x="48" y="1380" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Compilation du contexte de marque, arbitrage des références visuelles et émission vers le worker local</text>
 </svg>

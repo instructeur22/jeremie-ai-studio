@@ -1,13 +1,12 @@
 # Spécifications Fonctionnelles & Techniques — Jeremie AI Studio
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Jeremie AI Studio ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
+> **Statut documentaire — architecture 100 % locale.** Le déport Google Colab a été intégralement supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic / LM Studio (`:1235`). Le catalogue hors-ligne, les LoRAs avancés, le mode API externe et la validation `acceptedInputTypes` restent des évolutions cibles. Voir [GUIDE_MODELES.md](GUIDE_MODELES.md).
 
 ## 1. Vision du Projet
 
-**Jeremie AI Studio** est un système hybride de création multimédia par intelligence artificielle (image, vidéo UGC et cinématique tous formats réseaux, audio voix/musique/SFX, synchronisation labiale, upscaling et génération 3D) conçu pour fonctionner selon trois modes d'exécution au choix :
-1. **`Colab` (GPU & TPU distants orchestrés automatiquement par le Backend)** : connexion directe au **compte Google** de l'utilisateur (OAuth2), détection automatique des accélérateurs disponibles sur le compte (**GPU NVIDIA** : `T4 16 Go`, `L4 24 Go`, `A100 40/80 Go` ; **Google Cloud TPU** : `TPU v5e`, `TPU v6e`, `TPU v2-8` avec mémoire HBM 16 Go à 128 Go, et unités de calcul *Compute Units*), provisionnement et tunnel chiffré orchestrés à 100 % par le backend local (**zéro `ngrok` ou URL/secret à copier-coller par l'utilisateur**), et cache mémoire multi-modèles LRU basé sur la VRAM (CUDA) ou HBM (TPU `torch_xla`) réellement disponible.
-2. **`Local` (GPU PC)** : exécution locale en arrière-plan via **ComfyUI en mode "Headless API"** (`127.0.0.1:8188`) sans jamais ouvrir ni exposer son interface à nœuds.
-3. **`API` (Clés API externes)** : appels directs aux fournisseurs d'inférence distants via les clés API configurées par l'utilisateur.
+**Jeremie AI Studio** est un système **100 % local** de création multimédia par intelligence artificielle (image, vidéo, audio voix/musique/SFX, synchronisation labiale, upscaling et génération 3D future) exécuté sur la station de travail :
+1. **`Local` (Worker GPU local `:8190` & ComfyUI Headless `:8188`)** : exécution locale complète via `app/local_worker/`, `ComfyUI` en arrière-plan, `LatentSync v1.6` et `Bionic / LM Studio` (`:1235`), sans aucun déport cloud ni tunnel public. Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md).
+2. **`API` (Clés API externes — cible future optionnelle)** : appels directs aux fournisseurs d'inférence distants si activés ultérieurement.
 
 **Cible à implémenter** : le catalogue de modèles n’est **jamais codé en dur** dans le serveur Python : il est persisté localement dans `data/models.json` (toujours accessible hors-ligne) et l'utilisateur peut librement **ajouter, configurer ou supprimer ses propres modèles** dans l'interface.
 
@@ -36,16 +35,17 @@ L'interface expose en barre supérieure un commutateur global **`[ Studio | Agen
 │   └───────────────────────────────┘         └───┬───────────────┬───────────────┬───┘   │
 └─────────────────────────────────────────────────┼───────────────┼───────────────┼───────┘
                                                   │               │               │
-                       ┌──────────────────────────┘               │               └──────────────────────────┐
-                       ▼                                          ▼                                          ▼
-┌─────────────────────────────────────────────┐  ┌──────────────────────────────────────┐  ┌──────────────────────────────────┐
-│     MOTEUR 1 : LOCAL (COMFYUI HEADLESS)     │  │     MOTEUR 2 : GOOGLE COLAB (GPU)    │  │       MOTEUR 3 : CLÉS API        │
-│                                             │  │                                      │  │                                  │
-│  • ComfyUI Headless API (127.0.0.1:8188)    │  │  • Serveur FastAPI distant (ngrok)   │  │  • Appels directs fournisseurs   │
-│  • Mode hybride (rattaché ou lancé en fond) │  │  • Gestionnaire VRAM (Model Swapper) │  │    (Image, Vidéo, Audio,         │
-│  • Exécution des workflows .api.json        │  │  • Pipelines Python Diffusers        │  │    Lip sync, Upscale, 3D)        │
-│  • Injection dynamique des chaînes LoRA     │  │                                      │  │                                  │
-└─────────────────────────────────────────────┘  └──────────────────────────────────────┘  └──────────────────────────────────┘
+                                       ┌──────────────────────────┐
+                                       │                          │
+                                       ▼                          ▼
+┌─────────────────────────────────────────────┐  ┌──────────────────────────────────────┐
+│  MOTEUR LOCAL : WORKER & COMFYUI (:8190)    │  │   MOTEUR FUTUR : CLÉS API (OPTION)   │
+│                                             │  │                                      │
+│  • `app/local_worker/` (RTX 5000 Ada 15 Go) │  │  • Appels directs fournisseurs       │
+│  • ComfyUI Headless API (127.0.0.1:8188)    │  │    si activés ultérieurement         │
+│  • LatentSync v1.6 & RIFE 4.26              │  │                                      │
+│  • Proxy Bionic / LM Studio LLM (:1235)     │  │                                      │
+└─────────────────────────────────────────────┘  └──────────────────────────────────────┘
 ```
 
 ---
@@ -111,39 +111,19 @@ Affichées uniquement lorsque le modèle sélectionné les déclare dans `capabi
 
 ---
 
-## 4. Spécifications des 3 Moteurs d'Exécution (`Colab` | `Local` | `API`)
+## 4. Spécifications du Moteur d'Exécution Local (`Local`, cible future `API`)
 
-**Contrat actuel** : `ExecutionMode` et `WorkerGateway` acceptent uniquement `executionMode: "colab" | "local"`. La configuration `"api"` est rejetée par le schéma ; aucun client fournisseur n'est implémenté. La limite de 80 Mo est un objectif à mesurer, et non une garantie du téléchargement actuel.
+**Contrat actuel** : `ExecutionMode` et `WorkerGateway` acceptent exclusivement `executionMode: "local"`. Les anciennes valeurs de configuration sont normalisées vers `"local"` par `coerce_local_mode`. Le client API externe reste une évolution future.
 
-**Cible** : ajouter le troisième mode `api` après implémentation de son chemin fournisseur, de ses modèles et de ses tests.
-
-### 4.1. Moteur `Colab` : Connexion Google OAuth, Orchestration 100 % Backend & Support Natif GPU (CUDA) + TPU (XLA/HBM)
-> **Prévu, indisponible actuellement** : `POST /api/auth/google/login` et `ColabSessionOrchestrator` restent à implémenter. Aujourd’hui, `WorkerGateway` utilise les valeurs `colab.tunnelUrl` et `colab.secret` configurées manuellement. Le secret doit correspondre à celui du worker ; à défaut de `colab.secret`, `get_worker_headers()` utilise la variable du processus `COLAB_STUDIO_SECRET` (sans stocker de valeur réelle dans la documentation). Le champ `secret: null` de l’exemple cible ci-dessous signifie qu’une configuration d’authentification reste nécessaire. Le catalogue local et son CRUD décrits ci-dessous sont également prévus.
-
-**Prérequis de provisionnement automatique — cible conditionnelle** :
-- L’[API Colab bêta](https://developers.google.com/colab/api/reference/rest) est soumise à une allowlist du projet Google ; après accord, activer `colaboratory.googleapis.com`. Un abonnement Google AI Pro ne suffit pas à garantir cet accès ni un accélérateur donné.
-- Obtenir le consentement OAuth pour `https://www.googleapis.com/auth/colaboratory` avant de [créer un runtime](https://developers.google.com/colab/api/reference/rest/v1beta/runtimes/create). La connexion au profil Google seule ne donne pas ce droit. Interroger [`runtimespecs.list`](https://developers.google.com/colab/api/reference/rest/v1beta/runtimespecs/list), proposer uniquement les spécifications avec `eligible: true`, puis traiter les refus, quotas et indisponibilités de création ; les GPU/TPU cités sont des exemples cibles, pas une allocation garantie.
-- `runtimes.create` renvoie une opération longue, pas directement un `Runtime` : conserver son nom et un `requestId` UUID4 par demande logique, puis interroger [`operations.get`](https://developers.google.com/colab/api/reference/rest/v1/operations/get) avec attente progressive bornée jusqu’à `done: true`. `operations.wait`, si utilisé, ne garantit pas la fin : vérifier aussi `done`. Traiter `Operation.error` avant tout accès à la connexion ; un timeout laisse une opération en attente à réconcilier, sans recréer un runtime avec un autre identifiant ni annoncer prêt. Après succès confirmé seulement, récupérer le Runtime résultat (ou le relire par `runtimes.get`) avant d’utiliser `connectionInfo`, renouveler son jeton ou sonder le worker.
-- Utiliser les `connectionInfo.url`, `token` et `expireTime` retournés par le [runtime](https://developers.google.com/colab/api/reference/rest/v1beta/runtimes). Le backend ajoute `X-Colab-Runtime-Proxy-Token` aux appels ; renouveler ce jeton éphémère par `runtimes.get` avant `expireTime`. Ne pas persister ni journaliser ces jetons ; une erreur de renouvellement suspend les nouvelles requêtes et présente une reconnexion. Ce proxy ne prouve pas à lui seul le démarrage du worker : attendre sa propre sonde de santé avant de lancer l’inférence.
-- Si l’accès API, le consentement ou la spécification est indisponible, afficher un état explicite et proposer le mode Colab manuel existant seulement si `colab.tunnelUrl` et le secret effectif (`colab.secret` ou repli `COLAB_STUDIO_SECRET`) sont déjà configurés et le worker joignable, ou le worker Local déjà configuré et joignable. Sans repli prêt, afficher « Configuration requise » et ne lancer aucune génération. Aucun basculement silencieux, accélérateur substitué ou accès TPU promis ; une nouvelle tentative ou un autre mode exige le choix de l’utilisateur. Ce repli conserve le fonctionnement actuel même sans accès à l’API bêta.
-
-Dans la cible et sous ces prérequis, le backend local orchestrera la session Google Colab sur **GPU** ou **TPU** :
-1. **Connexion au Compte Google & Orchestration Automatique (`ColabSessionOrchestrator`)** :
-   - L'utilisateur se connecte à son compte Google via `POST /api/auth/google/login` depuis le popover `[👤]`.
-   - Le backend récupère le profil Google (`email`, `avatarUrl`, abonnement `Free` / `Pro` / `Google AI Pro`), le solde de **Compute Units (CU)** et les accélérateurs éligibles sur le compte :
-     - **GPU NVIDIA** : `T4` (16 Go), `L4` (24 Go), `A100` (40 Go / 80 Go).
-     - **Google Cloud TPU** : `TPU v5e` (16 Go à 128 Go HBM), `TPU v6e` (Trillium), `TPU v2-8` (64 Go HBM).
-   - Au démarrage d'une session Colab, `ColabSessionOrchestrator` alloue automatiquement le runtime GPU ou TPU choisi, démarre le démon worker et établit le canal chiffré machine-à-machine sans que l'utilisateur n'ouvre jamais Colab ni ne saisisse d'URL `ngrok`/`trycloudflare` ou de `worker_secret`.
-2. **Détection Matérielle Réelle (`HardwareProfiler`) & Cache Mémoire Multi-Modèles LRU (`ModelSwapper` GPU/TPU)** :
-   - Suppression totale de toute limite codée en dur à 16 Go (`16384.0` Mo) et de tout mode simulation factice.
-   - Le worker détecte dynamiquement le backend matériel actif au démarrage et en temps réel :
-     - **Mode GPU (`cuda`)** : interroge `torch.cuda.get_device_properties(0)` (`name`, `total_memory`) et `torch.cuda.mem_get_info()` (`free_bytes`, `total_bytes`).
-     - **Mode TPU (`xla`)** : interroge `torch_xla.core.xla_model` (`xm.xla_device()`, `xm.get_memory_info(device)` pour lire `bytes_limit` et `bytes_used` de la mémoire HBM haute bande passante) et exécute les pipelines sur le périphérique XLA (`xm.mark_step()`).
-   - Tant que la mémoire libre réelle (VRAM sur GPU ou HBM sur TPU) vérifie `free_mem >= model_required_mem + safety_margin_gb`, le `ModelSwapper` maintient **plusieurs pipelines simultanément en cache** (particulièrement avantageux sur L4 24 Go, A100 40/80 Go et TPU 64/128 Go HBM).
-   - Lorsque la mémoire libre est insuffisante, il évince uniquement le(s) modèle(s) les moins récemment utilisés (**LRU**) : `del pipeline`, `gc.collect()`, suivi de `torch.cuda.empty_cache()` + `torch.cuda.ipc_collect()` sur GPU, sur TPU : finaliser les opérations en vol avec `xm.mark_step(wait=True)`, retirer toutes les références aux pipelines et tenseurs évincés, puis `gc.collect()` et `xm.wait_device_ops()`. `mark_step` marque une étape d'exécution ; ce n'est pas une purge de cache. Relire `xm.get_memory_info(device)` et vérifier la mémoire libre avant tout chargement ; si elle reste insuffisante, poursuivre l'éviction ou refuser le chargement. Cette séquence cible les API de [torch_xla 2.4](https://github.com/pytorch/xla/blob/v2.4.0/torch_xla/core/xla_model.py) et doit être validée sur la version effectivement déployée.
-3. **Catalogue de Modèles Utilisateur Dynamique (`data/models.json`) — cible non implémentée** :
-   - **Cible** : le catalogue sera stocké sur le PC local dans `data/models.json` et reste disponible à 100 % hors-ligne (aucune erreur `503` lorsque Colab est déconnecté).
-   - L'utilisateur peut **ajouter ou supprimer** n'importe quel modèle (`POST /api/models`, `DELETE /api/models/{id}`) en spécifiant son `hfRepoId` (Hugging Face), une URL `.safetensors` ou un chemin Google Drive, avec estimation automatique de l'empreinte mémoire (`hf-mem`). Lors de l'inférence (`POST /infer`), le backend transmet la spécification du modèle au worker Colab qui le charge dynamiquement sur le GPU ou le TPU actif.
+### 4.1. Worker GPU Local (`app/local_worker/`) & Détection Matérielle
+1. **Architecture 100 % locale sans tunnel externe** :
+   - Le backend appelle directement `local.workerUrl` (par défaut `http://127.0.0.1:8190`) avec l'en-tête `X-Worker-Secret` (configuré via `LOCAL_STUDIO_SECRET` ; repli compatible `local.secret`).
+   - Zéro tunnel public, zéro compte cloud requis pour générer images, vidéos, audio, lip-sync, upscale ou chat LLM.
+2. **Gestion VRAM Séquentielle (`ModelSwapper` CUDA)** :
+   - Sur la station (`NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM), un seul modèle de diffusion lourd réside activement en VRAM.
+   - Le worker mesure dynamiquement la VRAM libre réelle (`torch.cuda.mem_get_info()`) et évince le pipeline précédent (`del active_pipeline`, `gc.collect()`, `torch.cuda.empty_cache()`) dès que la mémoire disponible est insuffisante.
+3. **Catalogue dynamique (`app/local_worker/catalog.py`)** :
+   - Expose uniquement les modèles dont les poids et gabarits de workflow requis sont présents localement. Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md).
 
 ### 4.2. Moteur `Local` : Exécution sur PC via ComfyUI "Headless API"
 
@@ -208,8 +188,8 @@ Le futur `ComfyWorkflowCompiler` devra exécuter cinq opérations transparentes 
 4. **Chaînage dynamique des LoRAs** : pour chaque LoRA actif dans `loras[]`, insertion dynamique d'un nœud `LoraLoader` entre le chargeur du modèle et le sampler avec le poids choisi (`0.8` par défaut ou valeur affinée au curseur).
 5. **Exécution, suivi WebSocket $\rightarrow$ SSE et rapatriement** : soumission à `POST /prompt`, conversion temps réel des événements WebSocket `/ws` de ComfyUI en flux SSE `/api/tasks/{task_id}/status`, annulation via `POST /interrupt`, et rapatriement du fichier généré (`GET /view`) vers le dossier local résolu via `MediaFileStore`.
 
-### 4.3. Moteur `API` : Exécution Directe par Clés API
-**Prévu, indisponible actuellement.** Après extension du contrat `ExecutionMode`, lorsque `executionMode` vaudra `"api"`, `WorkerGateway` devra appeler directement les endpoints HTTP des fournisseurs configurés par l'utilisateur dans `data/config.json` (sans passer par Colab ni ComfyUI), suit l'avancement de la tâche et rapatrie systématiquement le fichier final sur le disque local.
+### 4.3. Moteur `API` : Exécution Directe par Clés API (Cible future)
+**Prévu, indisponible actuellement.** Si une intégration fournisseur externe est activée ultérieurement, `WorkerGateway` pourra appeler directement les endpoints HTTP configurés dans `data/config.json` (sans passer par ComfyUI), suivre la tâche et enregistrer le fichier final sur le disque local.
 
 ---
 
@@ -223,7 +203,7 @@ jeremie-ai-studio/
 │   ├── generations.json           # Journal actuel ; extension LoRA et 3D/Audio prévue
 │   ├── brand_kits.json            # Profils de marque
 │   ├── projects.json              # Collections et dossiers physiques isolés (storagePath)
-│   ├── config.json                # Mode d'exécution (colab | local | api), chemins ComfyUI, clés API
+│   ├── config.json                # Mode d'exécution (`local`), URL worker & ComfyUI
 │   ├── known_models_catalog.json  # Signatures et bindings des modèles connus pour ComfyUI
 │   ├── models.json                # Catalogue éditable unique (tous moteurs, workflows custom inclus)
 │   ├── loras.json                 # Registre des LoRAs (nom, aperçu, baseModel, triggerWord, defaultWeight)
@@ -329,39 +309,25 @@ jeremie-ai-studio/
 
 ### 5.3. Schéma de `data/config.json`
 
-**Configuration Local minimale actuelle** :
+**Configuration Local actuelle** (gabarit sans secret réel) :
 ```json
 {
   "executionMode": "local",
-  "local": { "workerUrl": "http://127.0.0.1:8190" }
-}
-```
-
-**Configuration Colab manuelle actuelle** (gabarit sans secret réel) :
-```json
-{
-  "executionMode": "colab",
-  "colab": {
-    "tunnelUrl": "https://worker.example.com",
-    "secret": null
+  "local": {
+    "workerUrl": "http://127.0.0.1:8190"
   }
 }
 ```
-`colab.secret` est une chaîne ou `null`. Renseigner la même valeur que celle configurée au démarrage du worker (`COLAB_STUDIO_SECRET`), ou laisser `null` et fournir cette valeur dans la variable `COLAB_STUDIO_SECRET` du processus backend. Le backend privilégie la chaîne non vide du JSON en mode Colab, sinon sa variable de processus ; `null` seul ne fournit aucune authentification. Ne jamais copier une valeur réelle dans les fichiers versionnés.
+Fournir le secret d'authentification partagé entre backend et worker via la variable d'environnement `LOCAL_STUDIO_SECRET`. Ne jamais copier une valeur réelle dans les fichiers versionnés.
 
-**Extension cible** (les champs ComfyUI/API ci-dessous ne configurent pas le backend actuel) :
+**Extension cible** (les champs ComfyUI/API ci-dessous restent optionnels et cibles) :
 ```json
 {
   "executionMode": "local",
-  "colab": {
-    "tunnelUrl": "https://xxxx-xx-xx.ngrok-free.app",
-    "accountEmail": "user@example.com",
-    "secret": null,
-    "lastPing": null
-  },
   "local": {
+    "workerUrl": "http://127.0.0.1:8190",
     "comfyUrl": "http://127.0.0.1:8188",
-    "comfyRootPath": "C:/ComfyUI",
+    "comfyRootPath": "/home/instructeur/ComfyUI",
     "autoManageProcess": true
   },
   "api": {
@@ -385,12 +351,11 @@ jeremie-ai-studio/
 
 ## 6. Endpoints Locaux Principaux (FastAPI)
 
-**État actuel** : `/api/health`, `/api/config/execution-mode` (`colab` ou `local`, garde 409), `/api/models` (worker distant, 503 si indisponible), `/api/models/switch`, `/api/generate/media`, les flux/annulations de tâches et le CRUD existant sont implémentés. `/api/generate/media` valide le schéma Pydantic mais ne vérifie pas `acceptedInputTypes` contre les capacités du modèle ; la réponse 422 pour incompatibilité média reste à implémenter. La sélection LoRA et la génération 3D/audio ne sont pas garanties.
+**État actuel** : `/api/health`, `/api/models` (worker local, 503 si indisponible), `/api/models/switch`, `/api/generate/media`, les flux/annulations de tâches et le CRUD existant sont implémentés. `/api/generate/media` valide le schéma Pydantic mais ne vérifie pas encore `acceptedInputTypes` contre les capacités du modèle.
 
 **Catalogue cible des endpoints** : les ajouts ComfyUI, scan/custom, CRUD du catalogue hors-ligne, LoRA, mode API et validation de références décrits ci-dessous sont prévus.
 
-* `GET /api/health` : État du moteur actif (`colab`, `local` ComfyUI Headless ou `api`), latence et VRAM libre.
-* `POST /api/config/execution-mode` : Bascule entre `"colab"`, `"local"` et `"api"` (refus `409 Conflict` si une tâche est en cours).
+* `GET /api/health` : État du moteur local (`app/local_worker/`, ComfyUI Headless `:8188`, Bionic `:1235`), latence et VRAM libre.
 * `POST /api/local/comfy/start` & `POST /api/local/comfy/stop` : Lancement et arrêt du processus ComfyUI en arrière-plan.
 * `GET /api/models` : Liste des modèles disponibles pour le moteur actif avec leurs `capabilities`.
 * `POST /api/models/scan` : Scan de ComfyUI (`/object_info` et dossiers de poids) pour activer les modèles connus et détecter les LoRAs.

@@ -1,6 +1,6 @@
 # Spécification Fonctionnelle & Ergonomique de l'Interface (UI/UX) — Jeremie AI Studio (cible « Flow »)
 
-> **Statut documentaire — cible à implémenter.** Ce document décrit l'interface cible de Jeremie AI Studio, inspirée de Google Flow (décision du mainteneur du 2026-11-12, voir `.GCC/main.md`). Il ne prouve pas la disponibilité des fonctions : l'état réel est suivi dans le tableau du §12 et dans `.GCC/branches/plan_refonte_ui_flow.md`. Côté moteurs, le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`) ; OAuth Colab automatique, TPU/LRU, mode API, catalogue hors-ligne et validation `acceptedInputTypes` restent des objectifs (voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api)).
+> **Statut documentaire — architecture 100 % locale.** Ce document décrit l'interface cible de Jeremie AI Studio, inspirée de Google Flow (décision du mainteneur du 2026-11-12, voir `.GCC/main.md`). L'état réel est suivi dans le tableau du §12. Côté moteur, le déport Google Colab a été supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI (`:8188`) et Bionic (`:1235`). Le catalogue hors-ligne et la validation `acceptedInputTypes` restent des objectifs (voir [SPECIFICATION01.md](SPECIFICATION01.md) et [GUIDE_MODELES.md](GUIDE_MODELES.md)).
 >
 > Les 24 captures de [`ui-specifications/`](./ui-specifications/) ne définissent plus la mise en page. Elles restent la référence pour les icônes, les menus déroulants des pilules (§6.5) et le sélecteur de modèles (§11).
 
@@ -48,7 +48,7 @@ Projet  : │ ← Pub Nitro ▾                     [Ingrédients] [Assistant] [
 | Logo / fil d'Ariane | À l'accueil : logo et nom de l'application. Dans un projet : flèche retour vers l'accueil, puis nom du projet avec un menu (renommer, dupliquer, dossier de stockage `storagePath`, supprimer). |
 | `Ingrédients`, `Assistant` | Ouvrent le panneau latéral droit sur l'onglet correspondant (§7, §9). Visibles seulement dans un projet. |
 | Bascule de thème `[◐]` | Sombre ↔ clair, mémorisée localement. |
-| Voyant moteur `(●)` | Pastille intégrée à l'avatar : vert = worker joignable, orange = occupé ou lent, rouge = injoignable. Couleur de l'anneau selon le moteur (`Local`, `Colab`, `API`). |
+| Voyant moteur `(●)` | Pastille intégrée à l'avatar : vert = worker local joignable, orange = occupé ou lent, rouge = injoignable. Couleur de l'anneau selon le moteur (`Local`, `API` cible future). |
 | Avatar | Menu : moteur et compte (§10), notifications (point bleu s'il y en a), aide `Ask`, préférences. Remplace les anciens boutons `Ask`, Dossiers et Notifications. |
 
 Hauteur `h-14`, fond `surface-base`, séparation par `border-subtle`.
@@ -203,9 +203,8 @@ Les menus déroulants gardent le gabarit des captures (`ui-spec_image_aspect-rat
 
 Popover à trois onglets. Contenu fonctionnel inchangé par rapport à la spécification précédente :
 
-1. **Local (ComfyUI headless `:8188` et worker `:8190`)** : état du worker et de ComfyUI, GPU et VRAM libre réels, `Purger la VRAM`, `Scanner les modèles locaux`.
-2. **Colab** : cible connexion par compte Google (OAuth, sans URL ngrok ni secret manuel). Accès conditionnel : projet sur l'allowlist de l'API Colab bêta, service `colaboratory.googleapis.com` activé, consentement `https://www.googleapis.com/auth/colaboratory`, accélérateurs `eligible: true` via `runtimespecs.list`. En cas d'échec, afficher la cause. Ne proposer le Colab manuel que si `colab.tunnelUrl` et le secret effectif sont déjà configurés et le worker joignable, sinon seulement le Local joignable. Sinon « Configuration requise ». Aucun basculement silencieux (détails : [SPECIFICATION01.md §4.1](SPECIFICATION01.md)).
-3. **API** : gestion des clés des fournisseurs externes (jamais affichées en clair).
+1. **Local (ComfyUI headless `:8188` et worker `:8190`)** : état du worker, de ComfyUI et de Bionic (`:1235`), GPU et VRAM libre réels (`RTX 5000 Ada`), `Purger la VRAM`, `Scanner les modèles locaux`.
+2. **API (cible future optionnelle)** : gestion des clés des fournisseurs externes (jamais affichées en clair).
 
 ---
 
@@ -215,7 +214,7 @@ Inchangé sur le fond (référence visuelle : `ui-spec_image_model-selector.png`
 
 1. En-tête : recherche `Rechercher un modèle…`. Filtre de catégorie calé sur le mode actif de la barre. Puces de tags (`Réaliste`, `Édition`, `Rapide`, `Local`…).
 2. Carte modèle : vignette, nom, badges (`Local`, `Beta`, `New`, `Plus lent que d'habitude`, VRAM requise), description sur une ligne.
-3. Liste modifiable par l'utilisateur (cible) : `+ Ajouter un modèle` (Hugging Face / Safetensors pour Colab, workflow `.api.json` mappé pour Local, endpoint pour API), `Masquer` sur chaque modèle, réinitialisation. Catalogue lu depuis `data/models.json` (cible, disponible hors-ligne).
+3. Liste modifiable par l'utilisateur (cible) : `+ Ajouter un modèle` (workflow `.api.json` mappé pour Local, endpoint pour API), `Masquer` sur chaque modèle, réinitialisation. Catalogue lu depuis `data/models.json` (cible, disponible hors-ligne).
 
 ---
 

@@ -159,7 +159,7 @@
 
   <!-- Cadre de synthèse d'ingénierie GPU -->
   <rect x="65" y="745" width="1610" height="120" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
-  <text x="80" y="768" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Principes d'ingénierie et gestion dynamique de la mémoire GPU CUDA &amp; TPU XLA (Jeremie AI Studio V01 — Colab &amp; ComfyUI Local) :</text>
+  <text x="80" y="768" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Principes d'ingénierie et gestion dynamique de la mémoire GPU CUDA RTX 5000 Ada (Jeremie AI Studio V01 — Worker Local &amp; ComfyUI) :</text>
   <text x="80" y="790" font-family="Arial, sans-serif" font-size="11.5" fill="#1E293B">
     <tspan font-weight="700" fill="#0369A1">1. Détection réelle GPU VRAM &amp; TPU HBM + Cache LRU :</tspan> Lecture dynamique CUDA (T4/L4/A100) et XLA HBM (TPU v5e/v6e/v2-8). Éviction LRU uniquement si free_mem &lt; m.mem_req.
   </text>

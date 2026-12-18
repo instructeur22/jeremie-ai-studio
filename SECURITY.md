@@ -29,7 +29,7 @@ Cette procédure garantit que les informations restent strictement confidentiell
 Pour accélérer la qualification et la correction, incluez dans votre rapport :
 - Une description claire de la vulnérabilité et de son impact potentiel.
 - Les étapes détaillées ou un script de preuve de concept (PoC) permettant de reproduire l'anomalie.
-- Les composants ou fichiers affectés (backend FastAPI, worker Colab, frontend SPA, workflows).
+- Les composants ou fichiers affectés (backend FastAPI, worker local `app/local_worker/`, frontend SPA, workflows).
 - Toute suggestion de remédiation ou correctif envisagé.
 
 ### 3. Délais de Traitement

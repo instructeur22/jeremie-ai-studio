@@ -68,7 +68,7 @@
 <text x="890" y="286" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#8C6418">chunk_recu(octets) / majJauge()</text>
 <text x="890" y="304" text-anchor="start" font-family="Arial, sans-serif" font-size="11" fill="#596875">exit / verifierIntegriteChecksum()</text>
 <line x1="890" y1="320" x2="1150" y2="320" stroke="#D8E0E5" stroke-width="1"/>
-<text x="890" y="336" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Transfert HTTP via ngrok / Cloudflare</text>
+<text x="890" y="336" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Transfert HTTP local (:8190)</text>
 <text x="890" y="350" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">I/O réseau lourde (vidéo/image HD)</text>
 <text x="890" y="364" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Surveillance de timeout de flux</text>
 

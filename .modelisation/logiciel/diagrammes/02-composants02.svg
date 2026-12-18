@@ -71,7 +71,7 @@
   <text x="85" y="430" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">«component» TopNavBar &amp; AppModeSwitch</text>
   <text x="85" y="450" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">AppModeSwitch [ Studio | Agents ]</text>
   <text x="85" y="470" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Commutateur segmenté natif : permutation 0ms vers BrowserView 2</text>
-  <text x="85" y="488" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Moniteur de statut moteur (Colab GPU/TPU · Local ComfyUI · API)</text>
+  <text x="85" y="488" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Moniteur de statut moteur (Local :8190 · ComfyUI :8188 · Bionic :1235)</text>
   <text x="85" y="506" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Sélecteur de projet workspace &amp; Brand Kit Manager</text>
 
   <!-- 1.2 FloatingPromptDock avec sous-composants -->
@@ -171,12 +171,12 @@
   <rect x="48" y="1030" width="1030" height="38" rx="8" fill="#E0EFF3" stroke="#1E4E5F" stroke-width="1.5"/>
   <text x="563" y="1054" text-anchor="middle" font-family="Arial, sans-serif" font-size="14.5" font-weight="700" fill="#123C4A">«subsystem» Backend Local FastAPI (:8000 · Python 3.10+ · Inférence Multimodale)</text>
 
-  <!-- 3.1 WorkerGateway & ColabOrchestrator -->
+  <!-- 3.1 WorkerGateway & LocalOrchestrator -->
   <rect x="70" y="1085" width="460" height="135" rx="6" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.6"/>
-  <text x="85" y="1105" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">«component» WorkerGateway &amp; ColabOrchestrator</text>
+  <text x="85" y="1105" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">«component» WorkerGateway (Local)</text>
   <text x="85" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">TaskOrchestrator &amp; Session Cloud</text>
-  <text x="85" y="1145" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• WorkerGateway : routage tri-mode (Colab GPU/TPU · ComfyUI :8188 · API)</text>
-  <text x="85" y="1163" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• ColabOrchestrator : tunnel TLS public automatique &amp; allocation ressources</text>
+  <text x="85" y="1145" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• WorkerGateway : routage tri-mode (Local :8190 · ComfyUI :8188)</text>
+  <text x="85" y="1163" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• LocalWorker : HTTP local X-Worker-Secret &amp; gestion VRAM RTX 5000 Ada</text>
   <text x="85" y="1181" font-family="Arial, sans-serif" font-size="11" fill="#52616B">• Cycle asynchrone des tâches (pending, running, completed, failed, cancelled)</text>
   <text x="85" y="1199" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#166534">• Diffusion Server-Sent Events /api/tasks/{task_id}/status</text>
 

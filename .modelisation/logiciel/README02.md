@@ -1,6 +1,6 @@
 # Modélisation Logicielle UML 2.5 — Jeremie AI Studio & Mini Design (Version 02 / v3)
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Jeremie AI Studio ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
+> **Statut documentaire — architecture 100 % locale.** Le déport Google Colab a été supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic (`:1235`). Le catalogue hors-ligne, les LoRAs avancés, le mode API et la validation `acceptedInputTypes` restent des évolutions cibles. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md) et [GUIDE_MODELES.md](../../GUIDE_MODELES.md).
 
 Ce dossier décrit la cible Jeremie AI Studio v3 : unifier Studio et Mini Design dans une fenêtre Electron et expliciter les interfaces, processus et flux de génération.
 
@@ -42,7 +42,7 @@ L'intégration v3 concrétise la fusion technique des deux stations :
    - Dock flottant adaptatif de génération 6 pôles multimédias (Image, Vidéo, Audio, Lip-sync, Upscaling, 3D Mesh).
    - Gestionnaire d'adaptateurs LoRA (toggle 1-clic, curseurs repliables, chaînage ComfyUI).
    - Proxy LLM compatible OpenAI standardisé (`/v1/chat/completions`) servant de moteur conversationnel universel pour les agents.
-   - Orchestration des workers distants sur Google Colab (GPU NVIDIA T4/L4/A100, TPU Google v5e/v6e via PyTorch & `torch_xla`) et locaux via ComfyUI Headless (`:8188`).
+   - Orchestration 100 % locale via `app/local_worker/` (`:8190`), ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic / LM Studio (`:1235`).
 2. **Mini Design (`mini-design-monorepo`)** :
    - Station de conception visuelle avancée (`Workbench UI`).
    - Moteur graphique bi-mode de canevas infini : rendu matériel WebGPU 60 fps avec bascule automatique de sécurité en Canvas2D haute fidélité pour le CPU Intel i7 / GPU intégré HD Graphics 520.
@@ -56,7 +56,7 @@ L'intégration v3 concrétise la fusion technique des deux stations :
 | :--- | :--- | :--- |
 | **1. Conteneur Desktop Unifié** | Electron 28+ encapsule l'ensemble du système dans une fenêtre native. Le composant `ElectronProcessOrchestrator` supervise le cycle de vie des deux backends locaux en sous-processus discrets. | [`02`](diagrammes/02-composants02.svg), [`03`](diagrammes/03-deploiement02.svg) |
 | **2. Navigation & Commutateur `[ Studio \| Agents ]`** | Le composant `TopNavBar` expose un bouton segmenté natif :<br>• `Studio` : active la SPA réactive Jeremie AI Studio (BrowserView 1).<br>• `Agents` : active instantanément le Workbench et le canevas infini de Mini Design (BrowserView 2) via permutation z-index sans rechargement ni perte d'état. | [`02`](diagrammes/02-composants02.svg), [`06`](diagrammes/06-sequence-inference02.svg) |
-| **3. Coexistence Double-Backend Supervisée** | Maintien en parallèle de deux backends légers spécialisés :<br>• `FastAPI` (Python `:8000`) : inférence multimodale, Colab GPU/TPU, ComfyUI, proxy OpenAI standardisé.<br>• `Gateway NestJS` (Node.js `:51491`) : canevas, WorkspaceGuard, sessions, SQLite et MCP. | [`02`](diagrammes/02-composants02.svg), [`03`](diagrammes/03-deploiement02.svg) |
+| **3. Coexistence Double-Backend Supervisée** | Maintien en parallèle de deux backends légers spécialisés :<br>• `FastAPI` (Python `:8000`) : inférence multimodale locale (`:8190`), ComfyUI (`:8188`), proxy OpenAI standardisé (`:1235`).<br>• `Gateway NestJS` (Node.js `:51491`) : canevas, WorkspaceGuard, sessions, SQLite et MCP. | [`02`](diagrammes/02-composants02.svg), [`03`](diagrammes/03-deploiement02.svg) |
 | **4. Délégation d'Inférence Découplée** | La Gateway NestJS remplace ses requêtes cloud MiniMax propriétaires par des appels locaux :<br>• LLM agents Hilo $\rightarrow$ `POST http://127.0.0.1:8000/v1/chat/completions` (streaming SSE).<br>• Génération média $\rightarrow$ `POST http://127.0.0.1:8000/api/generate/media`. | [`05`](diagrammes/05-activite-generation02.svg), [`06`](diagrammes/06-sequence-inference02.svg) |
 | **5. Publication Atomique des Fichiers & Cohérence SQLite avec Compensation** | Tout média généré par Jeremie AI Studio doit être publié dans le dossier résolu par `MediaFileStore` puis indexé dans la table `resource_v3` de la base `.hilo/index.sqlite` pour injection directe sur le canevas WebGPU. | [`02`](diagrammes/02-composants02.svg), [`05`](diagrammes/05-activite-generation02.svg) |
 
@@ -79,7 +79,7 @@ L'intégration v3 concrétise la fusion technique des deux stations :
      - `TimelineVideoEditor` : séquenceur multipiste, keyframes, transitions.
      - `HiloChatPanel` : interface de dialogue multi-agents (Leader, Planner, Coder), streaming SSE, déclenchement d'outils de canevas.
   4. **Backend Local FastAPI (:8000 · Python 3.10+)** :
-     - `WorkerGateway & ColabOrchestrator` : routage tri-mode (Colab, ComfyUI, API), cycle asynchrone des tâches, tunnel public TLS distant.
+     - `WorkerGateway` : routage local (`app/local_worker/` `:8190`), cycle asynchrone des tâches, authentification `X-Worker-Secret`.
      - `ComfyWorkflowCompiler & ModelSwapperLRU` : compilation des graphes `.api.json`, ordonnanceur de cache mémoire VRAM/HBM pour prévenir les erreurs de saturation mémoire (OOM).
      - `OpenAIProxy (/v1/chat/completions)` : proxy universel pour agents Hilo, streaming chunk SSE, gestion d'interruption `AbortSignal`.
      - `JSONStoreLock & MediaFileStore64k` : écritures atomiques sécurisées par `asyncio.Lock`, streaming binaire par fragments de 64 Ko vers `outputs/`.
@@ -97,10 +97,10 @@ L'intégration v3 concrétise la fusion technique des deux stations :
 ### 3.2 Diagramme de Déploiement (`03-deploiement02.svg`)
 - **Périmètre Topologique** :
   - Nœud matériel hôte `«device» Poste de Travail Utilisateur` (Windows 11 Pro, Intel Core i7-6600U, 16 Go RAM).
-  - Nœud matériel distant `«device» Worker Distant Google Colab` (VM Linux Cloud, GPU NVIDIA T4/L4/A100 ou TPU Google v5e/v6e).
+  - Nœud local dédié `«device» Worker GPU Local` (`app/local_worker/` `:8190`, GPU `NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM).
 - **Règles de représentation du projet** :
-  - **Représentation 3D en perspective axonométrique** : Les deux nœuds matériels physiques sont modélisés sous forme de parallélépipèdes 3D avec faces supérieure et latérale en polygones ombrés.
-  - **Liaison de communication continue** : Le lien réseau HTTPS/WSS distant entre FastAPI et le Worker Colab est tracé en **ligne continue pleine** stéréotypée `«communicationPath»` pour représenter le transport distant sans ambiguïté.
+  - **Représentation 3D en perspective axonométrique** : Les nœuds matériels sont modélisés sous forme de parallélépipèdes 3D avec faces supérieure et latérale en polygones ombrés.
+  - **Liaison de communication continue** : Le lien HTTP local (`X-Worker-Secret`) entre FastAPI et le Worker Local est tracé en **ligne continue pleine** stéréotypée `«communicationPath»`.
   - **Environnement de stockage requalifié** : L'environnement de persistance passif est requalifié formellement en `«executionEnvironment» SQLite Embedded Engine & OS Storage`.
   - **Identification illustrative des processus et empreintes mémoires estimées** :
     * Electron Main Process : PID 14208, ~60 Mo RAM.
@@ -109,14 +109,14 @@ L'intégration v3 concrétise la fusion technique des deux stations :
     * FastAPI Local Backend : PID 22104, ~75 Mo RAM.
     * Gateway NestJS : PID 24316, ~95 Mo RAM.
     * ComfyUI Headless Local : PID 28540, ~140 Mo RAM (base sans modèle lourd en RAM).
-    * Colab Remote Server : PID 1142, allocation VRAM 16/24/40 Go déportée sans impact sur l'hôte.
+    * Local Worker Server (`:8190`) : PID 1142, orchestration GPU locale `RTX 5000 Ada` (`15 352 MiB` VRAM).
     * **Bilan estimé hôte** : environ **395 Mo sans ComfyUI**, sous l’objectif de 450 Mo ; environ **535 Mo avec ComfyUI** au repos hors modèles, au-dessus du plafond. Ces estimations restent à mesurer, en incluant Auth, Local Service et tous les sous-processus ; les PIDs ci-dessus sont illustratifs.
 
 ### 3.3 Diagramme d'Activités (`05-activite-generation02.svg`)
 - **Périmètre Opérationnel** : Orchestration complète d'un prompt utilisateur depuis le mode `[Agents]`.
 - **Règles de représentation du projet** :
   - **Levée du trou noir critique du flux LLM** : L'action 5A (`Appeler /v1/chat/completions`) est désormais reliée par une arête de flux continue vers l'action `Streaming tokens vers chat Hilo` sur la partition du Workbench, laquelle converge ensuite vers le nœud de fusion terminal avant le nœud final d'activité (`ActivityFinalNode`).
-  - **Insertion du nœud de fusion «MergeNode»** : Un losange formel `«MergeNode»` est inséré à la convergence des branches d'exécution GPU (Colab GPU et ComfyUI local) avant d'attaquer l'action de rapatriement binaire (Action 6).
+  - **Insertion du nœud de fusion «MergeNode»** : Un losange formel `«MergeNode»` est inséré à la convergence des branches d'exécution GPU locales (`app/local_worker/` et ComfyUI Headless) avant l'action de persistance binaire (Action 6).
   - **Sous-actions de contrôle et validation intégrées** :
     * `TokenValidator` : vérification du jeton local `mini-design-local-token`.
     * `ContractEngine` : vérification formelle de la discipline de calques (`canvas-discipline`) et garde anti-bouclage (`anti-loop`).
@@ -147,7 +147,7 @@ Tous les composants de la Version 3 communiquent via des canaux réseau strictem
 | **`:51491`** | HTTP / JSON-RPC | Workbench UI & Electron Main | Gateway NestJS Mini Design | Runtime des agents Hilo, supervision SQLite, middleware `WorkspaceGuard`, moteur de contrats et outils MCP. |
 | **`:45899`** | HTTP / Local Auth | Electron Main & Scripts | Auth NestJS séparé, supervisé par Electron | Serveur de synchronisation, injection des configurations et validation du jeton `mini-design-local-token`. |
 | **`:8188`** | HTTP / WebSocket | FastAPI Backend Local | ComfyUI Headless | Moteur d'inférence local optionnel (exécution de graphes compilés `.api.json` et chargement de LoRAs). |
-| **Distant :8000** | HTTPS / WSS (Tunnel TLS) | FastAPI Backend Local | Worker Colab Distant | Acheminement sécurisé des prompts et rapatriement des binaires lourds (GPU T4/A100 ou TPU Google v5e/v6e). |
+| **`:8190`** | HTTP (`X-Worker-Secret`) | FastAPI Backend Local | Worker GPU Local (`app/local_worker/`) | Orchestration locale des inférences (`RTX 5000 Ada`, `15 352 MiB` VRAM) et proxy Bionic (`:1235`). |
 
 ---
 

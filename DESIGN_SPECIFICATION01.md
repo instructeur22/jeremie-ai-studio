@@ -49,9 +49,8 @@
 | `status-ok` | `#34D399` | `#10B981` | Voyant moteur joignable, réussite. |
 | `status-busy` | `#FBBF24` | `#F59E0B` | Moteur occupé ou lent, badge « Plus lent que d'habitude ». |
 | `status-error` | `#F87171` | `#DC2626` | Moteur injoignable, échec, suppression. |
-| `engine-local` | `#34D399` | `#10B981` | Anneau de l'avatar en mode Local. |
-| `engine-colab` | `#60A5FA` | `#3B82F6` | Anneau de l'avatar en mode Colab. |
-| `engine-api` | `#818CF8` | `#6366F1` | Anneau de l'avatar en mode API. |
+| `engine-local` | `#34D399` | `#10B981` | Anneau de l'avatar en mode Local (moteur unique actif). |
+| `engine-api` | `#818CF8` | `#6366F1` | Anneau de l'avatar en mode API (cible future). |
 
 Les contrastes texte/fond respectent au minimum WCAG 2.2 AA (4,5:1 pour le texte courant, 3:1 pour les icônes et grands textes) dans les deux thèmes.
 

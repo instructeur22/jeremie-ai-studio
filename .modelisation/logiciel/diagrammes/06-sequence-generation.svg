@@ -50,9 +50,9 @@
 <text x="960" y="171" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">:BrandContextCompiler</text>
 <line x1="960" y1="187" x2="960" y2="1380" stroke="#405364" stroke-width="1.2" stroke-dasharray="6 6"/>
 
-<!-- 5. Participant : :ColabWorker (x = 1240) -->
+<!-- 5. Participant : :LocalWorker (x = 1240) -->
 <rect x="1150" y="145" width="180" height="42" rx="3" fill="#EDF5F6" stroke="#405364" stroke-width="1.6"/>
-<text x="1240" y="171" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">:ColabWorker</text>
+<text x="1240" y="171" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">:LocalWorker</text>
 <line x1="1240" y1="187" x2="1240" y2="1380" stroke="#405364" stroke-width="1.2" stroke-dasharray="6 6"/>
 
 <!-- 6. Participant : :ModelSwapper (x = 1500) -->
@@ -81,7 +81,7 @@
 <!-- :BrandContextCompiler -->
 <rect x="953" y="325" width="14" height="65" fill="#FFFFFF" stroke="#405364" stroke-width="1.4"/>
 
-<!-- :ColabWorker -->
+<!-- :LocalWorker -->
 <rect x="1233" y="445" width="14" height="205" fill="#FFFFFF" stroke="#405364" stroke-width="1.4"/>
 <rect x="1233" y="780" width="14" height="540" fill="#FFFFFF" stroke="#405364" stroke-width="1.4"/>
 
@@ -115,7 +115,7 @@
 <path d="M953 380 L687 380" fill="none" stroke="#405364" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#openArrow)"/>
 <text x="820" y="372" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">compiledBrief</text>
 
-<!-- 4. Transmission directe de la tâche au Worker Colab -->
+<!-- 4. Transmission directe de la tâche au Worker Local -->
 <path d="M687 445 L1233 445" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
 <text x="960" y="437" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="500" fill="#17212B">POST /infer (taskSpec)</text>
 

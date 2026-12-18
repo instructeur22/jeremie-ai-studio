@@ -59,11 +59,9 @@ L'interface de **Jeremie AI Studio** est un studio de création visuelle et mult
     - *Emplacement standard par défaut* : Le projet est créé en sous-dossier direct dans l'arborescence de l'application (`outputs/projects/<id>/`).
     - *Emplacement personnalisé sur mesure* : L'utilisateur peut spécifier lors de la création un chemin physique sur mesure (`storagePath`).
     - *Règle d'isolation absolue* : Lorsqu'un dossier personnalisé est spécifié pour un projet, **toutes les créations associées sont stockées exclusivement dans cet emplacement**, sans aucune duplication dans le dossier local par défaut.
-- **Bouton Cloche `[🔔]`** : Centre de notifications (générations terminées en arrière-plan, alertes de connexion Colab, avertissements VRAM).
-- **Indicateur de Mode & Compte Distant `[👤]` (Avatar / Pastille circulaire)** :
-  - *Mode Google Colab (Calcul Déporté)* : Avatar du compte connecté avec pastille active. Clic : popover affichant les crédits Colab restants (*Compute Units*), l'état du serveur, l'usage RAM/VRAM en direct, le GPU alloué (Tesla T4) et le temps de session restant.
-  - *Mode Local (Calcul sur Machine Hôte)* : Rond complet en gris neutre uniforme (`#9CA3AF`), clic inactif.
-  - *Note d'évolution* : Bascule dynamique à chaud suivie dans l'issue [#2](https://github.com/instructeur22/jeremie-ai-studio/issues/2).
+- **Bouton Cloche `[🔔]`** : Centre de notifications (générations terminées en arrière-plan, alertes du worker local, avertissements VRAM).
+- **Indicateur de Mode & État Moteur `[👤]` (Avatar / Pastille circulaire)** :
+  - *Mode Local (Exécution sur Station Hôte)* : pastille active indiquant la disponibilité du worker local (`:8190`), de ComfyUI (`:8188`) et de Bionic (`:1235`), ainsi que la VRAM libre du GPU (`RTX 5000 Ada`).
 
 ---
 
@@ -263,4 +261,4 @@ L'onglet **Upscaling** unifie les modèles de super-résolution (image fixe ou s
 | `ui-spec_topaz-video_settings.png` | Clic sur `🎛️` en rehaussement vidéo | Volet de réglages fins vidéo. |
 | `ui-spec_media_player_modal.png` | Clic sur une miniature de média | Lecteur grand format, métadonnées et remix. |
 | `ui-spec_generation_in_progress.png` | Après clic sur le bouton `↑` | Carte de progression de tâche en direct. |
-| `ui-spec_colab_connection_status.png` | Clic sur l'indicateur de liaison | Volet de diagnostic matériel et de latence. |
+| `ui-spec_local_worker_status.png` | Clic sur l'indicateur de liaison | Volet de diagnostic matériel et VRAM du worker local. |

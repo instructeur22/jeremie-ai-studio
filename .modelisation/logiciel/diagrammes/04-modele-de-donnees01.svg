@@ -36,10 +36,9 @@
   <rect x="260" y="105" width="205" height="34" rx="5" fill="#DCFCE7" stroke="#166534" stroke-width="1.2"/>
   <text x="362" y="120" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#166534">«enumeration»</text>
   <text x="362" y="133" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#14532D">ExecutionMode</text>
-  <text x="280" y="166" font-family="Courier New, monospace" font-size="12" font-weight="700" fill="#1E4E5F">colab</text>
-  <text x="280" y="196" font-family="Courier New, monospace" font-size="12" font-weight="700" fill="#166534">local</text>
-  <text x="280" y="226" font-family="Courier New, monospace" font-size="12" font-weight="700" fill="#8C6418">api</text>
-  <text x="280" y="262" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#52616B">Routage tri-mode unifié</text>
+  <text x="280" y="166" font-family="Courier New, monospace" font-size="12" font-weight="700" fill="#166534">local (actif)</text>
+  <text x="280" y="196" font-family="Courier New, monospace" font-size="12" font-weight="700" fill="#8C6418">api (cible future)</text>
+  <text x="280" y="262" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#52616B">Exécution 100 % locale</text>
   <!-- Énumération 3 : TaskStatus (NEW-01) -->
   <rect x="482" y="105" width="205" height="190" rx="5" fill="#F8FAFC" stroke="#475569" stroke-width="1.5"/>
   <rect x="482" y="105" width="205" height="34" rx="5" fill="#E2E8F0" stroke="#475569" stroke-width="1.2"/>
