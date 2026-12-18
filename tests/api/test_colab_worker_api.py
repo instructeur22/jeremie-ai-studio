@@ -528,3 +528,104 @@ async def test_chat_no_tokenizer_asyncio_task_cancellation(
 
         # Vérifier que le critère d'arrêt a bien été prévenu grâce à active_chat_cancels
         assert stopping_criteria_seen.wait(timeout=2.0)
+
+
+@pytest.mark.anyio
+async def test_worker_recreates_missing_output_dir_before_save(temp_storage: Path) -> None:
+    """Recrée storage_dir si supprimé après démarrage du worker."""
+    import shutil
+
+    sw = ModelSwapper(cuda_backend=MockCudaBackend())
+    missing_storage = temp_storage / "worker_staging" / "2026-11-15"
+    app = create_worker_app(
+        model_swapper=sw,
+        storage_dir=missing_storage,
+        simulation_mode=True,
+    )
+    # Simuler un nettoyage disque à chaud pendant que le worker tourne déjà
+    shutil.rmtree(missing_storage)
+    assert not missing_storage.exists()
+
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        resp = await c.post(
+            "/infer",
+            json={
+                "taskId": "recreate_dir_task",
+                "modelId": "noctq-v4",
+                "type": "image",
+                "prompt": "Test",
+                "parameters": {"steps": 4},
+            },
+        )
+        assert resp.status_code == 200
+        for _ in range(30):
+            st = (await c.get("/tasks/recreate_dir_task/status")).json()
+            if st["status"] == "completed":
+                assert (missing_storage / "recreate_dir_task.png").is_file()
+                break
+            if st["status"] == "failed":
+                pytest.fail(f"Tâche échouée après suppression staging : {st.get('error')}")
+            await asyncio.sleep(0.05)
+        else:
+            pytest.fail("Timeout attente sauvegarde avec storage_dir recréé")
+
+
+def test_configure_noctq_multiref_edit_respects_9_16_ratio() -> None:
+    """Vérifie que NoctQ Multi-Ref force un latent 9:16 même si l'image ref est 16:9."""
+    from app.colab_worker.server import configure_noctq_multiref_edit_graph
+
+    graph = {
+        "4": {"inputs": {"image": "sheet.png"}},
+        "5": {"inputs": {"prompt": "", "negative_prompt": ""}},
+        "6": {"inputs": {"latent_image": ["5", 2], "seed": 1, "steps": 25}},
+        "8": {"inputs": {"filename_prefix": "x"}},
+    }
+    configure_noctq_multiref_edit_graph(
+        graph,
+        prompt="Portrait @Stella",
+        image_filenames=["sheet.png"],
+        ratio="9:16",
+        seed=42,
+        steps=20,
+        prefix="p1",
+    )
+    assert graph["6"]["inputs"]["latent_image"] == ["5_latent", 0]
+    assert graph["5_latent"]["inputs"]["width"] == 1024
+    assert graph["5_latent"]["inputs"]["height"] == 1536
+
+
+@pytest.mark.anyio
+async def test_real_mode_lists_only_local_models_without_colab_duplicates(
+    temp_storage: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """En mode réel, /models ne retourne aucun modèle cloud/Colab ni doublon."""
+    import app.colab_worker.server as worker_server
+
+    monkeypatch.setattr(worker_server, "_COMFYUI_DIR", temp_storage)
+    sw = ModelSwapper(cuda_backend=MockCudaBackend())
+    app = create_worker_app(
+        model_swapper=sw,
+        storage_dir=temp_storage,
+        simulation_mode=False,
+    )
+    transport = ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://local") as c:
+        resp = await c.get("/models")
+        assert resp.status_code == 200
+        ids = [m["id"] for m in resp.json()]
+        forbidden = {
+            "flux-schnell",
+            "wan-2.1-t2v",
+            "cogvideox-5b",
+            "wav2lip",
+            "realesrgan-x4",
+            "realesrgan-x4-local",
+            "llama-3-8b-instruct",
+            "liveportrait",
+            "qwen-image-2.1",
+            "qwen-3-vl-32b",
+            "topaz-gigapixel-pro",
+        }
+        assert not (set(ids) & forbidden)
+        assert len(ids) == len(set(ids))

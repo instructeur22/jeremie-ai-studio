@@ -163,6 +163,7 @@ def _setup_mock_comfyui_for_wan_and_fluidity(
                 elif "12" in graph:
                     kind = "wan22"
                     pid = f"wan_{prompt_counter}"
+                    assert (comfy_dir / "input" / graph["11"]["inputs"]["image"]).is_file()
                 else:
                     kind = "minimax"
                     pid = f"mm_{prompt_counter}"
@@ -342,7 +343,8 @@ async def test_worker_wan22_t2v_bridges_noctq_and_chains_10s_while_minimax_keeps
     assert "11" in wan_chunk_1
     assert wan_chunk_1["12"]["inputs"]["start_image"] == ["11", 0]
     assert wan_chunk_1["12"]["inputs"]["length"] == 81
-    assert (comfy_dir / "input" / wan_chunk_1["11"]["inputs"]["image"]).is_file()
+    assert wan_chunk_1["11"]["inputs"]["image"] == "wan_keyframe_wan_t2v_10s.png"
+    assert not (comfy_dir / "input" / wan_chunk_1["11"]["inputs"]["image"]).exists()
     assert wan_chunk_2["12"]["inputs"]["length"] == 81
     assert "chain_wan_t2v_10s_c" in wan_chunk_2["11"]["inputs"]["image"]
 

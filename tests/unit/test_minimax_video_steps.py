@@ -149,6 +149,9 @@ def test_configure_minimax_h3_enables_turbo_for_8_and_disables_at_9() -> None:
     assert i2v_turbo["105:126"]["inputs"]["value"] is True
     assert i2v_turbo["105:125"]["inputs"]["value"] == 8
     assert i2v_turbo["105:124"]["inputs"]["value"] == 20
+    assert i2v_turbo["114_crop"]["class_type"] == "ImageScale"
+    assert i2v_turbo["114_crop"]["inputs"]["crop"] == "center"
+    assert i2v_turbo["105:104"]["inputs"]["first_frame"] == ["114_crop", 0]
 
     t2v_nine = _sample_t2v_graph()
     configure_minimax_h3_graph(
