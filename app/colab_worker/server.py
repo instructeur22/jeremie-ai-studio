@@ -128,7 +128,11 @@ def _resolve_allowed_media_path(
     for cand in candidates:
         with contextlib.suppress(OSError):
             resolved = Path(cand).resolve(strict=True)
-            if resolved.is_file() and _is_path_within_roots(resolved, allowed_roots):
+            if (
+                resolved.is_file()
+                and (not allowed_suffixes or resolved.suffix.lower() in allowed_suffixes)
+                and _is_path_within_roots(resolved, allowed_roots)
+            ):
                 return resolved
 
         fname = Path(cand.replace("\\", "/").split("?", 1)[0]).name
@@ -138,21 +142,34 @@ def _resolve_allowed_media_path(
             candidate_file = root / fname
             with contextlib.suppress(OSError):
                 resolved_cand = candidate_file.resolve(strict=True)
-                if resolved_cand.is_file() and _is_path_within_roots(resolved_cand, [root]):
+                if (
+                    resolved_cand.is_file()
+                    and (not allowed_suffixes or resolved_cand.suffix.lower() in allowed_suffixes)
+                    and _is_path_within_roots(resolved_cand, [root])
+                ):
                     return resolved_cand
 
         if _STUDIO_OUTPUTS_DIR.is_dir():
             for walk_root, _, files in os.walk(_STUDIO_OUTPUTS_DIR):
                 for file_entry in files:
-                    if file_entry == fname or (
+                    is_match = file_entry == fname or (
                         prefix_match
                         and fname.startswith("gen_")
                         and "." not in fname
                         and file_entry.startswith(fname)
-                        and Path(file_entry).suffix.lower() in allowed_suffixes
-                    ):
-                        matched = Path(walk_root) / file_entry
-                        if matched.is_file():
+                    )
+                    if not is_match:
+                        continue
+                    with contextlib.suppress(OSError):
+                        matched = (Path(walk_root) / file_entry).resolve(strict=True)
+                        if (
+                            matched.is_file()
+                            and (
+                                not allowed_suffixes
+                                or matched.suffix.lower() in allowed_suffixes
+                            )
+                            and _is_path_within_roots(matched, [_STUDIO_OUTPUTS_DIR])
+                        ):
                             return matched
     return None
 
@@ -238,21 +255,68 @@ async def _get_bionic_endpoint() -> tuple[str | None, list[str]]:
     return None, []
 
 
+_NON_CHAT_BIONIC_TOKENS = ("whisper", "embedding", "nomic", "phonon", "bge", "rerank", "tts")
+
+
+def _is_bionic_chat_model(model_name: str) -> bool:
+    """Exclut les modèles STT/TTS/embedding lorsque Bionic liste ses endpoints."""
+    low = (model_name or "").lower()
+    return bool(low) and not any(tok in low for tok in _NON_CHAT_BIONIC_TOKENS)
+
+
 def _resolve_bionic_model_target(model_name: str, available_bionic_models: list[str]) -> str:
-    """Associe l'identifiant demandé dans le Studio au modèle chargé dans Bionic."""
-    low = model_name.lower()
-    if any(k in low for k in ("30b", "a3b", "abliterated")):
-        for m in available_bionic_models:
-            if "30b" in m.lower() or "a3b" in m.lower():
+    """Associe l'identifiant demandé dans le Studio au LLM de chat chargé dans Bionic."""
+    chat_models = [m for m in available_bionic_models if _is_bionic_chat_model(m)]
+    pool = chat_models or available_bionic_models
+    if not pool:
+        return model_name
+    if model_name in pool:
+        return model_name
+
+    low = (model_name or "").lower()
+    if any(k in low for k in ("qwen4", "35b", "a3b", "huihui-qwen4")):
+        for m in pool:
+            if "qwen4" in m.lower() or "35b" in m.lower() or "a3b" in m.lower():
                 return m
     if any(k in low for k in ("3.8", "27b", "turbo", "fusion", "coder")):
-        for m in available_bionic_models:
+        for m in pool:
             if "3.8" in m.lower() or "27b" in m.lower():
                 return m
-    for m in available_bionic_models:
-        if "30b" in m.lower() or "3.5" in m.lower() or "defiant" in m.lower():
+    if any(k in low for k in ("30b", "abliterated")):
+        for m in pool:
+            if "30b" in m.lower() or "a3b" in m.lower():
+                return m
+    for m in pool:
+        ml = m.lower()
+        if any(k in ml for k in ("qwen4", "35b", "3.8", "27b", "30b", "3.5", "defiant", "huihui")):
             return m
-    return available_bionic_models[0] if available_bionic_models else model_name
+    return pool[0]
+
+
+def _resolve_minimax_h3_weights() -> tuple[str, str, bool] | None:
+    """Retourne (unet_rel, clip_rel, is_int4) pour MiniMax H3 (INT4 prioritaire sur INT8)."""
+    if not (_COMFYUI_DIR / "_setup/MiniMax_H3_T2V_Heretic_api.json").is_file():
+        return None
+    comfy_models = _COMFYUI_DIR / "models"
+    diff_dir = comfy_models / "diffusion_models"
+    te_dir = comfy_models / "text_encoders"
+    vae_dir = comfy_models / "vae"
+    has_vaes = (vae_dir / "minimax_h3_video_vae_int8_convrot.safetensors").is_file() and (
+        vae_dir / "minimax_h3_audio_vae_fp32.safetensors"
+    ).is_file()
+    if not has_vaes:
+        return None
+
+    int4_unet = "minimax_h3_fl2va_pruned_int4_convrot.safetensors"
+    int4_te = "H3/qwen3vl_32b_minimax_h3_int4_convrot.safetensors"
+    if (diff_dir / int4_unet).is_file() and (te_dir / int4_te).is_file():
+        return int4_unet, int4_te, True
+
+    int8_unet = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+    int8_te = "H3/qwen3vl_32b_h3_ultra_uncensored_heretic_int8_convrot.safetensors"
+    if (diff_dir / int8_unet).is_file() and (te_dir / int8_te).is_file():
+        return int8_unet, int8_te, False
+    return None
 
 
 def _is_wan22_ready() -> bool:
@@ -270,15 +334,144 @@ def _is_wan22_ready() -> bool:
     )
 
 
+def _is_zimage_turbo_ready() -> bool:
+    """Vérifie la présence de Z-Image-Turbo INT8 + Qwen3-4B CLIP + VAE."""
+    m = _COMFYUI_DIR / "models"
+    return (
+        (_COMFYUI_DIR / "_setup/ZImageTurbo_api.json").is_file()
+        and (m / "diffusion_models/z_image_turbo_int8_convrot.safetensors").is_file()
+        and (m / "text_encoders/qwen_3_4b_fp8_mixed.safetensors").is_file()
+        and (m / "vae/ae.safetensors").is_file()
+    )
+
+
+def _is_flux2_klein_ready() -> bool:
+    """Vérifie la présence de FLUX.2 [klein 9B] Q8_0 GGUF + Qwen3-8B + Small Decoder VAE."""
+    m = _COMFYUI_DIR / "models"
+    return (
+        (_COMFYUI_DIR / "_setup/Flux2Klein9B_api.json").is_file()
+        and (m / "diffusion_models/flux-2-klein-9b-Q8_0.gguf").is_file()
+        and (m / "text_encoders/qwen_3_8b_fp8mixed.safetensors").is_file()
+        and (m / "vae/full_encoder_small_decoder.safetensors").is_file()
+    )
+
+
+def _is_noctq_ready() -> bool:
+    """Vérifie la présence du workflow NoctQ V4 et de ses poids locaux."""
+    m = _COMFYUI_DIR / "models"
+    return (
+        (_COMFYUI_DIR / "_setup/noctq/NoctQ_V4_api.json").is_file()
+        and (m / "diffusion_models/NoctQ_V4_int8_convrot.safetensors").is_file()
+    )
+
+
+def _is_ltx25_ready() -> bool:
+    """Vérifie la présence de LTX-2.5 22B Distilled GGUF + Gemma4-12B + VAEs + Upscaler x2."""
+    m = _COMFYUI_DIR / "models"
+    return (
+        (_COMFYUI_DIR / "_setup/LTX25_T2V_api.json").is_file()
+        and (m / "diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").is_file()
+        and (m / "text_encoders/gemma4_12b_ltx25-int8.safetensors").is_file()
+        and (m / "vae/ltx-2.5-video-vae-bf16.safetensors").is_file()
+        and (m / "vae/ltx-2.5-audio-vae-bf16.safetensors").is_file()
+        and (
+            m / "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+        ).is_file()
+    )
+
+
+def _is_flashvsr_ready() -> bool:
+    """Vérifie la présence des poids FlashVSR 1.1 et du workflow associé."""
+    fdir = _COMFYUI_DIR / "models/FlashVSR"
+    return (
+        (_COMFYUI_DIR / "_setup/FlashVSR_Upscale_api.json").is_file()
+        and (fdir / "FlashVSR1_1.safetensors").is_file()
+        and (fdir / "LQ_proj_in.safetensors").is_file()
+        and (fdir / "TCDecoder.safetensors").is_file()
+    )
+
+
+def _resolve_seedvr2_unet(mid_up: str) -> str | None:
+    """Retourne le nom du checkpoint SeedVR2 présent localement, sinon None."""
+    seedvr_wf = _COMFYUI_DIR / "_setup/SeedVR2_Video_Upscale_api.json"
+    if not seedvr_wf.is_file():
+        return None
+    if not (_COMFYUI_DIR / "models/vae/ema_vae_fp16.safetensors").is_file():
+        return None
+    diff_dir = _COMFYUI_DIR / "models/diffusion_models"
+    cands = (
+        (
+            "seedvr2_7b_sharp_int8_convrot.safetensors",
+            "seedvr2_ema_3b_fp8_e4m3fn_comfy.safetensors",
+            "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+        )
+        if "7b" in mid_up or "flashvsr" in mid_up
+        else (
+            "seedvr2_ema_3b_fp8_e4m3fn_comfy.safetensors",
+            "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+            "seedvr2_7b_sharp_int8_convrot.safetensors",
+        )
+    )
+    return next((c for c in cands if (diff_dir / c).is_file()), None)
+
+
+def _is_wan22_s2v_ready() -> bool:
+    """Vérifie la présence de Wan 2.2 S2V 14B Q4_K_M + Wav2Vec2."""
+    m = _COMFYUI_DIR / "models"
+    return (
+        (_COMFYUI_DIR / "_setup/Wan22_S2V_api.json").is_file()
+        and (m / "diffusion_models/Wan2.2-S2V-14B-Q4_K_M.gguf").is_file()
+        and (m / "audio_encoders/wav2vec2_large_english_fp16.safetensors").is_file()
+        and (m / "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors").is_file()
+        and (m / "vae/wan_2.1_vae.safetensors").is_file()
+    )
+
+
+def _is_acestep_ready() -> bool:
+    """Vérifie la présence de ACE-Step 1.5 Turbo."""
+    m = _COMFYUI_DIR / "models"
+    return (
+        (_COMFYUI_DIR / "_setup/AceStep15_api.json").is_file()
+        and (m / "diffusion_models/acestep_v1.5_turbo.safetensors").is_file()
+        and (m / "text_encoders/qwen_0.6b_ace15.safetensors").is_file()
+        and (m / "text_encoders/qwen_1.7b_ace15.safetensors").is_file()
+        and (m / "vae/ace_1.5_vae.safetensors").is_file()
+    )
+
+
 def _discover_local_models() -> list[dict[str, Any]]:
-    """Détecte les modèles présents localement sur la machine (ComfyUI, LM Studio, etc.)."""
-    local_models = []
+    """Détecte les modèles SOTA présents localement sur la machine (ComfyUI, LM Studio, etc.)."""
+    local_models: list[dict[str, Any]] = []
     comfy_dir = _COMFYUI_DIR / "models"
     lmstudio_dir = Path("/mnt/c/Users/HP/.lmstudio/models")
-    heretique_dir = Path("/mnt/c/Users/HP/OneDrive/Documents/Hérétique")
 
-    # 1. MiniMax H3 Video (INT8 - Vidéo + Audio Joint Non-Censuré)
-    if (comfy_dir / "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors").exists():
+    # 1. Vidéo : LTX-2.5 22B Distilled (T2V/I2V + Audio Stéréo + Latent x2)
+    if _is_ltx25_ready():
+        local_models.append(
+            _model_spec(
+                "ltx-2.5",
+                "LTX-2.5 22B Distilled",
+                "video",
+                ["16:9", "9:16", "1:1", "4:3", "3:4"],
+                ["720p", "1080p"],
+                ["5s", "10s", "auto"],
+                neg=True,
+                seed=True,
+                img_ref=True,
+                max_refs=2,
+                badge="Local",
+                description=(
+                    "LTX-2.5 22B GGUF Q4_K_XL + Gemma4-12B (vidéo & audio natifs + RIFE 48fps)"
+                ),
+                fps=["Same as source", "24fps", "48fps", "60fps"],
+            )
+        )
+
+    # 1b. MiniMax H3 Video (INT4-ConvRot ou INT8 fallback - Vidéo + Audio Joint Non-Censuré)
+    h3_weights = _resolve_minimax_h3_weights()
+    if h3_weights is not None:
+        _, _, is_h3_int4 = h3_weights
+        quant_label = "INT4-ConvRot" if is_h3_int4 else "INT8"
         local_models.append(
             _model_spec(
                 "minimax-h3",
@@ -292,12 +485,12 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 img_ref=True,
                 max_refs=2,
                 badge="Local",
-                description="Modèle vidéo + audio joint local MiniMax H3 Heretic (INT8)",
+                description=f"Modèle vidéo + audio joint local MiniMax H3 Heretic ({quant_label})",
                 fps=["Same as source", "24fps", "48fps", "60fps"],
             )
         )
 
-    # 1b. Wan 2.2 I2V-A14B FP8 + LightX2V 4-Steps (Cinéma Haute Fidélité)
+    # 1c. Wan 2.2 I2V-A14B FP8 + LightX2V 4-Steps
     if _is_wan22_ready():
         local_models.append(
             _model_spec(
@@ -317,8 +510,50 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 2. NoctQ V4 Cinema (Image Uncensored)
-    if (comfy_dir / "diffusion_models/NoctQ_V4_int8_convrot.safetensors").exists():
+    # 2. Image : Z-Image-Turbo INT8-ConvRot (Photoréalisme ultra-rapide 8 steps)
+    if _is_zimage_turbo_ready():
+        local_models.append(
+            _model_spec(
+                "z-image-turbo",
+                "Z-Image-Turbo INT8",
+                "image",
+                ["1:1", "16:9", "9:16", "4:3", "3:4"],
+                ["1024x1024", "1536x1024", "1024x1536"],
+                ["1s"],
+                neg=False,
+                seed=True,
+                img_ref=False,
+                max_refs=0,
+                badge="Local",
+                description=(
+                    "Z-Image-Turbo INT8 ConvRot + Qwen3-4B : photoréalisme 8 steps ultra-rapide"
+                ),
+            )
+        )
+
+    # 2b. Image & Édition Multi-Références : FLUX.2 [klein 9B] Q8_0 (4 steps, 0-4 refs)
+    if _is_flux2_klein_ready():
+        local_models.append(
+            _model_spec(
+                "flux-2-klein-9b",
+                "FLUX.2 [klein 9B] Q8",
+                "image",
+                ["1:1", "16:9", "9:16", "4:3", "3:4"],
+                ["1024x1024", "1536x1024", "1024x1536"],
+                ["1s"],
+                neg=False,
+                seed=True,
+                img_ref=True,
+                max_refs=4,
+                badge="Local",
+                description=(
+                    "FLUX.2 [klein 9B] Q8_0 + Qwen3-8B : T2I & édition multi-références 4 steps"
+                ),
+            )
+        )
+
+    # 2c. NoctQ V4 Cinema (Image Uncensored + Turbo LoRA)
+    if _is_noctq_ready():
         local_models.append(
             _model_spec(
                 "noctq-v4",
@@ -330,76 +565,83 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 neg=True,
                 seed=True,
                 img_ref=True,
-                max_refs=1,
+                max_refs=4,
                 badge="Local",
-                description="Modèle cinématique d'image haute fidélité NoctQ V4 (INT8)",
+                description=(
+                    "Modèle cinématique d'image haute fidélité NoctQ V4 (INT8 / Turbo 8-Steps)"
+                ),
             )
         )
 
-    # 2b. FLUX.1 Kontext [dev] FP8 (Cohérence Personnage @Personnage)
-    local_models.append(
-        _model_spec(
-            "flux-kontext-dev",
-            "FLUX.1 Kontext [dev] FP8",
-            "image",
-            ["1:1", "16:9", "9:16", "4:3", "3:4"],
-            ["1024x1024", "1536x1024", "1024x1536"],
-            ["1s"],
-            neg=False,
-            seed=True,
-            img_ref=True,
-            max_refs=2,
-            badge="Local",
-            description="Cohérence d'identité @Personnage & édition multi-angles sans dérive (FP8)",
-        )
-    )
-
-    # 3. Qwen Image 2.1
-    has_qwen_vae = (comfy_dir / "vae/qwen_image_2.1_vae_bf16.safetensors").exists()
-    has_qwen_te = (
-        comfy_dir / "text_encoders/qwen3.5_9b_qwen_image_2.1_pe_i2i.int8_convrot.safetensors"
-    ).exists()
-    if has_qwen_vae or has_qwen_te:
+    # 2d. FLUX.1 Kontext [dev] FP8 (découvert uniquement tant que présent sur disque)
+    if (comfy_dir / "diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors").exists():
         local_models.append(
             _model_spec(
-                "qwen-image-2.1",
-                "Qwen Image 2.1",
+                "flux-kontext-dev",
+                "FLUX.1 Kontext [dev] FP8",
                 "image",
                 ["1:1", "16:9", "9:16", "4:3", "3:4"],
-                ["1024x1024", "768x768", "512x512"],
+                ["1024x1024", "1536x1024", "1024x1536"],
                 ["1s"],
-                neg=True,
+                neg=False,
                 seed=True,
                 img_ref=True,
-                max_refs=1,
+                max_refs=2,
                 badge="Local",
-                description="Générateur d'images haute fidélité Qwen 2.1",
+                description=(
+                    "Cohérence d'identité @Personnage & édition multi-angles sans dérive (FP8)"
+                ),
             )
         )
 
-    # 4. LLM : Qwen3 30B-A3B Abliterated MoE (GGUF Q5_K_M)
-    local_models.append(
-        _model_spec(
-            "qwen3-30b-a3b-heretic",
-            "Qwen3 30B-A3B Abliterated MoE",
-            "text",
-            [],
-            [],
-            [],
-            neg=False,
-            seed=False,
-            badge="Local",
-            description="MoE 30B (3B actifs/token) non-censuré haute vitesse en Q5_K_M",
+    # 3. LLMs locaux (LM Studio / Bionic)
+    tanarchy_qwen4_dir = lmstudio_dir / "tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF"
+    if (
+        tanarchy_qwen4_dir.exists()
+        and any(tanarchy_qwen4_dir.glob("*00001-of-00002.gguf"))
+        and any(tanarchy_qwen4_dir.glob("*00002-of-00002.gguf"))
+    ):
+        local_models.append(
+            _model_spec(
+                "qwen4-35b-a3b",
+                "Qwen4 35B-A3B Uncensored MoE",
+                "text",
+                [],
+                [],
+                [],
+                neg=False,
+                seed=False,
+                badge="Local",
+                description=(
+                    "tanarchy Qwen4 35B-A3B GSQ-RCO v1.2 IQ2_S "
+                    "(12.47 GiB VRAM, 100% GPU + Vision)"
+                ),
+            )
         )
-    )
 
-    # 4b. LLM : Qwen 3.5 9B The Defiant Fable Uncensored Heretic NEO iMatrix Max MTP
+    qwen_30b_dir = lmstudio_dir / "mradermacher/Qwen3-30B-A3B-abliterated-GGUF"
+    if qwen_30b_dir.exists() and any(qwen_30b_dir.glob("*.gguf")):
+        local_models.append(
+            _model_spec(
+                "qwen3-30b-a3b-heretic",
+                "Qwen3 30B-A3B Abliterated MoE",
+                "text",
+                [],
+                [],
+                [],
+                neg=False,
+                seed=False,
+                badge="Local",
+                description="MoE 30B (3B actifs/token) non-censuré haute vitesse en Q5_K_M",
+            )
+        )
+
     defiant_fable_gguf = (
         lmstudio_dir
         / "DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF"
         / "Qwen3.5-9B-The-Defiant-Fable-Uncnr-Heretic-plusIQ-TOOLS-NEO-MAX-MTP-Q6_K.gguf"
     )
-    if defiant_fable_gguf.exists() or has_qwen_te:
+    if defiant_fable_gguf.exists():
         local_models.append(
             _model_spec(
                 "qwen3.5-9b-defiant-fable",
@@ -415,7 +657,6 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 5. LLM : Qwen 3.8 27B Turbo Fable Cold Fusion Heretic Uncensored NEO Coder Max MTP
     turbo_dir_name = (
         "DavidAU/Qwen3.8-27B-TURBO-Fable-Cold-Fusion-735-882-Heretic-Uncensored-"
         "NEO-CODER-MAX-MTP-GGUF"
@@ -438,136 +679,147 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 6. LLM : Qwen 3 VL 32B Heretic
-    qwen_heretic_path = (
-        comfy_dir
-        / "text_encoders"
-        / "H3"
-        / "qwen3vl_32b_h3_ultra_uncensored_heretic_int8_convrot.safetensors"
-    )
-    if qwen_heretic_path.exists():
+    # 4. Upscale Vidéo Temps Réel & Diffusion : FlashVSR 1.1, SeedVR2 7B/3B, UltraSharpV2
+    if _is_flashvsr_ready():
         local_models.append(
             _model_spec(
-                "qwen-3-vl-32b",
-                "Qwen 3 VL 32B Heretic",
-                "text",
-                [],
-                [],
-                [],
-                neg=False,
-                seed=False,
+                "flashvsr-upscale",
+                "FlashVSR 1.1 Streaming 4K",
+                "upscale",
+                ["16:9", "9:16", "1:1", "4:3", "3:4"],
+                ["1080p", "4K"],
+                ["5s", "10s"],
                 badge="Local",
-                description="Grand modèle multimodal local débloqué (32B INT8)",
+                description=(
+                    "Super-résolution vidéo streaming 1-pass ultra-rapide FlashVSR 1.1 (~17 FPS)"
+                ),
             )
         )
 
-    # 7. Upscale Vidéo Diffusion 1-Step : SeedVR2 3B FP8
-    local_models.append(
-        _model_spec(
-            "seedvr2-upscale",
-            "SeedVR2 3B Video Upscaler FP8",
-            "upscale",
-            ["16:9", "9:16", "1:1", "4:3", "3:4"],
-            ["1080p", "4K"],
-            ["5s", "10s"],
-            badge="Local",
-            description="Super-résolution vidéo IA par diffusion 1-step avec cohérence temporelle",
-        )
-    )
-
-    # 7b. Upscale Image Photoréaliste : 4x-UltraSharpV2
-    local_models.append(
-        _model_spec(
-            "ultrasharp-v2",
-            "4x-UltraSharpV2 4K",
-            "upscale",
-            ["16:9", "9:16", "1:1", "4:3", "3:4"],
-            ["1080p", "4K", "8K"],
-            ["5s"],
-            badge="Local",
-            description="Upscaler image photoréaliste 4x-UltraSharpV2 (grain naturel sans lissage)",
-        )
-    )
-
-    # 7c. Upscale : Topaz Gigapixel AI Pro
-    has_topaz = (heretique_dir / "Topaz Gigapixel Pro 1.3.2 (x64).rar").exists() or Path(
-        "/mnt/c/Program Files/Topaz Labs LLC"
-    ).exists()
-    if has_topaz:
+    if (comfy_dir / "diffusion_models/seedvr2_7b_sharp_int8_convrot.safetensors").exists() and (
+        comfy_dir / "vae/ema_vae_fp16.safetensors"
+    ).exists():
         local_models.append(
             _model_spec(
-                "topaz-gigapixel-pro",
-                "Topaz Gigapixel AI Pro",
+                "seedvr2-7b-sharp",
+                "SeedVR2 7B Sharp INT8",
+                "upscale",
+                ["16:9", "9:16", "1:1", "4:3", "3:4"],
+                ["1080p", "4K"],
+                ["5s", "10s"],
+                badge="Local",
+                description="Super-résolution vidéo cinéma 7B paramètres INT8 ConvRot ultra-nette",
+            )
+        )
+
+    has_seedvr = (
+        comfy_dir / "diffusion_models/seedvr2_ema_3b_fp8_e4m3fn_comfy.safetensors"
+    ).exists() or (comfy_dir / "diffusion_models/seedvr2_ema_3b_fp8_e4m3fn.safetensors").exists()
+    if has_seedvr and (comfy_dir / "vae/ema_vae_fp16.safetensors").exists():
+        local_models.append(
+            _model_spec(
+                "seedvr2-upscale",
+                "SeedVR2 3B Video Upscaler FP8",
+                "upscale",
+                ["16:9", "9:16", "1:1", "4:3", "3:4"],
+                ["1080p", "4K"],
+                ["5s", "10s"],
+                badge="Local",
+                description=(
+                    "Super-résolution vidéo IA par diffusion 1-step avec cohérence temporelle"
+                ),
+            )
+        )
+
+    if (comfy_dir / "upscale_models/4x-UltraSharpV2.safetensors").exists():
+        local_models.append(
+            _model_spec(
+                "ultrasharp-v2",
+                "4x-UltraSharpV2 4K",
                 "upscale",
                 ["16:9", "9:16", "1:1", "4:3", "3:4"],
                 ["1080p", "4K", "8K"],
-                ["5s", "10s"],
+                ["5s"],
                 badge="Local",
-                description="Moteur Upscale IA Pro (Gigapixel RTX GPU)",
+                description=(
+                    "Upscaler image IA 4x-UltraSharpV2 et mise à l'échelle vidéo FFmpeg rapide"
+                ),
             )
         )
 
-    # 8. Upscale : Real-ESRGAN x4 Ultra 4K
-    local_models.append(
-        _model_spec(
-            "realesrgan-x4-local",
-            "Real-ESRGAN x4 Ultra 4K",
-            "upscale",
-            ["16:9", "9:16", "1:1"],
-            ["1080p", "4K"],
-            ["5s"],
-            badge="Local",
-            description="Upscaler local ultra-rapide sur cœurs Tensor RTX 5000 Ada",
+    # 5. Lip Sync : ByteDance LatentSync v1.6, Wan 2.2 S2V 14B Q4_K_M, InfiniteTalk
+    if (Path.home() / "tools/LatentSync").is_dir():
+        local_models.append(
+            _model_spec(
+                "latentsync",
+                "ByteDance LatentSync v1.6",
+                "lipsync",
+                ["16:9", "9:16", "1:1"],
+                ["720p", "1080p"],
+                ["5s", "10s", "15s"],
+                img_ref=True,
+                max_refs=1,
+                badge="Local",
+                description="Synchronisation labiale ByteDance LatentSync v1.6 (RTX 5000 Ada)",
+            )
         )
-    )
 
-    # 9. Lip Sync : InfiniteTalk Wan S2V 14B (Avatar Parlant + Voix Chatterbox/Kokoro)
-    local_models.append(
-        _model_spec(
-            "infinitetalk",
-            "InfiniteTalk Wan S2V 14B",
-            "lipsync",
-            ["16:9", "9:16", "1:1"],
-            ["720p", "1080p"],
-            ["5s", "10s", "15s", "30s"],
-            img_ref=True,
-            max_refs=1,
-            badge="Local",
-            description="Avatar parlant complet (visage, regard, mains) piloté par audio Wav2Vec2",
+    if _is_wan22_s2v_ready():
+        local_models.append(
+            _model_spec(
+                "wan2.2-s2v",
+                "Wan 2.2 S2V 14B (Speech-to-Video)",
+                "lipsync",
+                ["16:9", "9:16", "1:1"],
+                ["720p", "1080p"],
+                ["5s", "10s", "15s"],
+                img_ref=True,
+                max_refs=1,
+                badge="Local",
+                description=(
+                    "Avatar parlant corps/tête expressif piloté par voix (GGUF Q4_K_M + 4-Steps)"
+                ),
+            )
         )
-    )
 
-    # 9b. Lip Sync : LatentSync 1.6 Video Dubbing (Doublage vidéo + portrait)
-    local_models.append(
-        _model_spec(
-            "latentsync",
-            "ByteDance LatentSync v1.6",
-            "lipsync",
-            ["16:9", "9:16", "1:1"],
-            ["720p", "1080p"],
-            ["5s", "10s", "15s"],
-            img_ref=True,
-            max_refs=1,
-            badge="Local",
-            description="Synchronisation labiale ByteDance LatentSync v1.6 (RTX 5000 Ada)",
-        )
+    has_infinitetalk = (
+        (comfy_dir / "model_patches/wan2.1_infiniteTalk_single_fp16.safetensors").exists()
+        and (comfy_dir / "audio_encoders/wav2vec2-chinese-base_fp16.safetensors").exists()
+        and (
+            comfy_dir / "diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+        ).exists()
     )
+    if has_infinitetalk:
+        local_models.append(
+            _model_spec(
+                "infinitetalk",
+                "InfiniteTalk Wan S2V 14B",
+                "lipsync",
+                ["16:9", "9:16", "1:1"],
+                ["720p", "1080p"],
+                ["5s", "10s", "15s", "30s"],
+                img_ref=True,
+                max_refs=1,
+                badge="Local",
+                description="Avatar parlant complet (visage, regard, gestes) piloté par audio",
+            )
+        )
 
-    # 10. Lip Sync : LivePortrait Audio Avatar
-    local_models.append(
-        _model_spec(
-            "liveportrait",
-            "LivePortrait Audio Avatar",
-            "lipsync",
-            ["1:1", "16:9", "9:16", "4:3", "3:4"],
-            ["720p", "1080p"],
-            ["5s", "10s", "15s", "30s"],
-            img_ref=True,
-            max_refs=1,
-            badge="Local",
-            description="Animation portrait temps réel haute fidélité par audio (RTX 5000 Ada)",
+    # 6. Musique & Audio IA : ACE-Step 1.5 Turbo
+    if _is_acestep_ready():
+        local_models.append(
+            _model_spec(
+                "acestep-1.5",
+                "ACE-Step 1.5 Turbo (Music/SFX)",
+                "audio",
+                [],
+                [],
+                ["15s", "30s", "60s"],
+                seed=True,
+                badge="Local",
+                description="Synthèse musicale & bande-son stéréo 8-steps ACE-Step 1.5 Turbo",
+            )
         )
-    )
 
     return local_models
 
@@ -667,6 +919,26 @@ def make_valid_mp4() -> bytes:
     return ftyp + moov + mdat
 
 
+def make_valid_mp3() -> bytes:
+    """Génère une trame MP3 silence valide minimale (MPEG1 Layer III 128 kbps 44.1 kHz)."""
+    return (b"\xff\xfb\x90\x00" + b"\x00" * 413) * 4
+
+
+def _split_upscale_chunks(
+    src_dur: float, *, chunk_sec: float, src_fps: float, min_frames: int = 22
+) -> list[tuple[float, float]]:
+    """Découpe une vidéo en tranches régulières garantissant un minimum de frames en fin de clip."""
+    if src_dur <= 0:
+        return []
+    min_span = max(0.5, float(min_frames) / max(src_fps, 16.0))
+    n_chunks = max(1, math.ceil(src_dur / chunk_sec))
+    even_span = src_dur / n_chunks
+    while n_chunks > 1 and even_span < min_span:
+        n_chunks -= 1
+        even_span = src_dur / n_chunks
+    return [(i * even_span, even_span) for i in range(n_chunks)]
+
+
 def _resolve_safe_output_path(base_dir: Path, filename: str) -> Path:
     """Résout et valide qu'un chemin cible reste strictement confiné dans base_dir."""
     root = os.path.realpath(str(base_dir))
@@ -678,6 +950,7 @@ def _resolve_safe_output_path(base_dir: Path, filename: str) -> Path:
 
 def _write_output_bytes(target: Path, data: bytes) -> None:
     """Écrit un flux d'octets dans un chemin de sortie préalablement validé."""
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
 
 
@@ -744,6 +1017,8 @@ _MINIMAX_GRAPH_NODES: dict[str, dict[str, str]] = {
         "switch_node": "140:139",
         "base_steps_node": "140:137",
         "turbo_steps_node": "140:138",
+        "unet_node": "140:127",
+        "clip_node": "140:128",
     },
     "i2v": {
         "prompt_node": "105:104",
@@ -753,6 +1028,8 @@ _MINIMAX_GRAPH_NODES: dict[str, dict[str, str]] = {
         "switch_node": "105:126",
         "base_steps_node": "105:124",
         "turbo_steps_node": "105:125",
+        "unet_node": "105:6",
+        "clip_node": "105:13",
     },
 }
 
@@ -794,6 +1071,98 @@ def _set_node_input(graph: dict[str, Any], node_id: str, key: str, value: Any) -
             inputs[key] = value
 
 
+SILENT_LIPS_POSITIVE_TOKENS = (
+    "mouth gently closed, calm non-speaking facial expression, silent closed lips, "
+    "zero talking, zero singing"
+)
+SILENT_LIPS_NEGATIVE_TOKENS = (
+    "talking, speaking, singing, open mouth, moving lips, babbling, teeth showing"
+)
+SILENT_LIPS_AUDIO_LINE = (
+    "Audio: Subtle silent ambient room acoustics only, zero human voice, zero singing, zero speech."
+)
+
+_SINGING_HINT_RE = re.compile(
+    r"\b(?:sing(?:s|ing)?|song|rap(?:s|ping)?|opera|chant(?:e|ent|er)?|musique vocale)\b",
+    re.IGNORECASE,
+)
+
+
+def should_use_silent_lips(
+    model_id: str | None,
+    prompt: str,
+    parameters: dict[str, Any] | None,
+    payload_type: str | None = None,
+) -> bool:
+    """Indique si le rendu de base doit rester bouche fermée (anti-chant / Lip Sync)."""
+    params = parameters if isinstance(parameters, dict) else {}
+    if params.get("allowMouthMotion") is True or params.get("singing") is True:
+        return False
+    if _SINGING_HINT_RE.search(prompt or ""):
+        return False
+    ptype = (payload_type or "").strip().lower()
+    if ptype in {"lip_sync", "lipsync"}:
+        return True
+    if params.get("audio") is False:
+        return True
+    mid = (model_id or "").lower()
+    if "wan" in mid:
+        return True
+    if ("minimax" in mid or "ltx" in mid) and params.get("autoVoiceOver", True) is not False:
+        from app.services.audio_weaver import extract_dialogues
+
+        if extract_dialogues(prompt or ""):
+            return True
+    return False
+
+
+def compute_upscale_dimensions(
+    res_param: str,
+    aspect_ratio: str,
+    src_width: int = 0,
+    src_height: int = 0,
+    *,
+    seedvr2: bool = False,
+) -> tuple[int, int]:
+    """Calcule (width, height) multiples de 8 en préservant le ratio réel du média source."""
+    norm_res = (res_param or "4K").strip().upper()
+    ratio_str = aspect_ratio or ""
+    if src_width > 0 and src_height > 0:
+        portrait = src_height > src_width
+        src_ratio = src_width / src_height
+    else:
+        portrait = "9:16" in ratio_str or "3:4" in ratio_str or "2:3" in ratio_str
+        src_ratio = (
+            9.0 / 16.0
+            if portrait
+            else (1.0 if "1:1" in ratio_str else 16.0 / 9.0)
+        )
+
+    if norm_res == "8K":
+        long_edge = 7680
+    elif norm_res in {"4K", "2160P"}:
+        long_edge = 3840
+    elif norm_res in {"2K", "1440P"}:
+        long_edge = 2560
+    else:
+        long_edge = 1920
+
+    # Sur RTX 5000 Ada 16 Go VRAM, SeedVR2 3B UNet traite optimalement <= 1920px de côté long
+    if seedvr2:
+        long_edge = min(long_edge, 1920)
+
+    if portrait:
+        target_h = long_edge
+        target_w = int(round(target_h * src_ratio))
+    else:
+        target_w = long_edge
+        target_h = int(round(target_w / max(0.2, src_ratio)))
+
+    target_w = max(64, (target_w // 8) * 8)
+    target_h = max(64, (target_h // 8) * 8)
+    return target_w, target_h
+
+
 def configure_minimax_h3_graph(
     graph: dict[str, Any],
     *,
@@ -804,15 +1173,43 @@ def configure_minimax_h3_graph(
     prefix: str,
     effective_steps: int = 25,
     image_filename: str | None = None,
+    silent_lips: bool = False,
+    weights: tuple[str, str, bool] | None = None,
 ) -> None:
-    """Paramètre un graphe ComfyUI MiniMax H3 (T2V ou I2V) et pilote le switch Turbo/Qualité."""
+    """Paramètre un graphe ComfyUI MiniMax H3 (T2V ou I2V, INT4 ou INT8) et le switch Turbo."""
     spec = _MINIMAX_GRAPH_NODES["i2v" if image_filename else "t2v"]
+    resolved_weights = weights if weights is not None else _resolve_minimax_h3_weights()
+    if resolved_weights is not None:
+        unet_name, clip_name, _ = resolved_weights
+        _set_node_input(graph, spec["unet_node"], "unet_name", unet_name)
+        _set_node_input(graph, spec["clip_node"], "clip_name", clip_name)
+
     clamped_steps = max(1, min(50, int(effective_steps)))
     clean_prompt = sanitize_diffusion_prompt(prompt)
+    if silent_lips:
+        clean_prompt = (
+            f"{clean_prompt}, {SILENT_LIPS_POSITIVE_TOKENS}. {SILENT_LIPS_AUDIO_LINE}"
+        ).strip(" ,")
 
     _set_node_input(graph, spec["prompt_node"], spec["prompt_key"], clean_prompt)
     if image_filename:
         _set_node_input(graph, "114", "image", image_filename)
+        cond_node = graph.get("105:104")
+        has_cond_inputs = isinstance(cond_node, dict) and isinstance(cond_node.get("inputs"), dict)
+        if has_cond_inputs and "115" in graph:
+            # Recadrer first_frame au ratio cible pour éviter l'étirement ("disabled") de MiniMax.
+            graph["114_crop"] = {
+                "inputs": {
+                    "image": ["114", 0],
+                    "upscale_method": "lanczos",
+                    "width": ["115", 0],
+                    "height": ["115", 1],
+                    "crop": "center",
+                },
+                "class_type": "ImageScale",
+                "_meta": {"title": "Crop First Frame to Ratio"},
+            }
+            cond_node["inputs"]["first_frame"] = ["114_crop", 0]
     _set_node_input(graph, spec["duration_node"], "value", duration_sec)
     _set_node_input(graph, spec["seed_node"], "noise_seed", seed)
 
@@ -910,6 +1307,47 @@ def configure_noctq_graph(
     _set_node_input(graph, "5", "height", height)
     _set_node_input(graph, "6", "seed", seed)
     _set_node_input(graph, "6", "steps", max(1, min(50, int(steps))))
+    _set_node_input(graph, "6_noise", "noise_seed", seed)
+    _set_node_input(graph, "8", "filename_prefix", prefix)
+
+
+def configure_noctq_multiref_edit_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    negative_prompt: str = "",
+    image_filenames: list[str],
+    ratio: str = "9:16",
+    seed: int = 1,
+    steps: int = 25,
+    prefix: str = "task",
+) -> None:
+    """Configure `NoctQ_V4_Edit_Direct_api.json` avec 1 à 4 références (multi-personnages)."""
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    effective_neg = (negative_prompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
+    if image_filenames:
+        _set_node_input(graph, "4", "image", image_filenames[0])
+    if "5" in graph and isinstance(graph["5"].get("inputs"), dict):
+        graph["5"]["inputs"]["prompt"] = clean_prompt
+        graph["5"]["inputs"]["negative_prompt"] = effective_neg
+        for idx, extra_img in enumerate(image_filenames[1:4], start=2):
+            node_id = f"4_{idx}"
+            graph[node_id] = {
+                "inputs": {"image": extra_img, "upload": "image"},
+                "class_type": "LoadImage",
+                "_meta": {"title": f"Load Image {idx}"},
+            }
+            graph["5"]["inputs"][f"images.image_{idx}"] = [node_id, 0]
+    if ratio in _NOCTQ_DIMS and "6" in graph and isinstance(graph["6"].get("inputs"), dict):
+        width, height = _NOCTQ_DIMS[ratio]
+        graph["5_latent"] = {
+            "inputs": {"width": width, "height": height, "batch_size": 1},
+            "class_type": "EmptyLatentImage",
+            "_meta": {"title": "Empty Latent Image"},
+        }
+        graph["6"]["inputs"]["latent_image"] = ["5_latent", 0]
+    _set_node_input(graph, "6", "seed", seed)
+    _set_node_input(graph, "6", "steps", max(1, min(50, int(steps))))
     _set_node_input(graph, "8", "filename_prefix", prefix)
 
 
@@ -923,14 +1361,26 @@ def configure_wan22_graph(
     ratio: str,
     prefix: str,
     negative_prompt: str | None = None,
+    silent_lips: bool = False,
 ) -> None:
     """Configure un graphe ComfyUI Wan 2.2 I2V en exigeant toujours une `start_image` valide."""
     if not start_image_filename:
         raise ValueError("Wan 2.2 I2V requiert une start_image (nœud 11 LoadImage)")
     width, height = _WAN22_DIMS.get(ratio, (832, 480))
     clean_prompt = sanitize_diffusion_prompt(prompt)
+    if silent_lips:
+        clean_prompt = f"{clean_prompt}, {SILENT_LIPS_POSITIVE_TOKENS}".strip(" ,")
     _set_node_input(graph, "9", "text", clean_prompt)
-    if negative_prompt and negative_prompt.strip():
+
+    base_neg = (
+        negative_prompt.strip()
+        if negative_prompt and negative_prompt.strip()
+        else str(graph.get("10", {}).get("inputs", {}).get("text") or "")
+    )
+    if silent_lips:
+        combined_neg = f"{base_neg}, {SILENT_LIPS_NEGATIVE_TOKENS}".strip(" ,")
+        _set_node_input(graph, "10", "text", combined_neg)
+    elif negative_prompt and negative_prompt.strip():
         _set_node_input(graph, "10", "text", negative_prompt.strip())
     _set_node_input(graph, "12", "width", width)
     _set_node_input(graph, "12", "height", height)
@@ -938,6 +1388,223 @@ def configure_wan22_graph(
     _set_node_input(graph, "11", "image", start_image_filename)
     _set_node_input(graph, "13", "noise_seed", seed)
     _set_node_input(graph, "92", "filename_prefix", prefix)
+
+
+_SOTA_IMAGE_DIMS: dict[str, tuple[int, int]] = {
+    "1:1": (1024, 1024),
+    "16:9": (1344, 768),
+    "9:16": (768, 1344),
+    "4:3": (1152, 864),
+    "3:4": (864, 1152),
+}
+
+# LTX-2.5 2-stage : Stage 2 est x2 spatial (Stage 1 multiple de 32 -> final multiple de 64)
+_LTX25_DIMS: dict[str, tuple[int, int]] = {
+    "16:9": (1280, 704),
+    "9:16": (704, 1280),
+    "1:1": (1024, 1024),
+    "4:3": (1152, 896),
+    "3:4": (896, 1152),
+}
+
+
+def compute_ltx25_segment_frames(duration_sec: float) -> int:
+    """Calcule le nombre de frames LTX-2.5 (multiple de 8 + 1) à 24 fps."""
+    clamped = max(1.0, min(10.0, _sanitize_wan_duration(duration_sec)))
+    return max(25, min(241, int(round(clamped * 24.0 / 8.0)) * 8 + 1))
+
+
+def configure_zimage_turbo_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    ratio: str = "1:1",
+    seed: int = 1,
+    steps: int = 8,
+    prefix: str = "task_zimage",
+) -> None:
+    """Configure `ZImageTurbo_api.json` pour génération photoréaliste 8-steps INT8."""
+    width, height = _SOTA_IMAGE_DIMS.get(ratio, (1024, 1024))
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    _set_node_input(graph, "4", "text", clean_prompt)
+    _set_node_input(graph, "6", "width", width)
+    _set_node_input(graph, "6", "height", height)
+    _set_node_input(graph, "8", "seed", seed)
+    _set_node_input(graph, "8", "steps", max(4, min(12, int(steps) if steps > 0 else 8)))
+    _set_node_input(graph, "10", "filename_prefix", prefix)
+
+
+def configure_flux2_klein_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    ratio: str = "1:1",
+    seed: int = 1,
+    steps: int = 4,
+    prefix: str = "task_flux2_klein",
+    image_filenames: list[str] | None = None,
+) -> None:
+    """Configure `Flux2Klein9B_api.json` en T2I (0 ref) ou édition multi-références (1..4 refs)."""
+    width, height = _SOTA_IMAGE_DIMS.get(ratio, (1024, 1024))
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    eff_steps = max(2, min(12, int(steps) if 0 < int(steps) <= 12 else 4))
+    _set_node_input(graph, "4", "text", clean_prompt)
+    _set_node_input(graph, "6", "width", width)
+    _set_node_input(graph, "6", "height", height)
+    _set_node_input(graph, "7", "width", width)
+    _set_node_input(graph, "7", "height", height)
+    _set_node_input(graph, "7", "steps", eff_steps)
+    _set_node_input(graph, "10", "noise_seed", seed)
+    _set_node_input(graph, "13", "filename_prefix", prefix)
+
+    refs = [r for r in (image_filenames or [])[:4] if r]
+    if not refs:
+        _set_node_input(graph, "8", "positive", ["4", 0])
+        _set_node_input(graph, "8", "negative", ["5", 0])
+        return
+
+    pos_ref: list[Any] = ["4", 0]
+    neg_ref: list[Any] = ["5", 0]
+    for idx, fname in enumerate(refs, start=1):
+        load_id = f"20_{idx}"
+        scale_id = f"21_{idx}"
+        enc_id = f"22_{idx}"
+        ref_pos_id = f"23_{idx}"
+        ref_neg_id = f"24_{idx}"
+        graph[load_id] = {
+            "inputs": {"image": fname, "upload": "image"},
+            "class_type": "LoadImage",
+            "_meta": {"title": f"Load Ref {idx}"},
+        }
+        graph[scale_id] = {
+            "inputs": {
+                "image": [load_id, 0],
+                "upscale_method": "lanczos",
+                "megapixels": 1.0,
+                "resolution_steps": 16,
+            },
+            "class_type": "ImageScaleToTotalPixels",
+            "_meta": {"title": f"Scale Ref {idx}"},
+        }
+        graph[enc_id] = {
+            "inputs": {"pixels": [scale_id, 0], "vae": ["3", 0]},
+            "class_type": "VAEEncode",
+            "_meta": {"title": f"Encode Ref {idx}"},
+        }
+        graph[ref_pos_id] = {
+            "inputs": {"conditioning": pos_ref, "latent": [enc_id, 0]},
+            "class_type": "ReferenceLatent",
+            "_meta": {"title": f"Ref Pos {idx}"},
+        }
+        graph[ref_neg_id] = {
+            "inputs": {"conditioning": neg_ref, "latent": [enc_id, 0]},
+            "class_type": "ReferenceLatent",
+            "_meta": {"title": f"Ref Neg {idx}"},
+        }
+        pos_ref = [ref_pos_id, 0]
+        neg_ref = [ref_neg_id, 0]
+
+    _set_node_input(graph, "8", "positive", pos_ref)
+    _set_node_input(graph, "8", "negative", neg_ref)
+
+
+def configure_ltx25_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    seed: int,
+    duration_sec: float,
+    ratio: str = "16:9",
+    prefix: str = "video/ltx25",
+    image_filename: str | None = None,
+    negative_prompt: str | None = None,
+    silent_lips: bool = False,
+) -> None:
+    """Configure `LTX25_T2V_api.json` ou `LTX25_I2V_api.json` (vidéo + audio + upscaler x2)."""
+    full_w, full_h = _LTX25_DIMS.get(ratio, (1280, 704))
+    half_w, half_h = full_w // 2, full_h // 2
+    frames = compute_ltx25_segment_frames(duration_sec)
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    if silent_lips:
+        clean_prompt = (
+            f"{clean_prompt}, {SILENT_LIPS_POSITIVE_TOKENS}. {SILENT_LIPS_AUDIO_LINE}"
+        ).strip(" ,")
+    _set_node_input(graph, "6", "text", clean_prompt)
+
+    base_neg = (
+        negative_prompt.strip()
+        if negative_prompt and negative_prompt.strip()
+        else str(graph.get("7", {}).get("inputs", {}).get("text") or "")
+    )
+    if silent_lips:
+        base_neg = f"{base_neg}, {SILENT_LIPS_NEGATIVE_TOKENS}".strip(" ,")
+    _set_node_input(graph, "7", "text", base_neg)
+
+    _set_node_input(graph, "8", "frame_rate", 24.0)
+    _set_node_input(graph, "9", "width", half_w)
+    _set_node_input(graph, "9", "height", half_h)
+    _set_node_input(graph, "9", "length", frames)
+    _set_node_input(graph, "10", "frames_number", frames)
+    _set_node_input(graph, "10", "frame_rate", 24.0)
+    _set_node_input(graph, "12", "noise_seed", seed)
+    _set_node_input(graph, "20", "noise_seed", seed + 1)
+    _set_node_input(graph, "28", "fps", 24.0)
+    _set_node_input(graph, "29", "filename_prefix", prefix)
+    if image_filename:
+        _set_node_input(graph, "30", "image", image_filename)
+        _set_node_input(graph, "31", "width", full_w)
+        _set_node_input(graph, "31", "height", full_h)
+
+
+def configure_flashvsr_graph(
+    graph: dict[str, Any],
+    *,
+    video_filename: str,
+    target_w: int,
+    target_h: int,
+    prefix: str,
+    preset: str = "Balanced (2x Quality)",
+    scale: int = 2,
+    seed: int = 42,
+    has_audio: bool = True,
+) -> None:
+    """Configure `FlashVSR_Upscale_api.json` avec maintien audio optionnel."""
+    _set_node_input(graph, "1", "file", video_filename)
+    _set_node_input(graph, "3", "preset", preset)
+    _set_node_input(graph, "3", "scale", 4 if scale >= 4 else 2)
+    _set_node_input(graph, "3", "unload_model", True)
+    _set_node_input(graph, "3", "seed", seed)
+    _set_node_input(graph, "4", "width", target_w)
+    _set_node_input(graph, "4", "height", target_h)
+    _set_node_input(graph, "6", "filename_prefix", prefix)
+    if not has_audio:
+        if "3" in graph and isinstance(graph["3"].get("inputs"), dict):
+            graph["3"]["inputs"].pop("audio", None)
+        if "5" in graph and isinstance(graph["5"].get("inputs"), dict):
+            graph["5"]["inputs"].pop("audio", None)
+
+
+def configure_acestep_graph(
+    graph: dict[str, Any],
+    *,
+    tags: str,
+    lyrics: str = "[Instrumental]",
+    duration_sec: float = 30.0,
+    seed: int = 42,
+    prefix: str = "audio/acestep_15",
+    language: str = "fr",
+) -> None:
+    """Configure `AceStep15_api.json` pour génération musicale stéréo 8-steps."""
+    dur = max(5.0, min(180.0, float(duration_sec)))
+    clean_tags = sanitize_diffusion_prompt(tags) or "cinematic soundtrack"
+    _set_node_input(graph, "5", "tags", clean_tags)
+    _set_node_input(graph, "5", "lyrics", lyrics or "[Instrumental]")
+    _set_node_input(graph, "5", "duration", dur)
+    _set_node_input(graph, "5", "seed", seed)
+    _set_node_input(graph, "5", "language", language if language in {"fr", "en"} else "en")
+    _set_node_input(graph, "7", "seconds", dur)
+    _set_node_input(graph, "8", "seed", seed)
+    _set_node_input(graph, "10", "filename_prefix", prefix)
 
 
 def create_worker_app(
@@ -2335,11 +3002,13 @@ def create_worker_app(
         )
         if bionic_base and bionic_models:
             target_model = _resolve_bionic_model_target(payload.model, bionic_models)
+            req_temp = getattr(payload, "temperature", None)
+            req_max_tok = getattr(payload, "max_tokens", None)
             req_body: dict[str, Any] = {
                 "model": target_model,
                 "messages": [m.model_dump() for m in payload.messages],
-                "temperature": getattr(payload, "temperature", 0.7) or 0.7,
-                "max_tokens": 1500,
+                "temperature": req_temp if req_temp is not None else 0.7,
+                "max_tokens": req_max_tok if req_max_tok else 1500,
             }
 
             if not payload.stream:
@@ -2359,43 +3028,46 @@ def create_worker_app(
 
             async def bionic_stream_generator() -> AsyncGenerator[str, None]:
                 req_body["stream"] = True
-                async with httpx.AsyncClient(timeout=180.0) as client:
-                    try:
-                        async with client.stream(
-                            "POST", f"{bionic_base}/chat/completions", json=req_body
-                        ) as resp:
-                            if resp.status_code != 200:
-                                err_body = await resp.aread()
-                                err_text = err_body.decode("utf-8", errors="replace")[:300]
-                                raise RuntimeError(
-                                    f"HTTP {resp.status_code}: {err_text}"
-                                )
-                            async for line in resp.aiter_lines():
-                                if (
-                                    request_id in active_chat_cancels
-                                    or await request.is_disconnected()
-                                ):
-                                    return
-                                trimmed = line.strip()
-                                if not trimmed:
-                                    continue
-                                yield f"{trimmed}\n\n"
-                    except Exception as exc:
-                        logger.warning("Erreur flux Bionic: %s", exc)
-                        err_choice = {
-                            "index": 0,
-                            "delta": {"content": f" [Erreur Bionic: {exc}]"},
-                            "finish_reason": "error",
-                        }
-                        err_chunk = {
-                            "id": request_id,
-                            "object": "chat.completion.chunk",
-                            "created": int(time.time()),
-                            "model": payload.model,
-                            "choices": [err_choice],
-                        }
-                        yield f"data: {json.dumps(err_chunk)}\n\n"
-                        yield "data: [DONE]\n\n"
+                try:
+                    async with httpx.AsyncClient(timeout=180.0) as client:
+                        try:
+                            async with client.stream(
+                                "POST", f"{bionic_base}/chat/completions", json=req_body
+                            ) as resp:
+                                if resp.status_code != 200:
+                                    err_body = await resp.aread()
+                                    err_text = err_body.decode("utf-8", errors="replace")[:300]
+                                    raise RuntimeError(
+                                        f"HTTP {resp.status_code}: {err_text}"
+                                    )
+                                async for line in resp.aiter_lines():
+                                    if (
+                                        request_id in active_chat_cancels
+                                        or await request.is_disconnected()
+                                    ):
+                                        return
+                                    trimmed = line.strip()
+                                    if not trimmed:
+                                        continue
+                                    yield f"{trimmed}\n\n"
+                        except Exception as exc:
+                            logger.warning("Erreur flux Bionic: %s", exc)
+                            err_choice = {
+                                "index": 0,
+                                "delta": {"content": f" [Erreur Bionic: {exc}]"},
+                                "finish_reason": "error",
+                            }
+                            err_chunk = {
+                                "id": request_id,
+                                "object": "chat.completion.chunk",
+                                "created": int(time.time()),
+                                "model": payload.model,
+                                "choices": [err_choice],
+                            }
+                            yield f"data: {json.dumps(err_chunk)}\n\n"
+                            yield "data: [DONE]\n\n"
+                finally:
+                    active_chat_cancels.discard(request_id)
 
             return StreamingResponse(
                 bionic_stream_generator(),
@@ -2462,20 +3134,24 @@ def create_worker_app(
                         criteria_base = object
                         criteria_list_cls = list
                         if tok is not None:
-                            try:
-                                from transformers import TextIteratorStreamer
-                                from transformers.generation import (
-                                    StoppingCriteria,
-                                    StoppingCriteriaList,
-                                )
+                            custom_streamer = getattr(
+                                tok, "TextIteratorStreamer", None
+                            ) or getattr(chat_model, "TextIteratorStreamer", None)
+                            if custom_streamer is not None:
+                                streamer_cls = custom_streamer
+                            else:
+                                try:
+                                    from transformers import TextIteratorStreamer
+                                    from transformers.generation import (
+                                        StoppingCriteria,
+                                        StoppingCriteriaList,
+                                    )
 
-                                streamer_cls = TextIteratorStreamer
-                                criteria_base = StoppingCriteria
-                                criteria_list_cls = StoppingCriteriaList
-                            except ImportError:
-                                streamer_cls = getattr(
-                                    tok, "TextIteratorStreamer", None
-                                ) or getattr(chat_model, "TextIteratorStreamer", None)
+                                    streamer_cls = TextIteratorStreamer
+                                    criteria_base = StoppingCriteria
+                                    criteria_list_cls = StoppingCriteriaList
+                                except ImportError:
+                                    streamer_cls = None
 
                         if tok is not None and streamer_cls is not None:
 
