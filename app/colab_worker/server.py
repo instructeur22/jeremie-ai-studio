@@ -39,16 +39,26 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from app.local_worker.catalog import (
     AVAILABLE_MODELS,
+    _current_comfyui_dir,
     _discover_local_models,
     _get_bionic_endpoint,
-    _is_acestep_ready,
-    _is_flux2_klein_ready,
     _is_ltx25_ready,
-    _is_noctq_ready,
     _is_wan22_ready,
-    _is_zimage_turbo_ready,
     _resolve_bionic_model_target,
     _resolve_minimax_h3_weights,
+)
+from app.local_worker.comfyui_client import (
+    extract_last_frame_ffmpeg,
+    is_comfyui_available,
+    load_workflow_graph,
+    submit_and_wait_comfyui,
+)
+from app.local_worker.comfyui_media import (
+    generate_noctq_start_frame,
+    postprocess_video_file,
+    prepare_audio_graph,
+    prepare_image_graph,
+    stage_comfy_start_image,
 )
 from app.local_worker.graphs import (
     DEFAULT_NEGATIVE_PROMPT as DEFAULT_NEGATIVE_PROMPT,
@@ -344,26 +354,13 @@ def create_worker_app(
         return {"status": "ok", "activeModel": payload.modelId}
 
     async def _is_comfyui_available() -> bool:
-        """Vérifie si le backend ComfyUI local est actif."""
-        try:
-            async with httpx.AsyncClient(timeout=1.0) as client:
-                r = await client.get("http://127.0.0.1:8188/system_stats")
-                return r.status_code == 200
-        except Exception:
-            return False
+        return await is_comfyui_available()
 
     def _load_workflow_graph(wf_path: Path) -> dict[str, Any]:
-        """Charge un workflow JSON depuis le disque."""
-        if not wf_path.exists():
-            raise FileNotFoundError(f"Workflow introuvable: {wf_path}")
-        with open(wf_path, encoding="utf-8") as f:
-            return json.load(f)
+        return load_workflow_graph(wf_path)
 
     async def _extract_last_frame_ffmpeg(mp4_path: Path, output_png_path: Path) -> None:
-        """Extrait la dernière image d'un MP4 pour conditionner le plan I2V suivant."""
-        from app.services.video_frames import extract_last_frame
-
-        await extract_last_frame(mp4_path, output_png_path)
+        await extract_last_frame_ffmpeg(mp4_path, output_png_path)
 
     async def _submit_and_wait_comfyui(
         graph: dict[str, Any],
@@ -372,119 +369,9 @@ def create_worker_app(
         cancel_event: asyncio.Event,
         expected_prefix: str,
     ) -> Path:
-        """Soumet un workflow à ComfyUI et attend sa complétion en gérant l'annulation."""
-        client_id = f"worker_{task_id}"
-        req_body = {"prompt": graph, "client_id": client_id}
-
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            try:
-                r = await client.post(f"{comfy_base}/prompt", json=req_body)
-                if r.status_code != 200:
-                    err_msg = r.text
-                    with contextlib.suppress(Exception):
-                        err_json = r.json()
-                        if "node_errors" in err_json and err_json["node_errors"]:
-                            err_msg = str(err_json["node_errors"])
-                        elif "error" in err_json:
-                            err_msg = str(err_json["error"])
-                    raise RuntimeError(f"ComfyUI ({r.status_code}): {err_msg}")
-                res = r.json()
-            except Exception as exc:
-                raise RuntimeError(f"Échec de soumission à ComfyUI ({comfy_base}): {exc}") from exc
-
-        pid = res.get("prompt_id")
-        if not pid:
-            err = res.get("error") or res.get("node_errors") or "Pas de prompt_id retourné"
-            raise RuntimeError(f"Erreur rejet ComfyUI: {err}")
-
-        tasks[task_id]["promptId"] = pid
-
-        poll_count = 0
-        while True:
-            if cancel_event.is_set():
-                async with httpx.AsyncClient(timeout=5.0) as client:
-                    with contextlib.suppress(Exception):
-                        await client.post(f"{comfy_base}/interrupt")
-                raise asyncio.CancelledError("Annulée par l'utilisateur")
-
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                try:
-                    hr = await client.get(f"{comfy_base}/history/{pid}")
-                    hist = hr.json() if hr.status_code == 200 else {}
-                except Exception as e:
-                    logger.warning("Erreur polling ComfyUI history: %s", e)
-                    hist = {}
-
-            if pid in hist:
-                item = hist[pid]
-                status_obj = item.get("status", {})
-                status_str = status_obj.get("status_str", "")
-                if status_str != "success":
-                    msgs = status_obj.get("messages", [])
-                    raise RuntimeError(f"Échec du rendu ComfyUI ({status_str}): {msgs}")
-
-                outputs = item.get("outputs", {})
-
-                def _locate_output(raw_out: dict[str, Any], prefix: str) -> Path | None:
-                    comfy_output = _COMFYUI_DIR / "output"
-                    for _nid, n_out in raw_out.items():
-                        for out_key in ("videos", "images", "audio", "gifs"):
-                            entries = n_out.get(out_key) or []
-                            if entries:
-                                entry = entries[0]
-                                subf = entry.get("subfolder", "")
-                                fn = entry.get("filename", "")
-                                p = comfy_output / subf / fn
-                                if p.exists():
-                                    return p
-
-                    clean_name = os.path.basename(prefix)
-                    for sub_dir, pat in (
-                        (comfy_output / "video", f"{clean_name}*.mp4"),
-                        (comfy_output / "audio", f"{clean_name}*.*"),
-                    ):
-                        if sub_dir.is_dir():
-                            disk_matches = sorted(
-                                sub_dir.glob(pat),
-                                key=lambda p: p.stat().st_mtime,
-                                reverse=True,
-                            )
-                            if disk_matches:
-                                return disk_matches[0]
-                    return None
-
-                found_path = await asyncio.to_thread(_locate_output, outputs, expected_prefix)
-                if not found_path:
-                    raise FileNotFoundError(f"Rendu ComfyUI introuvable pour {pid}: {outputs}")
-
-                return found_path
-
-            poll_count += 1
-            if (
-                poll_count % 2 == 0
-                and task_id in tasks
-                and tasks[task_id].get("status") == "running"
-            ):
-                cur_prog = tasks[task_id].get("progress", 0)
-                seq_idx = tasks[task_id].get("sequenceIndex")
-                seq_total = tasks[task_id].get("sequenceTotal", 1)
-
-                if seq_total and seq_total > 1 and seq_idx:
-                    seg_floor = int(round((seq_idx - 1) / seq_total * 100))
-                    seg_ceiling = int(round((seq_idx - 0.05) / seq_total * 100))
-                    target_max = max(seg_floor, seg_ceiling)
-                else:
-                    target_max = 90
-
-                if cur_prog < target_max:
-                    tasks[task_id]["progress"] = min(target_max, cur_prog + 1)
-
-                current_step = str(tasks[task_id].get("step", "") or "")
-                if "Plan " not in current_step:
-                    tasks[task_id]["step"] = (
-                        f"Inférence GPU en cours ({tasks[task_id]['progress']}%)"
-                    )
-            await asyncio.sleep(1.5)
+        return await submit_and_wait_comfyui(
+            graph, comfy_base, task_id, cancel_event, expected_prefix, tasks=tasks
+        )
 
     async def _execute_comfyui_infer(
         task_id: str,
@@ -494,16 +381,38 @@ def create_worker_app(
         *,
         skip_postprocess: bool = False,
     ) -> None:
+        staged_cleanup_files: list[Path] = []
+        try:
+            await _execute_comfyui_infer_impl(
+                task_id,
+                payload,
+                file_path,
+                cancel_event,
+                skip_postprocess=skip_postprocess,
+                staged_cleanup_files=staged_cleanup_files,
+            )
+        finally:
+            for spath in staged_cleanup_files:
+                with contextlib.suppress(OSError):
+                    await asyncio.to_thread(spath.unlink, missing_ok=True)
+
+    async def _execute_comfyui_infer_impl(
+        task_id: str,
+        payload: InferRequest,
+        file_path: Path,
+        cancel_event: asyncio.Event,
+        *,
+        skip_postprocess: bool = False,
+        staged_cleanup_files: list[Path],
+    ) -> None:
         """Exécute une inférence réelle sur l'instance ComfyUI locale."""
+        comfy_dir = _current_comfyui_dir()
         comfy_base = "http://127.0.0.1:8188"
         mid = (payload.modelId or "").lower()
-        from app.services.audio_weaver import extract_dialogues
         from app.services.task_kind import is_audio_task as _is_audio_task
         from app.services.task_kind import is_video_task as _is_video_task
-        from app.services.task_kind import should_weave_audio
         from app.services.video_postprocess import (
             concat_video_segments_ffmpeg,
-            interpolate_video_fps_ffmpeg,
             resolve_target_fps,
         )
 
@@ -529,120 +438,49 @@ def create_worker_app(
             if raw_voice_sample
             else None
         )
-        staged_cleanup_files: list[Path] = []
+        ratio = str(payload.parameters.get("aspectRatio") or "16:9")
 
         async def _postprocess_video_file(
             target_path: Path, prompt_text: str, duration_sec: float
         ) -> None:
-            if not is_video_task:
-                return
-            has_spoken = bool(extract_dialogues(prompt_text))
-            if should_weave_audio(
-                True,
-                str(target_path),
-                payload.parameters,
+            await postprocess_video_file(
+                target_path,
+                prompt_text,
+                duration_sec,
+                is_video_task=is_video_task,
+                parameters=payload.parameters,
                 model_id=mid,
-                has_spoken_dialogues=has_spoken,
-            ):
-                try:
-                    from app.services.audio_weaver import weave_audio_into_video_segment
-
-                    await weave_audio_into_video_segment(
-                        target_path,
-                        prompt_text,
-                        duration_sec=duration_sec,
-                        cancel_event=cancel_event,
-                        voice_style_override=char_voice_style,
-                        voice_sample_path=char_voice_sample,
-                    )
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    logger.warning("Audio weaver ignoré sur %s : %s", target_path, exc)
-            if cancel_event.is_set():
-                raise asyncio.CancelledError
-            if target_fps:
-                await interpolate_video_fps_ffmpeg(
-                    target_path,
-                    target_fps=target_fps,
-                    cancel_event=cancel_event,
-                )
+                char_voice_style=char_voice_style,
+                char_voice_sample=char_voice_sample,
+                target_fps=target_fps,
+                cancel_event=cancel_event,
+            )
 
         async def _generate_noctq_start_frame(
             prompt_text: str, seed_val: int, neg_prompt: str | None = None
         ) -> str:
-            """Génère une 1ʳᵉ image clé locale (NoctQ V4 ou repli FLUX.2 [klein 9B])."""
-            noctq_wf = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_api.json"
-            noctq_ready = await asyncio.to_thread(_is_noctq_ready)
-            noctq_wf_ok = await asyncio.to_thread(noctq_wf.is_file)
-            klein_ready = await asyncio.to_thread(_is_flux2_klein_ready)
-            if not noctq_ready and klein_ready:
-                flux_wf = _COMFYUI_DIR / "_setup/Flux2Klein9B_api.json"
-                kf_prefix = f"keyframe_{task_id}"
-                kf_graph = await asyncio.to_thread(_load_workflow_graph, flux_wf)
-                configure_flux2_klein_graph(
-                    kf_graph,
-                    prompt=prompt_text,
-                    ratio=ratio,
-                    seed=seed_val,
-                    steps=4,
-                    prefix=kf_prefix,
-                )
-            elif noctq_wf_ok:
-                kf_prefix = f"keyframe_{task_id}"
-                kf_graph = await asyncio.to_thread(_load_workflow_graph, noctq_wf)
-                clean_kf_prompt = sanitize_diffusion_prompt(prompt_text)
-                configure_noctq_graph(
-                    kf_graph,
-                    prompt=clean_kf_prompt,
-                    negative_prompt=(neg_prompt or "").strip() or DEFAULT_NEGATIVE_PROMPT,
-                    ratio=ratio,
-                    seed=seed_val,
-                    steps=min(25, effective_steps),
-                    prefix=kf_prefix,
-                    for_i2v_bridge=True,
-                )
-            else:
-                raise RuntimeError(
-                    "Wan 2.2 requiert une image de départ et NoctQ V4 est introuvable"
-                )
-            kf_out = await _submit_and_wait_comfyui(
-                kf_graph, comfy_base, task_id, cancel_event, kf_prefix
+            return await generate_noctq_start_frame(
+                prompt_text=prompt_text,
+                seed_val=seed_val,
+                neg_prompt=neg_prompt,
+                task_id=task_id,
+                ratio=ratio,
+                effective_steps=effective_steps,
+                comfy_base=comfy_base,
+                cancel_event=cancel_event,
+                staged_cleanup_files=staged_cleanup_files,
+                submit_and_wait_comfyui=_submit_and_wait_comfyui,
             )
-            in_dir = _COMFYUI_DIR / "input"
-            await asyncio.to_thread(in_dir.mkdir, parents=True, exist_ok=True)
-            staged_name = f"wan_keyframe_{task_id}.png"
-            dest_staged = in_dir / staged_name
-            await asyncio.to_thread(shutil.copy2, kf_out, dest_staged)
-            staged_cleanup_files.append(dest_staged)
-            logger.info("1ʳᵉ image clé générée pour chaînage vidéo : %s", staged_name)
-            return staged_name
-
-        _video_start_exts = frozenset({".mp4", ".webm", ".mov", ".mkv", ".avi"})
 
         async def _stage_comfy_start_image(src_str: str | None, *, prefix: str) -> str | None:
-            """Résout et copie une image (ou extrait la dernière frame d'une vidéo) pour ComfyUI."""
-            if not src_str:
-                return None
-            src_path = await asyncio.to_thread(_resolve_allowed_media_path, src_str, output_dir)
-            if not src_path or not await asyncio.to_thread(src_path.is_file):
-                logger.warning("Référence média non résolue sur le disque : %s", src_str)
-                return None
-            comfy_in = _COMFYUI_DIR / "input"
-            await asyncio.to_thread(comfy_in.mkdir, parents=True, exist_ok=True)
-            if src_path.suffix.lower() in _video_start_exts:
-                staged = f"{prefix}_chain_{task_id}.png"
-                dest = comfy_in / staged
-                await _extract_last_frame_ffmpeg(src_path, dest)
-            else:
-                staged = f"{prefix}_{task_id}_{src_path.name}"
-                dest = comfy_in / staged
-                await asyncio.to_thread(shutil.copy2, src_path, dest)
-            staged_cleanup_files.append(dest)
-            logger.info("Référence injectée dans ComfyUI : %s -> %s", src_path, dest)
-            return staged
+            return await stage_comfy_start_image(
+                src_str,
+                prefix=prefix,
+                task_id=task_id,
+                output_dir=output_dir,
+                staged_cleanup_files=staged_cleanup_files,
+            )
 
-        ratio = payload.parameters.get("aspectRatio", "16:9")
         ratio_map = {
             "16:9": "16:9 (Widescreen)",
             "9:16": "9:16 (Portrait Widescreen)",
@@ -690,11 +528,11 @@ def create_worker_app(
                 infer_scene_overview,
             )
 
-            t2v_path = _COMFYUI_DIR / "_setup/MiniMax_H3_T2V_Heretic_api.json"
-            i2v_path = _COMFYUI_DIR / "_setup/MiniMax_H3_I2V_Heretic_api.json"
-            ltx_t2v_path = _COMFYUI_DIR / "_setup/LTX25_T2V_api.json"
-            ltx_i2v_path = _COMFYUI_DIR / "_setup/LTX25_I2V_api.json"
-            wan22_wf_path = _COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json"
+            t2v_path = comfy_dir / "_setup/MiniMax_H3_T2V_Heretic_api.json"
+            i2v_path = comfy_dir / "_setup/MiniMax_H3_I2V_Heretic_api.json"
+            ltx_t2v_path = comfy_dir / "_setup/LTX25_T2V_api.json"
+            ltx_i2v_path = comfy_dir / "_setup/LTX25_I2V_api.json"
+            wan22_wf_path = comfy_dir / "_setup/Wan22_I2V_LightX2V_api.json"
             wan22_ready = "wan" in mid and await asyncio.to_thread(_is_wan22_ready)
             ltx25_avail = await asyncio.to_thread(_is_ltx25_ready)
             h3_weights = await asyncio.to_thread(_resolve_minimax_h3_weights)
@@ -718,7 +556,7 @@ def create_worker_app(
                 logger.info("Wan 2.2 I2V absent sur disque : routage multi-plans vers LTX-2.5 22B.")
             elif "minimax" in mid and not h3_avail and ltx25_ready:
                 logger.info("MiniMax H3 absent sur disque : routage multi-plans vers LTX-2.5 22B.")
-            comfy_input_dir = _COMFYUI_DIR / "input"
+            comfy_input_dir = comfy_dir / "input"
             await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
 
             total_segs = len(script_segments)
@@ -941,32 +779,7 @@ def create_worker_app(
         # -----------------------------------------------------------
         if is_audio_gen:
             direct_output_ready = False
-            ace_wf = _COMFYUI_DIR / "_setup/AceStep15_api.json"
-            if not await asyncio.to_thread(lambda: ace_wf.is_file() and _is_acestep_ready()):
-                raise RuntimeError("ACE-Step 1.5 Turbo ou ses poids sont introuvables.")
-            graph = await asyncio.to_thread(_load_workflow_graph, ace_wf)
-            prefix = f"audio/task_{task_id}"
-            dur_raw = str(payload.parameters.get("duration", "30s")).replace("s", "")
-            try:
-                parsed_audio_dur = float(dur_raw)
-                audio_dur = (
-                    max(5.0, min(180.0, parsed_audio_dur))
-                    if math.isfinite(parsed_audio_dur)
-                    else 30.0
-                )
-            except ValueError:
-                audio_dur = 30.0
-            lyrics_val = str(payload.parameters.get("lyrics") or "[Instrumental]")
-            lang_val = str(payload.parameters.get("language") or "fr")
-            configure_acestep_graph(
-                graph,
-                tags=payload.prompt,
-                lyrics=lyrics_val,
-                duration_sec=audio_dur,
-                seed=base_seed,
-                prefix=prefix,
-                language=lang_val,
-            )
+            graph, prefix = await prepare_audio_graph(task_id, payload, base_seed)
         elif is_video_task and "noctq" not in mid:
             user_img_refs = payload.references.get("imageRefs") or []
             start_frame_ref = payload.references.get("startFrame") or (
@@ -988,7 +801,7 @@ def create_worker_app(
                     "Le workflow LTX-2.5 22B ou ses poids GGUF sont introuvables sur le worker."
                 )
 
-            wan22_single_path = _COMFYUI_DIR / "_setup/Wan22_I2V_LightX2V_api.json"
+            wan22_single_path = comfy_dir / "_setup/Wan22_I2V_LightX2V_api.json"
             use_wan22_single = "wan" in mid and await asyncio.to_thread(_is_wan22_ready)
             h3_weights = await asyncio.to_thread(_resolve_minimax_h3_weights)
             h3_avail = h3_weights is not None
@@ -1009,10 +822,10 @@ def create_worker_app(
 
             direct_output_ready = False
             if use_ltx25_single:
-                ltx_t2v_path = _COMFYUI_DIR / "_setup/LTX25_T2V_api.json"
-                ltx_i2v_path = _COMFYUI_DIR / "_setup/LTX25_I2V_api.json"
+                ltx_t2v_path = comfy_dir / "_setup/LTX25_T2V_api.json"
+                ltx_i2v_path = comfy_dir / "_setup/LTX25_I2V_api.json"
                 ltx_chunks = split_wan_durations(dur_val)
-                comfy_input_dir = _COMFYUI_DIR / "input"
+                comfy_input_dir = comfy_dir / "input"
                 await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
                 if len(ltx_chunks) == 1:
                     use_i2v = bool(staged_i2v_img) and await asyncio.to_thread(
@@ -1095,7 +908,7 @@ def create_worker_app(
                     )
 
                 chunk_durations = split_wan_durations(dur_val)
-                comfy_input_dir = _COMFYUI_DIR / "input"
+                comfy_input_dir = comfy_dir / "input"
                 await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
                 if len(chunk_durations) == 1:
                     graph = await asyncio.to_thread(_load_workflow_graph, wan22_single_path)
@@ -1169,7 +982,7 @@ def create_worker_app(
                             )
                     direct_output_ready = True
             elif staged_i2v_img:
-                wf_path = _COMFYUI_DIR / "_setup/MiniMax_H3_I2V_Heretic_api.json"
+                wf_path = comfy_dir / "_setup/MiniMax_H3_I2V_Heretic_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
                 prefix = f"video/task_{task_id}"
                 configure_minimax_h3_graph(
@@ -1185,7 +998,7 @@ def create_worker_app(
                     weights=h3_weights,
                 )
             else:
-                wf_path = _COMFYUI_DIR / "_setup/MiniMax_H3_T2V_Heretic_api.json"
+                wf_path = comfy_dir / "_setup/MiniMax_H3_T2V_Heretic_api.json"
                 graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
                 prefix = f"video/task_{task_id}"
                 configure_minimax_h3_graph(
@@ -1201,158 +1014,22 @@ def create_worker_app(
                 )
         else:
             direct_output_ready = False
-            raw_refs = list(
-                dict.fromkeys(
-                    [
-                        *(payload.references.get("imageRefs") or []),
-                        *(
-                            [payload.references.get("startFrame")]
-                            if payload.references.get("startFrame")
-                            else []
-                        ),
-                    ]
-                )
-            )[:4]
-            staged_refs: list[str] = []
-            for ref_idx, ref_val in enumerate(raw_refs, start=1):
-                staged_name = await _stage_comfy_start_image(
-                    ref_val, prefix=f"noctq_in_{ref_idx}"
-                )
-                if staged_name and staged_name not in staged_refs:
-                    staged_refs.append(staged_name)
-            staged_img_name = staged_refs[0] if staged_refs else None
-
-            user_neg = (payload.negativePrompt or "").strip()
-            effective_neg = user_neg if user_neg else DEFAULT_NEGATIVE_PROMPT
-
-            has_zimage = await asyncio.to_thread(_is_zimage_turbo_ready)
-            has_klein = await asyncio.to_thread(_is_flux2_klein_ready)
-            has_noctq = await asyncio.to_thread(_is_noctq_ready)
-            kontext_wf = _COMFYUI_DIR / "_setup/Flux1_Kontext_Dev_Edit_api.json"
-            has_kontext = await asyncio.to_thread(
-                lambda: ("kontext" in mid or "flux" in mid)
-                and kontext_wf.is_file()
-                and (
-                    _COMFYUI_DIR
-                    / "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors"
-                ).is_file()
-                and (_COMFYUI_DIR / "models/vae/ae.safetensors").is_file()
-            )
-            noctq_turbo_wf = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_Turbo_api.json"
-            has_noctq_turbo = await asyncio.to_thread(
-                lambda: noctq_turbo_wf.is_file()
-                and (
-                    _COMFYUI_DIR
-                    / "models/loras/qwen_image_2.1_turbo_lora_avg_rank_178_bf16.safetensors"
-                ).is_file()
+            graph, prefix = await prepare_image_graph(
+                task_id=task_id,
+                payload=payload,
+                mid=mid,
+                ratio=ratio,
+                base_seed=base_seed,
+                effective_steps=effective_steps,
+                output_dir=output_dir,
+                staged_cleanup_files=staged_cleanup_files,
             )
 
-            is_zimage_req = "z-image" in mid or "zimage" in mid
-            is_klein_req = "klein" in mid or "flux-2" in mid or "flux2" in mid or (
-                "flux" in mid and "kontext" not in mid
+        if not direct_output_ready:
+            single_out = await _submit_and_wait_comfyui(
+                graph, comfy_base, task_id, cancel_event, prefix
             )
-
-            clean_image_prompt = sanitize_diffusion_prompt(payload.prompt)
-            use_klein = has_klein and (
-                is_klein_req
-                or (
-                    not (is_zimage_req and has_zimage and not staged_refs)
-                    and not (len(staged_refs) == 1 and staged_img_name and has_kontext)
-                    and not has_noctq
-                )
-            )
-            if is_zimage_req and has_zimage and not staged_refs:
-                wf_path = _COMFYUI_DIR / "_setup/ZImageTurbo_api.json"
-                graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                prefix = f"task_{task_id}"
-                configure_zimage_turbo_graph(
-                    graph,
-                    prompt=payload.prompt,
-                    ratio=ratio,
-                    seed=base_seed,
-                    steps=effective_steps if effective_steps <= 12 else 8,
-                    prefix=prefix,
-                )
-            elif use_klein:
-                if not is_klein_req:
-                    logger.info(
-                        "Modèle image '%s' absent sur disque : routage vers FLUX.2 [klein 9B].",
-                        payload.modelId,
-                    )
-                wf_path = _COMFYUI_DIR / "_setup/Flux2Klein9B_api.json"
-                graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                prefix = f"task_{task_id}"
-                configure_flux2_klein_graph(
-                    graph,
-                    prompt=payload.prompt,
-                    ratio=ratio,
-                    seed=base_seed,
-                    steps=effective_steps if effective_steps <= 12 else 4,
-                    prefix=prefix,
-                    image_filenames=staged_refs,
-                )
-            elif len(staged_refs) == 1 and staged_img_name and has_kontext:
-                graph = await asyncio.to_thread(_load_workflow_graph, kontext_wf)
-                if "4" in graph:
-                    graph["4"]["inputs"]["image"] = staged_img_name
-                if "7" in graph:
-                    graph["7"]["inputs"]["text"] = clean_image_prompt
-                if "11" in graph:
-                    graph["11"]["inputs"]["seed"] = base_seed
-                    graph["11"]["inputs"]["steps"] = min(35, effective_steps)
-                if "13" in graph:
-                    graph["13"]["inputs"]["filename_prefix"] = f"task_{task_id}"
-                prefix = f"task_{task_id}"
-            elif staged_refs:
-                wf_path = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_Edit_Direct_api.json"
-                graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                prefix = f"task_{task_id}"
-                configure_noctq_multiref_edit_graph(
-                    graph,
-                    prompt=payload.prompt,
-                    negative_prompt=effective_neg,
-                    image_filenames=staged_refs,
-                    ratio=ratio,
-                    seed=base_seed,
-                    steps=effective_steps,
-                    prefix=prefix,
-                )
-            elif effective_steps <= 8 and has_noctq_turbo:
-                graph = await asyncio.to_thread(_load_workflow_graph, noctq_turbo_wf)
-                prefix = f"task_{task_id}"
-                configure_noctq_graph(
-                    graph,
-                    prompt=payload.prompt,
-                    negative_prompt=effective_neg,
-                    ratio=ratio,
-                    seed=base_seed,
-                    steps=max(4, min(8, effective_steps)),
-                    prefix=prefix,
-                )
-            else:
-                wf_path = _COMFYUI_DIR / "_setup/noctq/NoctQ_V4_api.json"
-                graph = await asyncio.to_thread(_load_workflow_graph, wf_path)
-                prefix = f"task_{task_id}"
-                configure_noctq_graph(
-                    graph,
-                    prompt=payload.prompt,
-                    negative_prompt=effective_neg,
-                    ratio=ratio,
-                    seed=base_seed,
-                    steps=min(50, effective_steps),
-                    prefix=prefix,
-                )
-
-        try:
-            if not direct_output_ready:
-                single_out = await _submit_and_wait_comfyui(
-                    graph, comfy_base, task_id, cancel_event, prefix
-                )
-                await asyncio.to_thread(shutil.copy2, single_out, file_path)
-        finally:
-            for spath in staged_cleanup_files:
-                with contextlib.suppress(OSError):
-                    await asyncio.to_thread(spath.unlink, missing_ok=True)
+            await asyncio.to_thread(shutil.copy2, single_out, file_path)
 
         if is_video_task and "noctq" not in mid and not skip_postprocess:
             video_dur = dur_val if "dur_val" in locals() else 5.0
