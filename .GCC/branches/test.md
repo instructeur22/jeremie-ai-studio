@@ -581,3 +581,150 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
       - cardHasRawDirectives = false, thumbnailPath présent (.mp4.thumb.jpg), poster="/api/generations/gen_24e6dc8d38/thumbnail" affiché avant ouverture de modale
       - Modale 832x480, 5.035s, readyState=4, zéro texte incrusté dans le ciel/océan
   ```
+
+
+### Run: 2026-11-15 — Pipeline complet de production TikTok 9:16 & Lip Sync LatentSync 1.6 (`http://127.0.0.1:8000/`, RTX 5000 Ada)
+- **Date**: 2026-11-15
+- **Target**: Validation statique/unitaire complète + vérification E2E réelle sur GPU (`NoctQ Multi-Ref 9:16`, `LatentSync 1.6` portrait + TTS français, `Wan 2.2` bouche fermée, `SeedVR2` 9:16, `POST /api/generate/concat` sur flux hétérogènes)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - python3 -m py_compile ... && ruff check app/ tests/ scripts/ -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 257 passed, 1 warning in 137.52s (0:02:17)
+  - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 153 passed (153)
+  - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised)
+  - npm run build:frontend -> ✓ built in 25.77s (dist/assets/index-iA3ArwHf.js)
+  - Live E2E GPU (http://127.0.0.1:8000, non simulé) :
+    1. NoctQ V4 Multi-Ref 9:16 (gen_1684e51041.png) -> 832x1248, Marcus + Stella réunis avec préservation fidèle d'identité et zéro texte incrusté.
+    2. LatentSync 1.6 Portrait + Edge-TTS français (gen_bafd6b4040.mp4) -> 4.28s, h264 480x832 25/1 fps, audio aac 16000 Hz (mean=-21.1 dB, max=-5.7 dB), synchronisation labiale et clignement naturel inspectés sur frames 0.4s/1.2s/2.0s/3.0s.
+    3. Wan 2.2 I2V Bouche Fermée 9:16 (gen_5275ff2063.mp4) -> 5.0625s, h264 480x832 16/1 fps, lèvres fermées vérifiées sur 1.0s/2.5s/4.0s (zéro chant parasite).
+    4. SeedVR2 9:16 Video Upscale (gen_af62f8e4c4.mp4) -> 10.125s, h264 1064x1920 24/1 fps, audio aac 32000 Hz préservé (mean=-22.7 dB), zéro écrasement 16:9.
+    5. POST /api/generate/concat après correctif d'homogénéité FFmpeg (gen_566eb1477b.mp4) -> assemblage 25fps/16kHz + 16fps/24kHz en 9.36s (234 frames, h264 480x832 25/1 fps, audio aac 48000 Hz stéréo 9.314s), /thumbnail 200 image/jpeg, frames 2.0s & 7.5s validées visuellement.
+  ```
+
+
+### Run: 2026-12-16 — Mise à niveau SOTA 2026 (`ComfyUI v0.49.1`, `RIFE v4.26`, `Z-Image-Turbo INT8`, routage multi-modèles)
+- **Date**: 2026-12-16
+- **Target**: Validation statique/unitaire complète + vérification GPU réelle sur RTX 5000 Ada (`RIFE v4.26`, `Z-Image-Turbo INT8` direct ComfyUI & bout-en-bout `:8000/api/generate/media`)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 268 passed, 1 warning in 130.17s (dont 8 tests SOTA 2026 dans tests/unit/test_sota_2026_upgrades.py et 18/18 test_colab_worker_api.py)
+  - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 155 passed (155)
+  - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised)
+  - Live GPU ComfyUI v0.49.1 (RTX 5000 Ada, sm_89 CUDA INT8/FP8) :
+    1. RIFE v4.26 GPU Optical Flow (`RIFE_VFI_api.json` après filtrage `teacher.*`/`caltime.*`) -> clip audio 24fps->48fps en 1.63s (47 frames, audio préservé) ; clip muet 24fps->48fps en 0.50s–1.13s.
+    2. Z-Image-Turbo INT8 ConvRot (`ZImageTurbo_api.json` 1344x768, 8 steps) -> 10.63s chargement à froid inclus, image architecturale nette sans artefact.
+    3. Bout-en-bout Backend `:8000/api/generate/media` (`z-image-turbo`, 1024x1024) -> status=completed, PNG 1040402 octets validé visuellement puis nettoyé (`DELETE 200`).
+  ```
+
+### Run: 2026-12-16 (Poursuite) — Finition estimateur VRAM 16 Go, defaults SOTA UI, support Audio `acestep-1.5` & validation schémas ComfyUI
+- **Date**: 2026-12-16
+- **Target**: `app/api/routes_generation.py`, `app/services/task_orchestrator.py`, `frontend/src/App.tsx`, `FloatingPromptDock.tsx`, `ParameterRegistry.tsx`, `ModelSelectorPopover.tsx`, 9 workflows ComfyUI `_setup/*_api.json`, 41 URLs Hugging Face, services `:8000` / `:8190`.
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - python3 -m py_compile app/api/routes_generation.py app/services/task_orchestrator.py tests/unit/test_sota_2026_upgrades.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 131.24s (0:02:11)
+  - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 156 passed (156)
+  - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised)
+  - npm --prefix frontend run build -> ✓ built in 24.43s (dist/assets/index-COZJ3rqQ.js)
+  - ComfyUI /object_info schema audit (http://127.0.0.1:8188/object_info) après nettoyage `format.codec` sur SaveVideo -> OK sur AceStep15, FlashVSR_Upscale, Flux2Klein9B, LTX25_I2V, LTX25_T2V, RIFE_VFI, Wan22_S2V, ZImageTurbo, SeedVR2_Video_Upscale, Wan22_I2V_LightX2V, Wan_InfiniteTalk_S2V, Flux1_Kontext_Dev_Edit.
+  - Manifest HTTP HEAD audit (41 items download_sota_2026_12.py) -> 100% DONE (3 fichiers + ltx25_unet_gguf 13.04 GiB) ou HTTP 200 OK (0 erreur 401/403/404).
+  - Live services : jeremie-backend active (43.1M RAM), jeremie-worker active (:8190 EnVeilleVRAMLibre 15352 MiB libre), POST :8000/api/generate/estimate ("ltx-2.5", "auto") -> numSegments=2, totalDurationSec=10.0, estimatedSecondsGpu=70, estimatedVramGb=14.2, vramTotalGb=16.0.
+  - Live GPU LTX-2.5 22B Distilled E2E (`POST :8000/api/generate/media`, `gen_eacc582ba1.mp4`) :
+    - Exécution 2-stage + Latent x2 + AudioVAE en 119.34s à froid (0 graph break, 0 OOM sur 16 Go VRAM) + RIFE v4.26 48fps en 11.35s.
+    - ffprobe : h264 1280x704 48/1 fps (241 frames, 5.020833s, 3340043 octets), audio aac stéréo 48000 Hz (mean_volume=-19.4 dB, max_volume=-5.5 dB). Frames 1.0s & 4.0s validées visuellement, puis artefact supprimé proprement (`DELETE /api/generations/gen_eacc582ba1`).
+  - Live GPU MiniMax H3 INT4-ConvRot E2E (`POST :8000/api/generate/media`, `minimax-h3` INT4, `gen_ed76efb0ca.mp4`) :
+    - Bascule automatique INT8 -> INT4-ConvRot vérifiée sur `/api/models`, rendu `864x480` 8-steps + RIFE `48 fps` terminé en `120.6s`.
+    - ffprobe : h264 864x480 48/1 fps (247 frames, 5.145844s, 7543565 octets), audio aac stéréo 32000 Hz (mean_volume=-21.1 dB, max_volume=-6.1 dB). Frame 2.0s validée visuellement puis artefact supprimé (`DELETE 200`).
+  - Live GPU FLUX.2 [klein 9B] Q8_0 (T2I + Multi-Ref Edit) & NoctQ V4 Turbo 8-step E2E (`POST :8000/api/generate/media`) :
+    - `flux-2-klein-9b` T2I (0 ref, 4 steps, `gen_6e632a58de.png`) -> `completed` en `20.2s` (cabane scandinave photoréaliste).
+    - `flux-2-klein-9b` Édition I2I (1 ref `gen_6e632a58de.png`, 4 steps, `gen_aa2bf222b9.png`) -> `completed` en `24.3s`, géométrie et scène préservées à l'identique avec neige et aurore boréale ajoutées, puis nettoyé.
+    - `noctq-v4` Turbo 8-step (`qwen_image_2.1_turbo_lora_avg_rank_178_bf16`, `gen_45be043c25.png`) -> `completed` en `22.3s`, visuel validé puis nettoyé (`DELETE 200`).
+  - Live GPU FlashVSR 1.1, SeedVR2 7B Sharp & Wan 2.2 S2V 14B E2E (`POST :8000/api/generate/media`) :
+    - `AILab_FlashVSR.py` corrigé (`allow_patterns=missing_files`) après récupération de `Prompt.safetensors` (`4.1 MiB`) et purge `.cache` ; `flashvsr-upscale` (`gen_17832ea71b.mp4`, 480x288 -> 1920x1152 24fps, audio 44.1kHz -21.1 dB) -> `completed` en `30.3s`.
+    - `seedvr2-7b-sharp` (`gen_427bbff578.mp4`, 480x288 -> 1920x1152 24fps, audio 44.1kHz -21.1 dB) -> `completed` en `109.2s` sans OOM sur `16 Go VRAM`.
+    - Portrait `z-image-turbo` (`gen_4d5685b0cf.png`, `15.2s`) -> `wan2.2-s2v` lip-sync français (`gen_7610fbd5b1.mp4`, 640x640, 81 frames 16fps 5.0625s, audio 24kHz mean=-19.7 dB) -> `completed` en `148.5s`, articulation et fidélité faciale validées visuellement puis artefacts nettoyés.
+  - Live GPU ACE-Step 1.5 Turbo Audio E2E (`POST :8000/api/generate/media`, `acestep-1.5`, `type="audio"`, `gen_572286ad52.mp3`) :
+    - Génération musique stéréo `15s` complétée en `15.1s` (`mp3 48000 Hz stéréo`, `15.024s`, `604023` octets, `mean_volume=-23.0 dB`, `max_volume=-4.6 dB`), puis nettoyé (`DELETE 200`).
+  - Clôture `jeremie-sota-sync` (`2026-12-16T22:17:30Z`, `DONE 41/41`, `PENDING=0`) & Validation Post-Nettoyage :
+    - `sota_2026_finish_report.json` : 10/10 vérifications `ok=true` (`z_image_turbo` 23.3s, `flux2_klein_9b` 32.2s, `noctq_v4_turbo` 15.1s, `minimax_h3_int4` 38.3s, `ltx_25` 85.6s, `acestep_15` 10.1s, `flashvsr_11` 22.4s, `wan22_s2v` 34.1s, `qwen3_tts` rc=0 bytes=99918, `llms_iq4xs` OK).
+    - Purge validée : `119892122646` octets (`111.66 GiB`) supprimés (`flux1-dev-kontext_fp8_scaled`, `t5xxl_fp8`, `clip_l`, `Flux1_Kontext_Dev_Edit_api.json`, `minimax_h3 INT8` + `qwen3vl_32b INT8`, `tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF`).
+    - Catalogue `/api/models` (16 modèles actifs), `/api/health` (`healthy`, `38.8 Go` RAM libre, `15352 MiB` VRAM libre), `py_compile` + `ruff check .` (`All checks passed!`), `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` (`269 passed, 1 warning in 139.91s`), Frontend `tsc --noEmit` + `eslint --max-warnings=0` + `vitest run` (`Test Files 20 passed (20)`, `Tests 156 passed (156)`) + `depcruise` (`0` violation sur `97` modules / `370` deps).
+  ```
+
+### Run: 2026-12-17 — Restauration `tanarchy Qwen4 v1.2 IQ2_S` + `n-gram Q8_0` & validation post-modification `server.py`
+- **Date**: 2026-12-17
+- **Target**: `app/colab_worker/server.py`, `/home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py`, `jeremie-tanarchy-sync.service`, `/api/models`, suite Python complète
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - tanarchy_restore_report.json (2026-12-17T22:34:50Z, ok=true) :
+    - shard1_iq2s : GGUF v3 tensors=911 kv=68 size=13386391840 (12.47 GiB VRAM)
+    - shard2_ngram_q8 : GGUF v3 tensors=1 kv=3 size=21760487616 (20.27 GiB ISTA Q8_0)
+    - mmproj_bf16 : GGUF v3 tensors=334 kv=26 size=902822048 (0.84 GiB)
+    - removed_bytes : 32939362848 (30.68 GiB, Huihui-Qwen4-35B-A3B-abliterated-GGUF)
+  - Services 4/4 actifs (comfyui, jeremie-worker, jeremie-backend, jeremie-frontend), GET /api/models -> ('qwen4-35b-a3b', 'Qwen4 35B-A3B Uncensored MoE', 'tanarchy Qwen4 35B-A3B GSQ-RCO v1.2 IQ2_S (12.47 GiB VRAM, 100% GPU + Vision)').
+  - python3 -m py_compile app/colab_worker/server.py /home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 216.13s (0:03:36).
+  ```
+
+### Run: 2026-12-18 — Suppression `Huihui-Qwen3.8-27B` & nettoyage `server.py` / `download_sota_2026_12.py`
+- **Date**: 2026-12-18
+- **Target**: `/mnt/c/Users/HP/.lmstudio/models/huihui-ai`, `app/colab_worker/server.py`, `/home/instructeur/ComfyUI/_setup/download_sota_2026_12.py`, `/api/models`, suite Python complète
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - Suppression : REMOVED /mnt/c/Users/HP/.lmstudio/models/huihui-ai -> 15334642752 bytes (14.28 GiB), 180 GiB libres sur C:\.
+  - Redémarrage jeremie-worker & jeremie-backend : TOTAL MODELS=15, TEXT MODELS=[('qwen4-35b-a3b', 'Qwen4 35B-A3B Uncensored MoE', 'tanarchy Qwen4 35B-A3B GSQ-RCO v1.2 IQ2_S (12.47 GiB VRAM, 100% GPU + Vision)')].
+  - python3 -m py_compile app/colab_worker/server.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 249.14s (0:04:09).
+  ```
+
+### Run: 2026-12-18 (Poursuite) — Purge Bloc 1 / NoctQ V4 / Z-Image-Turbo / MiniMax H3 (`85.65 GiB`) & Repli `FLUX.2 [klein 9B]` / `LTX-2.5 22B`
+- **Date**: 2026-12-18
+- **Target**: `/home/instructeur/ComfyUI/models`, `app/colab_worker/server.py`, `app/services/lipsync_dubber.py`, `app/api/routes_generation.py`, `frontend/src/App.tsx`, `FloatingPromptDock.tsx`, `AgentsWorkspaceView.tsx`, `tests/unit/test_sota_2026_upgrades.py`, `/api/models`, `/api/health`
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - Suppression disque : 91,967,098,944 octets (85.65 GiB) supprimés (/home/instructeur/ComfyUI/models 206G -> 121G, / 768G libres sur 1007G).
+  - Test GPU réel fallback : POST http://127.0.0.1:8190/infer (modelId="noctq-v4", type="image", steps=4) -> completed en 28.7s via FLUX.2 [klein 9B], artefact temporaire supprimé.
+  - python3 -m py_compile .github/scripts/*.py app/colab_worker/server.py app/services/lipsync_dubber.py app/api/routes_generation.py tests/unit/test_sota_2026_upgrades.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 271 passed, 1 warning in 187.61s (0:03:07).
+  - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 156 passed (156) in 36.69s.
+  - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised).
+  - npm --prefix frontend run build -> ✓ built in 24.49s (dist/assets/index-BXOiqFTO.js 510.82 kB).
+  - Redémarrage services : comfyui, jeremie-worker, jeremie-backend, jeremie-frontend = 4/4 active ; GET :8000/api/health healthy (42.1 Go RAM libre, 15352 MiB VRAM libre) ; GET :8000/api/models = 10 modèles (ltx-2.5, flux-2-klein-9b, qwen4-35b-a3b, flashvsr-upscale, seedvr2-7b-sharp, ultrasharp-v2, latentsync, wan2.2-s2v, infinitetalk, acestep-1.5).
+  ```
+
+### Run: 2026-12-18 (Final) — Purge `InfiniteTalk` + `SeedVR2 7B Sharp` (`27.64 GiB`) & Repli `FlashVSR 1.1`
+- **Date**: 2026-12-18
+- **Target**: `/home/instructeur/ComfyUI/models`, `app/colab_worker/server.py`, `tests/unit/test_sota_2026_upgrades.py`, `/home/instructeur/ComfyUI/_setup/download_sota_2026_12.py`, `/api/models`
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - Suppression disque : 29,674,568,286 octets (27.64 GiB) supprimés (/home/instructeur/ComfyUI/models 121G -> 93G, / 796G libres sur 1007G).
+  - Redémarrage jeremie-worker & jeremie-backend : comfyui, jeremie-worker, jeremie-backend, jeremie-frontend = 4/4 active ; GET :8000/api/models = 8 modèles non redondants (ltx-2.5, flux-2-klein-9b, qwen4-35b-a3b, flashvsr-upscale, ultrasharp-v2, latentsync, wan2.2-s2v, acestep-1.5).
+  - python3 -m py_compile .github/scripts/*.py app/colab_worker/server.py app/services/lipsync_dubber.py tests/unit/test_sota_2026_upgrades.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 272 passed, 1 warning in 302.08s (0:05:02).
+  - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 156 passed (156) in 36.01s.
+  - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised).
+  ```
+
+### Run: 2026-12-18 (Post-Review Fixes & PR Delivery Stack #30–#36)
+- **Date**: 2026-12-18
+- **Target**: Arborescence complète post-correctifs (`scratch/full_tree`, `48` fichiers) puis découpage PR #30 (`feat/worker-models-and-bionic`), #31 (`feat/ui-dock-and-agents`), #32 (`feat/ui-storyboard-concat`), #33 (`feat/backend-video-audio-concat`), #34 (`feat/lipsync-portrait-and-s2v`), #35 (`feat/worker-sota-inference-execution`), #36 (`test/sota-2026-upgrades-and-docs`)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  - PR #30 (fix concurrence chat LM Studio + transformers) : test_colab_worker_api.py -> 15 passed in 7.91s ; PRs #30-#34 fusionnées sur main, .githooks/pre-push vert sur PR #30-#35.
+  - Validation arbre complet pré-découpage :
+    - ruff check . -> All checks passed!
+    - /home/instructeur/.venvs/colab-ai-studio/bin/pytest -q tests/ -> 273 passed, 1 warning in 181.08s (0:03:01)
+    - frontend: npx tsc --noEmit && npm run lint && npm test -- --run && npm run build -> exit 0, Test Files 20 passed (20), Tests 159 passed (159), built in 28.79s
+    - frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (98 modules, 377 dependencies cruised)
+    - semgrep scan --no-git-ignore --config p/default --metrics=off --disable-version-check --error -> Ran 452 rules on 206 files: 0 findings
+  - Branche PR #36 (`test/sota-2026-upgrades-and-docs`) : pytest -q tests/unit/test_sota_2026_upgrades.py && ruff check tests/unit/test_sota_2026_upgrades.py -> 13 passed in 3.08s, All checks passed!
+  ```
