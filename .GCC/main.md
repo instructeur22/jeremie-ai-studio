@@ -22,11 +22,6 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🧠 Decisions Made
 
-- **2026-12-18 — Pivot 100 % local : suppression complète de Google Colab / ngrok / TPU XLA et création de `GUIDE_MODELES.md`** :
-  - **Context** : Le studio tourne intégralement sur station locale GPU (`RTX 5000 Ada 15 352 MiB VRAM`, ComfyUI `:8188`, LLM `:1235`). Le mainteneur demande la suppression complète de toute référence et logique de déportation cloud Google Colab (code, API, UI, docs, diagrammes UML) et la création d'un guide clair de répartition des besoins en modèles pour toutes les fonctions.
-  - **Discarded Options** : Conserver le double mode `colab`/`local` et les noms `app/colab_worker` en dormance, ou limiter la purge aux seuls fichiers `.md` sans nettoyer le code ni les diagrammes UML.
-  - **Rationale** : Refonte incrémentale en PR `<= 2 000` LoC (`git diff --numstat --no-renames`) découpant `app/colab_worker/server.py` (`3 990` lignes) sous `app/local_worker/`, supprimant `colab_worker.ipynb` et les routes/types/UI Colab, renommant les outils MCP en `studio_*`, créant `GUIDE_MODELES.md`, et mettant à jour documentation, diagrammes SVG/PNG et (en PR dédiée) `AGENTS.md`/`CLAUDE.md`, tout en préservant le venv système `.venvs/colab-ai-studio` et les liens `node_modules`.
-
 - **2026-12-18 — Autorisation explicite par le mainteneur de `git pull`, `git merge` local et `gh pr merge` conditionnel** :
   - **Context** : Jusqu'ici, `AGENTS.md`, `CLAUDE.md`, `.gouvernance/accompanied-agent.md`, `.gouvernance/GOVERNANCE.md`, `.gouvernance/review-policy.md`, `.gouvernance/autonomous-agent.md` et `.coding-stuff/antigravity-permissions.example.json` interdisaient totalement aux agents d'exécuter `git merge` / `gh pr merge`, obligeant l'utilisateur à fusionner manuellement chaque PR en chaîne puis à resynchroniser localement `main`.
   - **Discarded Options** : Limiter la permission à `git pull --ff-only` local sans `git merge` ni `gh pr merge` (rejeté par le mainteneur via validation explicite de l'option complète).
@@ -110,7 +105,6 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
-- **Architecture 100 % Locale (Suppression Colab) & `GUIDE_MODELES.md`** *(actif, en cours d'exécution par PRs <= 2 000 LoC)* : [`.GCC/branches/plan_100pct_local_and_model_guide.md`](branches/plan_100pct_local_and_model_guide.md).
 - **Pipeline Production en Masse TikTok 9:16 & Lip Sync LatentSync 1.6** *(validé localement sur GPU RTX 5000 Ada, 2026-11-15)* : [`.GCC/branches/plan_mass_production_pipeline.md`](branches/plan_mass_production_pipeline.md).
 - **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
@@ -163,10 +157,10 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - Choix upscale : conservation de **`FlashVSR 1.1`** (`6.23 GiB`, upscaler vidéo streaming 3,6× plus rapide et `-2.0 GiB` plus léger que `SeedVR2 7B Sharp`, idéal après `LTX-2.5 22B`) + **`4x-UltraSharpV2`** (`0.13 GiB`, nécessaire pour l'upscale 4K d'images fixes dans `CAS B`), avec repli automatique `SeedVR2 -> FlashVSR 1.1` dans [`app/colab_worker/server.py`](file:///mnt/c/wamp64/www/jeremie-ai-studio/app/colab_worker/server.py) (`_resolve_seedvr2_unet` + test unitaire dans `tests/unit/test_sota_2026_upgrades.py`) et vérification complète de `has_infinitetalk`.
   - Nettoyage de [`download_sota_2026_12.py`](file:///home/instructeur/ComfyUI/_setup/download_sota_2026_12.py) ; catalogue live `GET /api/models` réduit à **8 modèles non redondants** (`ltx-2.5`, `flux-2-klein-9b`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `wan2.2-s2v`, `acestep-1.5`).
 
-- ✅ Terminé : Stack 100 % dédoublonnée (`8` modèles SOTA complémentaires), PRs #30–#37 intégralement fusionnées sur `main` (`08c4cce`, `v1.12.0`), pointeur local `main` resynchronisé et politique conditionnelle de `git pull` / `git merge` / `gh pr merge` active.
-- 🔄 En cours : Pivot 100 % local (découpage modulaire `app/local_worker/`, suppression Colab/ngrok/TPU code+docs+UML et création de `GUIDE_MODELES.md` — Plan `.GCC/branches/plan_100pct_local_and_model_guide.md`).
-- ⏳ En attente : Exécution séquentielle des PRs de migration locale puis mise à jour finale de `AGENTS.md`/`CLAUDE.md`.
+- ✅ Terminé : Stack 100 % dédoublonnée (`8` modèles SOTA complémentaires), PRs #30–#36 intégralement fusionnées sur `main` (`v1.12.0`), pointeur local `main` resynchronisé sur `origin/main` (`1646e66`) avec suppression des 7 branches locales fusionnées, et politique conditionnelle de `git pull` / `git merge` / `gh pr merge` mise à jour sur approbation du mainteneur.
+- 🔄 En cours : Livraison et fusion de la PR `chore/allow-agent-git-merge-pull` mettant à jour `AGENTS.md`, `CLAUDE.md`, `.gouvernance/*` et `.coding-stuff/antigravity-permissions.example.json`.
+- ⏳ En attente : Archivage explicite des anciens plans terminés sous `.GCC/branches/` si confirmé par le mainteneur.
 
 ## 👉 Next Session Direction
 
-Exécuter la séquence PR de migration 100 % locale (`plan_100pct_local_and_model_guide.md`) jusqu'à l'alignement complet code, tests, `GUIDE_MODELES.md`, docs et UML.
+Vérifier que la PR `chore/allow-agent-git-merge-pull` est fusionnée et `main` synchronisé en local, puis recharger `tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF` (`IQ2_S`) dans LM Studio Windows avec `mmproj-Qwen4-35B-A3B-BF16.gguf`.
