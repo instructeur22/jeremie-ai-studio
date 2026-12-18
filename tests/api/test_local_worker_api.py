@@ -596,10 +596,10 @@ def test_configure_noctq_multiref_edit_respects_9_16_ratio() -> None:
 
 
 @pytest.mark.anyio
-async def test_real_mode_lists_only_local_models_without_colab_duplicates(
+async def test_real_mode_lists_only_local_models_without_duplicates(
     temp_storage: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """En mode réel, /models ne retourne aucun modèle cloud/Colab ni doublon."""
+    """En mode réel, /models ne retourne aucun modèle cloud ni doublon."""
     import app.local_worker.server as worker_server
 
     monkeypatch.setattr(worker_server, "_COMFYUI_DIR", temp_storage)
