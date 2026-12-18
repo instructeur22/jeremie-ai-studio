@@ -18,31 +18,34 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
-import json
 import logging
 import os
 import tempfile
 import time
 import uuid
-from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx as httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.local_worker.catalog import (
     AVAILABLE_MODELS,
     _discover_local_models,
-    _get_bionic_endpoint,
-    _resolve_bionic_model_target,
+)
+from app.local_worker.catalog import (
+    _get_bionic_endpoint as _get_bionic_endpoint,
 )
 from app.local_worker.catalog import (
     _is_ltx25_ready as _is_ltx25_ready,
 )
+from app.local_worker.catalog import (
+    _resolve_bionic_model_target as _resolve_bionic_model_target,
+)
+from app.local_worker.chat_proxy import handle_chat_completions
 from app.local_worker.comfyui_client import (
     is_comfyui_available,
     load_workflow_graph,
@@ -656,367 +659,14 @@ def create_worker_app(
     @app.post("/v1/chat/completions")
     async def chat_completions(payload: ChatCompletionRequest, request: Request) -> Any:
         """Génère une complétion de chat LLM en mode direct ou streaming SSE."""
-        request_id = payload.requestId or f"chat_{uuid.uuid4().hex[:10]}"
-        last_user_msg = payload.messages[-1].content if payload.messages else "Bonjour"
-        summary = last_user_msg[:40] + "..." if len(last_user_msg) > 40 else last_user_msg
-
-        # Intégration transparente de Bionic (LM Studio local) sauf si loader custom injecté
-        has_custom_loader = bool(loaders.get(payload.model))
-        bionic_base, bionic_models = (
-            (None, []) if has_custom_loader else await _get_bionic_endpoint()
-        )
-        if bionic_base and bionic_models:
-            target_model = _resolve_bionic_model_target(payload.model, bionic_models)
-            req_temp = getattr(payload, "temperature", None)
-            req_max_tok = getattr(payload, "max_tokens", None)
-            req_body: dict[str, Any] = {
-                "model": target_model,
-                "messages": [m.model_dump() for m in payload.messages],
-                "temperature": req_temp if req_temp is not None else 0.7,
-                "max_tokens": req_max_tok if req_max_tok else 1500,
-            }
-
-            if not payload.stream:
-                async with httpx.AsyncClient(timeout=180.0) as client:
-                    resp = await client.post(f"{bionic_base}/chat/completions", json=req_body)
-                    if resp.status_code != 200:
-                        raise HTTPException(
-                            status_code=502,
-                            detail=f"Erreur Bionic ({resp.status_code}): {resp.text[:300]}",
-                        )
-                    res_json = resp.json()
-                    for c in res_json.get("choices", []):
-                        msg_obj = c.get("message", {})
-                        if not msg_obj.get("content") and msg_obj.get("reasoning_content"):
-                            msg_obj["content"] = msg_obj["reasoning_content"]
-                    return res_json
-
-            async def bionic_stream_generator() -> AsyncGenerator[str, None]:
-                req_body["stream"] = True
-                try:
-                    async with httpx.AsyncClient(timeout=180.0) as client:
-                        try:
-                            async with client.stream(
-                                "POST", f"{bionic_base}/chat/completions", json=req_body
-                            ) as resp:
-                                if resp.status_code != 200:
-                                    err_body = await resp.aread()
-                                    err_text = err_body.decode("utf-8", errors="replace")[:300]
-                                    raise RuntimeError(
-                                        f"HTTP {resp.status_code}: {err_text}"
-                                    )
-                                async for line in resp.aiter_lines():
-                                    if (
-                                        request_id in active_chat_cancels
-                                        or await request.is_disconnected()
-                                    ):
-                                        return
-                                    trimmed = line.strip()
-                                    if not trimmed:
-                                        continue
-                                    yield f"{trimmed}\n\n"
-                        except Exception as exc:
-                            logger.warning("Erreur flux Bionic: %s", exc)
-                            err_choice = {
-                                "index": 0,
-                                "delta": {"content": f" [Erreur Bionic: {exc}]"},
-                                "finish_reason": "error",
-                            }
-                            err_chunk = {
-                                "id": request_id,
-                                "object": "chat.completion.chunk",
-                                "created": int(time.time()),
-                                "model": payload.model,
-                                "choices": [err_choice],
-                            }
-                            yield f"data: {json.dumps(err_chunk)}\n\n"
-                            yield "data: [DONE]\n\n"
-                finally:
-                    active_chat_cancels.discard(request_id)
-
-            return StreamingResponse(
-                bionic_stream_generator(),
-                media_type="text/event-stream",
-                headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
-            )
-
-        if not payload.stream:
-            async with gpu_lock:
-                chat_model = swapper.ensure_model(payload.model, load_fn=loaders.get(payload.model))
-                content = f"Voici une réponse synthétisée par {payload.model} pour : « {summary} »."
-                if callable(chat_model) and not sim_mode:
-                    prompt_in = "\n".join(f"{m.role}: {m.content}" for m in payload.messages)
-                    try:
-                        res = await asyncio.to_thread(chat_model, prompt_in, max_new_tokens=150)
-                        if isinstance(res, list) and res and "generated_text" in res[0]:
-                            content = res[0]["generated_text"].replace(prompt_in, "").strip()
-                        else:
-                            content = str(res)
-                    except Exception as exc:
-                        if "out of memory" in str(exc).lower():
-                            swapper.evict_vram()
-                        raise
-            msg = {"role": "assistant", "content": content}
-            choice = {"index": 0, "message": msg, "finish_reason": "stop"}
-            return {
-                "id": request_id,
-                "object": "chat.completion",
-                "created": int(time.time()),
-                "model": payload.model,
-                "choices": [choice],
-            }
-
-        async def chat_stream_generator() -> AsyncGenerator[str, None]:
-            """Générateur asynchrone émettant les blocs SSE d'une complétion de chat."""
-            async with gpu_lock:
-                try:
-                    chat_model = swapper.ensure_model(
-                        payload.model, load_fn=loaders.get(payload.model)
-                    )
-                    words = [
-                        "Bonjour",
-                        " ! ",
-                        "Voici",
-                        " une",
-                        " réponse",
-                        " synthétisée",
-                        " pour",
-                        f" « {summary} »",
-                        " par",
-                        " le",
-                        " worker",
-                        " distant",
-                        " Colab.",
-                    ]
-                    if callable(chat_model) and not sim_mode:
-                        from threading import Thread
-
-                        if request_id in active_chat_cancels or await request.is_disconnected():
-                            return
-                        prompt_in = "\n".join(f"{m.role}: {m.content}" for m in payload.messages)
-                        tok = getattr(chat_model, "tokenizer", None)
-                        streamer_cls = None
-                        criteria_base = object
-                        criteria_list_cls = list
-                        if tok is not None:
-                            custom_streamer = getattr(
-                                tok, "TextIteratorStreamer", None
-                            ) or getattr(chat_model, "TextIteratorStreamer", None)
-                            if custom_streamer is not None:
-                                streamer_cls = custom_streamer
-                            else:
-                                try:
-                                    from transformers import TextIteratorStreamer
-                                    from transformers.generation import (
-                                        StoppingCriteria,
-                                        StoppingCriteriaList,
-                                    )
-
-                                    streamer_cls = TextIteratorStreamer
-                                    criteria_base = StoppingCriteria
-                                    criteria_list_cls = StoppingCriteriaList
-                                except ImportError:
-                                    streamer_cls = None
-
-                        if tok is not None and streamer_cls is not None:
-
-                            class CancelCriteria(criteria_base):
-                                """Critère d'interruption pour inférence avec tokenizer."""
-
-                                def __call__(self, input_ids=None, scores=None, **kw):
-                                    """Retourne True si une annulation est active."""
-                                    return request_id in active_chat_cancels
-
-                            streamer = streamer_cls(tok, skip_prompt=True, skip_special_tokens=True)
-                            crit = criteria_list_cls([CancelCriteria()])
-                            gen_kw = {
-                                "max_new_tokens": 150,
-                                "streamer": streamer,
-                                "stopping_criteria": crit,
-                            }
-                            loop = asyncio.get_running_loop()
-                            q: asyncio.Queue[tuple[str | None, Exception | None]] = asyncio.Queue()
-
-                            def _worker():
-                                """Thread de calcul pour la génération avec streamer."""
-                                try:
-                                    chat_model(prompt_in, **gen_kw)
-                                except Exception as th_err:
-                                    if "out of memory" in str(th_err).lower():
-                                        swapper.evict_vram()
-                                    loop.call_soon_threadsafe(q.put_nowait, (None, th_err))
-                                finally:
-                                    streamer.end()
-
-                            def _stream_reader():
-                                """Thread de lecture des tokens émis par le streamer."""
-                                try:
-                                    for token in streamer:
-                                        if request_id in active_chat_cancels:
-                                            break
-                                        loop.call_soon_threadsafe(q.put_nowait, (token, None))
-                                except Exception as s_err:
-                                    loop.call_soon_threadsafe(q.put_nowait, (None, s_err))
-                                finally:
-                                    loop.call_soon_threadsafe(q.put_nowait, (None, None))
-
-                            th_m = Thread(target=_worker, daemon=True)
-                            th_s = Thread(target=_stream_reader, daemon=True)
-                            th_m.start()
-                            th_s.start()
-                            try:
-                                while True:
-                                    if (
-                                        request_id in active_chat_cancels
-                                        or await request.is_disconnected()
-                                    ):
-                                        return
-                                    try:
-                                        token, err = await asyncio.wait_for(q.get(), timeout=60.0)
-                                    except asyncio.TimeoutError:
-                                        msg = "\n[Erreur: délai de génération dépassé]"
-                                        ec = {
-                                            "index": 0,
-                                            "delta": {"content": msg},
-                                            "finish_reason": "error",
-                                        }
-                                        echunk = {
-                                            "id": request_id,
-                                            "object": "chat.completion.chunk",
-                                            "created": int(time.time()),
-                                            "model": payload.model,
-                                            "choices": [ec],
-                                        }
-                                        yield f"data: {json.dumps(echunk)}\n\n"
-                                        yield "data: [DONE]\n\n"
-                                        return
-                                    if err is not None:
-                                        raise err
-                                    if token is None:
-                                        break
-                                    choice = {
-                                        "index": 0,
-                                        "delta": {"content": token},
-                                        "finish_reason": None,
-                                    }
-                                    chunk = {
-                                        "id": request_id,
-                                        "object": "chat.completion.chunk",
-                                        "created": int(time.time()),
-                                        "model": payload.model,
-                                        "choices": [choice],
-                                    }
-                                    yield f"data: {json.dumps(chunk)}\n\n"
-                            finally:
-                                active_chat_cancels.add(request_id)
-                                streamer.end()
-                                was_c = False
-                                for th in (th_m, th_s):
-                                    while th.is_alive():
-                                        fut = loop.run_in_executor(None, th.join, 0.5)
-                                        while not fut.done():
-                                            try:
-                                                await asyncio.shield(fut)
-                                            except asyncio.CancelledError:
-                                                was_c = True
-                                if was_c:
-                                    raise asyncio.CancelledError()
-                            yield "data: [DONE]\n\n"
-                            return
-
-                        class NoTokCancelCriteria:
-                            """Critère d'interruption pour inférence sans tokenizer."""
-
-                            def __call__(self, input_ids=None, scores=None, **kw):
-                                """Retourne True si une annulation est active."""
-                                return request_id in active_chat_cancels
-
-                        crit_no_tok = [NoTokCancelCriteria()]
-                        loop = asyncio.get_running_loop()
-                        res_holder: dict[str, Any] = {}
-                        err_holder: dict[str, Exception] = {}
-
-                        def _no_tok_worker():
-                            """Thread de calcul exécutant le modèle sans tokenizer."""
-                            try:
-                                try:
-                                    res_holder["res"] = chat_model(
-                                        prompt_in, max_new_tokens=150, stopping_criteria=crit_no_tok
-                                    )
-                                except TypeError as exc:
-                                    if "stopping_criteria" not in str(exc):
-                                        raise
-                                    res_holder["res"] = chat_model(prompt_in, max_new_tokens=150)
-                            except Exception as th_exc:
-                                if "out of memory" in str(th_exc).lower():
-                                    swapper.evict_vram()
-                                err_holder["err"] = th_exc
-
-                        th_no_tok = Thread(target=_no_tok_worker, daemon=True)
-                        th_no_tok.start()
-                        cancelled = False
-                        try:
-                            while th_no_tok.is_alive():
-                                if (
-                                    request_id in active_chat_cancels
-                                    or await request.is_disconnected()
-                                ):
-                                    cancelled = True
-                                    active_chat_cancels.add(request_id)
-                                    return
-                                await asyncio.sleep(0.04)
-                            if "err" in err_holder:
-                                raise err_holder["err"]
-                            res = res_holder.get("res")
-                            if isinstance(res, list) and res and "generated_text" in res[0]:
-                                txt = res[0]["generated_text"].replace(prompt_in, "").strip()
-                                words = [w + " " for w in txt.split()]
-                        except (Exception, asyncio.CancelledError):
-                            cancelled = True
-                            active_chat_cancels.add(request_id)
-                            raise
-                        finally:
-                            if cancelled:
-                                active_chat_cancels.add(request_id)
-                            was_c_no_tok = False
-                            while th_no_tok.is_alive():
-                                fut = loop.run_in_executor(None, th_no_tok.join, 0.5)
-                                while not fut.done():
-                                    try:
-                                        await asyncio.shield(fut)
-                                    except asyncio.CancelledError:
-                                        was_c_no_tok = True
-                            if was_c_no_tok:
-                                raise asyncio.CancelledError()
-
-                    for word in words:
-                        if request_id in active_chat_cancels or await request.is_disconnected():
-                            logger.info("Chat LLM annulé pour %s.", request_id)
-                            return
-
-                        choice = {
-                            "index": 0,
-                            "delta": {"content": word},
-                            "finish_reason": None,
-                        }
-                        chunk = {
-                            "id": request_id,
-                            "object": "chat.completion.chunk",
-                            "created": int(time.time()),
-                            "model": payload.model,
-                            "choices": [choice],
-                        }
-                        yield f"data: {json.dumps(chunk)}\n\n"
-                        await asyncio.sleep(0.04)
-
-                    yield "data: [DONE]\n\n"
-                finally:
-                    active_chat_cancels.discard(request_id)
-
-        return StreamingResponse(
-            chat_stream_generator(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
+        return await handle_chat_completions(
+            payload=payload,
+            request=request,
+            loaders=loaders,
+            swapper=swapper,
+            gpu_lock=gpu_lock,
+            sim_mode=sim_mode,
+            active_chat_cancels=active_chat_cancels,
         )
 
     return app
