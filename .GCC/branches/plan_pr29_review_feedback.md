@@ -26,7 +26,7 @@ Documentation checks passed: 5 JSON blocks, current request/config schemas, 14 U
 
 ### Step 4: Nouvelle revue distante après publication
 - [x] **Action**: Lire intégralement la revue du 2026-10-27 17:26 UTC, cinq retours directs, un nitpick et un complément ; consulter les deux anciens fils encore ouverts.
-- [x] **Action**: Clarifier Auth séparé, readiness Local Service, coordination FastAPI/NestJS et publication no-replace ; documenter prérequis Colab et dépendances externes du handoff.
+- [x] **Action**: Clarifier Auth séparé, readiness Local Service, coordination FastAPI/NestJS et publication no-replace ; documenter prérequis local et dépendances externes du handoff.
 - [x] **Verify**: Validations documentaires et revue indépendante en lecture seule passées ; sorties et correctifs dans test.md.
 - [x] **Verify**: Revue CodeRabbit du diff : 3 remarques corrigées puis 9 mineures (1 corrigée, 8 espaces non reproduits) ; événements terminaux et preuves dans test.md et registre externe.
 - [ ] **Action**: Publier le nouveau lot et vérifier les fils distants sans déclarer de garantie runtime non implémentée.

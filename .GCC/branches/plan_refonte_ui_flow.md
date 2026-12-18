@@ -65,7 +65,7 @@ Test Files  19 passed (19) / Tests  134 passed (134)
 
 ### Step 8: Lot 2 — Rail gauche rétractable, Menu `+` 3 colonnes & Vue dédiée Personnages
 - [x] **Action**: Création de `frontend/src/components/characters/characterArchetypes.ts` (partagé entre `CharactersModal.tsx` et `FlowCharactersView.tsx`), `frontend/src/components/studio/FlowNavRail.tsx` (rail `224px` / `68px` avec `Tous les éléments`, `Images`, `Vidéos`, `Personnages`, `Scènes`, `Bibliothèque`, `Assistant`, `Nouveau Brand Kit`, `Réduire`), `frontend/src/components/dock/FlowAddMenu.tsx` (menu `+` à 3 colonnes : catégories, liste filtrable, aperçu + CTA principal), `frontend/src/components/characters/FlowCharactersView.tsx` (grille `3x2` des 6 archétypes Flow + barre de création + fiches avec repli SVG). Raccordement `railMediaFilter` dans `MediaGallery.tsx` et `App.tsx`. Correctifs visuels sur `SearchAndFilterBar.tsx` (zéro emoji Unicode, jetons sémantiques sombre/clair) et cadrage `Submit` de `FloatingPromptDock.tsx`. Ajout de `frontend/src/__tests__/flow_lot2.test.tsx`.
-- [x] **Verify**: `PATH="/home/instructeur/.venvs/colab-ai-studio/bin:$PATH" .githooks/pre-push`
+- [x] **Verify**: `PATH="/home/instructeur/.venvs/jeremie-ai-studio/bin:$PATH" .githooks/pre-push`
 - **Verification Proof**:
 ```text
 91 commits scanned / no leaks found (gitleaks)
