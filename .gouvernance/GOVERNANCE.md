@@ -43,7 +43,7 @@ Les agents IA ne créent pas d'issues de façon autonome sans validation préala
 - **Revues de code & Approbation** :
   - **L'agent IA n'approuve JAMAIS son propre code.**
   - 100 % des retours des bots d'audit (CodeRabbit `5/5 + 0 findings`, Greptile `5/5`, Codex) et des revues humaines doivent être lus et résolus avant fusion.
-  - La décision de fusion (*merge*) appartient exclusivement aux mainteneurs humains.
+  - Sous réserve que tous les checks CI/gouvernance requis passent au vert et que les revues indépendantes/bots aient abouti et validé avec `0` finding non résolu, l'agent est autorisé à exécuter `gh pr merge`, `git merge` local non destructif sur branche de travail (sans contourner la livraison par PR vers `main`) et `git pull` (obligatoirement `--ff-only` sur `main` et `--no-rebase` ailleurs), sans jamais s'auto-approuver ni utiliser `--admin`, `--no-verify`, `--force`, `--force-with-lease` ou `git rebase` destructif, et sans fusionner une modification de chemin sanctuarisé sans accord explicite du mainteneur.
 - **Chemins sanctuarisés (protection stricte)** :
   Aucun agent ne peut modifier sans validation humaine explicite : `AGENTS.md`, `CLAUDE.md`, `.coderabbit.yaml`, `.gitleaks.toml`, `codecov.yml`, `.dependency-cruiser.cjs`, `.gouvernance/**`, `.github/workflows/**`, `.github/scripts/**`, `.githooks/**`, `.GCC/PROTOCOL.md`.
 

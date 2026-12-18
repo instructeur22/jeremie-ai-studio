@@ -29,13 +29,14 @@ The agent can:
 - Perform diff self-review.
 - Create Conventional Commits without bypass flags.
 - Push its lease branch and open a single PR referencing the issue.
+- Run `git pull` (`--ff-only` mandatory on `main`, `--no-rebase` elsewhere), local non-destructive working-branch `git merge` (without bypassing PR-only delivery into `main`), and gated `gh pr merge` once all required CI checks and independent reviews complete and pass with `0` unresolved findings (never self-approving, never `--admin`, and never on protected policy edits without explicit maintainer approval).
 
 The agent cannot:
-- Push directly to `main`, `master`, or protected branches.
-- Merge a PR, trigger releases, publish packages, or deploy.
+- Push directly to `main`, `master`, or protected branches, self-approve PRs (`gh pr review --approve`), bypass PR-only delivery via local merges into `main`, or run `gh pr merge` before required checks and independent reviews complete and pass (or with `--admin` / on protected policy edits without explicit maintainer approval).
+- Trigger releases, publish packages, or deploy.
 - Modify secrets, permissions, CI variables, branch protections, or organization settings.
-- Read or write `.env` files, keys, tokens, `.git/`, agent policies, `.github/workflows/`, `CODEOWNERS`, `githooks/`, or `agent-control-plane/`.
-- Use `--no-verify`, `--force`, `--force-with-lease`, `--skip-hooks`, `git reset --hard`, `git clean -fd`, or `sudo`.
+- Directly read or write `.env` files, keys, tokens, `.git/` internals (git CLI operations excepted per rules), agent policies (`AGENTS.md`, `CLAUDE.md`, `.gouvernance/**`, `.GCC/PROTOCOL.md`, `CODEOWNERS`), `.github/workflows/`, `.github/scripts/`, `.githooks/`, or `agent-control-plane/`.
+- Use `--no-verify`, `--force`, `--force-with-lease`, `--admin`, `--skip-hooks`, `git reset --hard`, `git clean -fd`, `git rebase` (including `git pull --rebase`), or `sudo`.
 
 ---
 
@@ -47,7 +48,7 @@ The agent cannot:
 4. **Implement & Test**: Minimal change with regression proof, executing documented quality gates.
 5. **Review**: Self-review diff against issue scope and protected paths.
 6. **Commit & PR**: Conventional Commit without bypass, push lease branch, open PR.
-7. **Wait for CI**: Required checks pass. Merging is performed by human maintainers or automated rule, never by the agent.
+7. **Wait for CI & Gated Merge**: Once required checks and independent reviews complete and pass with `0` unresolved findings, execute `gh pr merge` cleanly (never self-approving, never using `--admin`, and never on protected policy edits without explicit maintainer approval) and run `git pull --ff-only` on `main` (`--no-rebase` elsewhere) to synchronize local refs.
 8. **Post-Merge**: Run verification, release lease lock.
 
 ---
