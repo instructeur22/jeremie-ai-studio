@@ -72,10 +72,10 @@
   <text x="1540" y="174" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="#14532D">:ComfyUIHeadless</text>
   <line x1="1540" y1="186" x2="1540" y2="1420" stroke="#166534" stroke-width="1.2" stroke-dasharray="6 6"/>
 
-  <!-- 7. «système externe» :ColabWorker (x = 1810) -->
+  <!-- 7. «système externe» :LocalWorker (x = 1810) -->
   <rect x="1700" y="140" width="220" height="46" rx="3" fill="#EDF5F6" stroke="#405364" stroke-width="1.6"/>
   <text x="1810" y="156" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="#596875">«système externe»</text>
-  <text x="1810" y="174" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="#17212B">:ColabWorker</text>
+  <text x="1810" y="174" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" font-weight="700" fill="#17212B">:LocalWorker</text>
   <line x1="1810" y1="186" x2="1810" y2="1420" stroke="#405364" stroke-width="1.2" stroke-dasharray="6 6"/>
 
   <!-- ========================================== -->

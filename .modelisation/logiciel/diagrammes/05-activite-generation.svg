@@ -29,10 +29,10 @@
 <rect x="805" y="140" width="530" height="54" fill="#EDF5F6" stroke="#126A78" stroke-width="1.4"/>
 <text x="1070" y="174" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#17212B">FastAPI Backend (Serveur local)</text>
 
-<!-- Couloir 4 : Colab Worker (Serveur GPU distant) -->
+<!-- Couloir 4 : Local Worker (Serveur GPU distant) -->
 <rect x="1335" y="140" width="515" height="1230" fill="#FCFDFD" stroke="#C8D3DB" stroke-width="1.2"/>
 <rect x="1335" y="140" width="515" height="54" fill="#EDF5F6" stroke="#126A78" stroke-width="1.4"/>
-<text x="1592" y="174" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#17212B">Colab Worker (Serveur GPU distant)</text>
+<text x="1592" y="174" text-anchor="middle" font-family="Arial, sans-serif" font-size="16" font-weight="700" fill="#17212B">Local Worker (Serveur GPU distant)</text>
 
 <!-- ================= FLUX DE CONTRÔLE ET ACTIONS ================= -->
 
@@ -99,10 +99,10 @@
 <line x1="450" y1="465" x2="470" y2="485" stroke="#17212B" stroke-width="2"/>
 <line x1="450" y1="485" x2="470" y2="465" stroke="#17212B" stroke-width="2"/>
 
-<!-- Branche [colab] (Épurée sans lettre polluée) -->
+<!-- Branche [local] (Épurée sans lettre polluée) -->
 <path d="M1096 401 L1180 401 L1180 445" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
 <rect x="1115" y="385" width="55" height="20" fill="#FFFFFF"/>
-<text x="1142" y="399" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="600" fill="#17212B">[colab]</text>
+<text x="1142" y="399" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="600" fill="#17212B">[local]</text>
 
 <!-- Décision 2 : Brand Kit actif ? (Épurée sans texte parasite) -->
 <polygon points="1180,445 1205,470 1180,495 1155,470" fill="#FFFFFF" stroke="#405364" stroke-width="2" stroke-linejoin="round"/>
@@ -139,7 +139,7 @@
   <tspan x="1080" dy="18">au worker distant via tunnel sécurisé</tspan>
 </text>
 
-<!-- Flux vers Colab Worker (rejoint directement le losange de décision en x=1565) -->
+<!-- Flux vers Local Worker (rejoint directement le losange de décision en x=1565) -->
 <path d="M1280 704 L1565 704" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
 
 <!-- Décision 3 : Modèle déjà actif en VRAM ? (Épurée sans texte parasite) -->
@@ -232,7 +232,7 @@
   <tspan x="600" dy="17">transmettre signal d'arrêt</tspan>
 </text>
 
-<!-- Transmission du signal d'annulation vers le Colab Worker via le tunnel -->
+<!-- Transmission du signal d'annulation vers le Local Worker en HTTP local -->
 <path d="M740 1165 L1350 1165" fill="none" stroke="#BA3C2A" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#arrow)"/>
 <rect x="970" y="1153" width="170" height="20" fill="#FFFFFF" stroke="#BA3C2A" stroke-width="0.8"/>
 <text x="1055" y="1167" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="#BA3C2A">signal annulation worker</text>

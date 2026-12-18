@@ -42,10 +42,10 @@
   <rect x="1318" y="105" width="430" height="40" fill="#EBF3F5" stroke="#1E4E5F" stroke-width="1.5"/>
   <text x="1533" y="130" text-anchor="middle" font-family="Arial, sans-serif" font-size="13.5" font-weight="700" fill="#123C4A">Backend FastAPI Jeremie AI Studio (:8000)</text>
 
-  <!-- Ligne 5 : Moteurs d'Inférence (Colab GPU / ComfyUI) -->
+  <!-- Ligne 5 : Moteurs d'Inférence (Worker Local GPU / ComfyUI) -->
   <rect x="1748" y="105" width="404" height="1540" fill="#FAFDFB" stroke="#D5DEE5" stroke-width="1.5"/>
   <rect x="1748" y="105" width="404" height="40" fill="#EBF6EE" stroke="#166534" stroke-width="1.5"/>
-  <text x="1950" y="130" text-anchor="middle" font-family="Arial, sans-serif" font-size="13.5" font-weight="700" fill="#166534">Moteurs GPU (Colab / ComfyUI :8188)</text>
+  <text x="1950" y="130" text-anchor="middle" font-family="Arial, sans-serif" font-size="13.5" font-weight="700" fill="#166534">Moteurs GPU (Worker Local :8190 / ComfyUI :8188)</text>
 
   <!-- ===================================================================== -->
   <!-- NŒUDS ET ACTIONS DU FLUX D'ACTIVITÉ                                   -->
@@ -109,7 +109,7 @@
   <!-- Action 5A : Proxy OpenAI (/v1/chat/completions) -->
   <rect x="1380" y="680" width="306" height="52" rx="8" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.8"/>
   <text x="1533" y="702" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#17212B">Appeler /v1/chat/completions</text>
-  <text x="1533" y="719" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#52616B">OpenAIProxy route vers Colab LLM ou API</text>
+  <text x="1533" y="719" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#52616B">OpenAIProxy route vers Bionic LLM local (:1235)</text>
 
   <!-- Action 5A_stream : Streaming Tokens vers Chat Hilo (LEVÉE DU TROU NOIR !) -->
   <rect x="520" y="750" width="306" height="52" rx="8" fill="#FFFFFF" stroke="#5B21B6" stroke-width="1.8"/>
@@ -141,16 +141,16 @@
 
   <line x1="1533" y1="852" x2="1533" y2="875" stroke="#1E4E5F" stroke-width="1.6" marker-end="url(#flowArrow)"/>
 
-  <!-- Nœud de Décision 2 : Moteur d'Exécution GPU (Colab vs ComfyUI) -->
+  <!-- Nœud de Décision 2 : Moteur d'Exécution GPU (Local vs ComfyUI) -->
   <polygon points="1533,950 1575,978 1533,1006 1491,978" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.8"/>
   <line x1="1533" y1="927" x2="1533" y2="950" stroke="#1E4E5F" stroke-width="1.6" marker-end="url(#flowArrow)"/>
 
-  <!-- Branche 2.1 : [Colab GPU Actif] -->
+  <!-- Branche 2.1 : [Worker Local GPU Actif] -->
   <line x1="1575" y1="978" x2="1800" y2="978" stroke="#1E4E5F" stroke-width="1.6" marker-end="url(#flowArrowGreen)"/>
-  <text x="1625" y="968" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#166534">[Colab Actif (Cloud GPU/TPU)]</text>
+  <text x="1625" y="968" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#166534">[Worker Local (:8190)]</text>
 
   <rect x="1800" y="952" width="300" height="52" rx="8" fill="#FFFFFF" stroke="#166534" stroke-width="1.8"/>
-  <text x="1950" y="974" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#17212B">Inférence Colab GPU T4/A100</text>
+  <text x="1950" y="974" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#17212B">Inférence Local GPU RTX 5000 Ada</text>
   <text x="1950" y="991" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#52616B">ModelSwapper LRU &amp; Pipelines Diffusers</text>
 
   <!-- Branche 2.2 : [ComfyUI Local :8188] -->
@@ -168,7 +168,7 @@
   <polygon points="1950,1115 1978,1135 1950,1155 1922,1135" fill="#F8FAFC" stroke="#166534" stroke-width="2"/>
   <text x="1995" y="1139" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#166534">«MergeNode»</text>
 
-  <!-- Arête Colab -> MergeNode -->
+  <!-- Arête Local -> MergeNode -->
   <line x1="1950" y1="1004" x2="1950" y2="1115" stroke="#166534" stroke-width="1.6" marker-end="url(#flowArrowGreen)"/>
 
   <!-- Arête ComfyUI -> MergeNode -->

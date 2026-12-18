@@ -178,5 +178,5 @@
   </text>
 
   <!-- Mentions de bas de page -->
-  <text x="48" y="962" font-family="Arial, sans-serif" font-size="11" fill="#64748B">Jeremie AI Studio · Gestion de l'allocation VRAM et permutation dynamique des pipelines d'inférence (Worker Google Colab)</text>
+  <text x="48" y="962" font-family="Arial, sans-serif" font-size="11" fill="#64748B">Jeremie AI Studio · Gestion de l'allocation VRAM et permutation dynamique des pipelines d'inférence (Worker GPU Local)</text>
 </svg>

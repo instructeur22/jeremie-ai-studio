@@ -65,7 +65,7 @@
   <text x="110" y="515" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• WorkerGateway &amp; TaskOrchestrator (gestion SSE /status)</text>
   <text x="110" y="535" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Proxy OpenAI standardisé (/v1/chat/completions) pour agents Hilo</text>
   <text x="110" y="555" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• ComfyWorkflowCompiler (compilation .api.json &amp; injection LoRAs)</text>
-  <text x="110" y="575" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• ColabSessionOrchestrator (tunnel public TLS &amp; allocation GPU)</text>
+  <text x="110" y="575" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• LocalWorkerSupervisor (tunnel public TLS &amp; allocation GPU)</text>
   <text x="110" y="595" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• ModelSwapperLRU (cache mémoire modèles &amp; prévention OOM)</text>
   <text x="110" y="615" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• JSONStoreLock (écritures atomiques avec asyncio.Lock sur data/)</text>
   <text x="110" y="635" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• MediaFileStore (streaming binaire par chunks 64 Ko vers outputs/)</text>
@@ -124,7 +124,7 @@
   <text x="95" y="1252" font-family="Arial, sans-serif" font-size="11.5" fill="#166534">• Estimations hors modèles : sans ComfyUI ~395 Mo (&lt; 450) ; avec ComfyUI ~535 Mo (&gt; 450) ; à mesurer</text>
 
   <!-- ===================================================================== -->
-  <!-- NŒUD 2 : GOOGLE COLAB DISTANT (CUBE 3D PERSPECTIVE AXONOMÉTRIQUE)      -->
+  <!-- NŒUD 2 : WORKER GPU LOCAL (CUBE 3D PERSPECTIVE AXONOMÉTRIQUE)         -->
   <!-- ===================================================================== -->
   <!-- Face supérieure 3D (Top Polygon) -->
   <polygon points="1520,140 1550,110 2160,110 2130,140" fill="#DCFCE7" stroke="#166534" stroke-width="2.4"/>
@@ -133,14 +133,14 @@
   <!-- Face principale avant (Front Face) -->
   <rect x="1520" y="140" width="610" height="830" rx="4" fill="#FBFDFA" stroke="#166534" stroke-width="2.4"/>
   <rect x="1520" y="140" width="610" height="42" rx="4" fill="#EBF6EE" stroke="#166534" stroke-width="1.5"/>
-  <text x="1825" y="166" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#166534">«device» Worker Distant Google Colab (Linux Cloud VM) [0..1]</text>
+  <text x="1825" y="166" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#166534">«device» Worker GPU Local (RTX 5000 Ada) [0..1]</text>
 
   <rect x="1540" y="200" width="570" height="745" rx="6" fill="#FFFFFF" stroke="#166534" stroke-width="1.8"/>
   <rect x="1540" y="200" width="570" height="32" rx="6" fill="#EBF6EE" stroke="#166534" stroke-width="1.2"/>
   <text x="1825" y="221" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#166534">«executionEnvironment» PyTorch 2.4 / Torch-XLA / Python Server (Port :8000 distant · PID: 1142)</text>
 
   <rect x="1555" y="245" width="540" height="680" rx="5" fill="#FAFDFB" stroke="#166534" stroke-width="1.4"/>
-  <text x="1570" y="270" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#166534">«artifact» colab_worker/server.py &amp; model_swapper.py</text>
+  <text x="1570" y="270" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#166534">«artifact» local_worker/server.py &amp; model_swapper.py</text>
   <text x="1570" y="295" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Dynamic Model Swapper (gestion de cache LRU en VRAM / HBM)</text>
   <text x="1570" y="315" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Support Matériel GPU NVIDIA : T4 (16 Go), L4 (24 Go), A100 (40/80 Go)</text>
   <text x="1570" y="335" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Support Matériel TPU Google : TPU v5e, TPU v6e, TPU v2-8 (torch_xla)</text>
@@ -149,7 +149,7 @@
   <text x="1570" y="395" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Audio &amp; Voix : Kokoro-82M, Chatterbox TTS (.wav)</text>
   <text x="1570" y="415" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Lip-sync : SadTalker, Wav2Lip (synchronisation labiale avatar)</text>
   <text x="1570" y="435" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Modèles 3D Mesh : TripoSR, SV3D, CRM (sortie format 3D .glb / .obj)</text>
-  <text x="1570" y="455" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Tunnel public chiffré TLS automatique (sans configuration manuelle ngrok)</text>
+  <text x="1570" y="455" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• HTTP local authentifié (X-Worker-Secret, zéro tunnel externe)</text>
   <text x="1570" y="475" font-family="Arial, sans-serif" font-size="11" fill="#334155">• PID: 1142 · Écoute: 0.0.0.0:8000</text>
   <text x="1570" y="495" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#166534">• Déport total de la charge GPU : Zéro surchauffe ni crash mémoire sur le PC hôte</text>
 
@@ -162,7 +162,7 @@
   <text x="737" y="612" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#1E4E5F">«communicationPath»</text>
   <text x="737" y="635" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.5" fill="#1E4E5F">HTTP Localhost :8000</text>
 
-  <!-- Liaison Distante : FastAPI -> Worker Colab (Ligne CONTINUE pleine) -->
+  <!-- Liaison Distante : FastAPI -> Worker Local (Ligne CONTINUE pleine) -->
   <line x1="1458" y1="580" x2="1520" y2="580" stroke="#166534" stroke-width="2.6"/>
   <text x="1489" y="565" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="#166534">«communicationPath»</text>
   <text x="1489" y="600" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" fill="#166534">HTTPS / WSS (Tunnel TLS Distant)</text>

@@ -2,11 +2,11 @@
 
 ## 1. Vue d'Ensemble du Système
 
-**Jeremie AI Studio** est une plateforme de création multimédia assistée par IA conçue pour opérer sur une machine locale modeste (sans carte graphique dédiée) en déléguant l'inférence lourde à un environnement distant Google Colab équipé d'un GPU T4 (16 Go VRAM) via un tunnel chiffré (ngrok / Cloudflare Tunnels).
+**Jeremie AI Studio** est une plateforme de création multimédia assistée par IA exécutée **100 % en local** sur la station de travail (GPU `NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM), combinant un backend local FastAPI léger, un worker d'inférence local (`app/local_worker/`), ComfyUI Headless (`:8188`) et Bionic / LM Studio (`:1235`). Aucun déport cloud ni tunnel public externe n'est requis.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                          MACHINE LOCALE (PC)                           │
+│                 MACHINE LOCALE (STATION 100 % LOCALE)                  │
 │                                                                        │
 │   ┌──────────────────────────┐          ┌──────────────────────────┐   │
 │   │    Frontend SPA React    │          │  Backend Local FastAPI   │   │
@@ -14,24 +14,20 @@
 │   │     Radix UI, Lucide)    │◄────────►│   Orchestrateur asynchr.)│   │
 │   │                          │   SSE    │                          │   │
 │   │  • Floating Prompt Dock  │          │  • Proxy /v1/chat API    │   │
-│   │  • 4 Modes de création   │          │  • Persistance JSON data/│   │
-│   │  • Interface adaptative  │          │  • Rapatriement outputs/ │   │
+│   │  • Modes de création     │          │  • Persistance JSON data/│   │
+│   │  • Interface adaptative  │          │  • Stockage outputs/     │   │
 │   └──────────────────────────┘          └─────────────┬────────────┘   │
-└───────────────────────────────────────────────────────┼────────────────┘
-                                                        │ HTTP Tunnel
-                                                        │ (ngrok / CF)
-                                                        ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                       WORKER DISTANT (GOOGLE COLAB)                    │
-│                                                                        │
+│                                                       │ HTTP localhost │
+│                                                       │ X-Worker-Secret│
+│                                                       ▼                │
 │   ┌────────────────────────────────────────────────────────────────┐   │
-│   │ Serveur GPU (FastAPI / PyTorch sur Nvidia T4 16 Go)            │   │
+│   │ Worker GPU Local (`app/local_worker/`, port :8190)             │   │
 │   │                                                                │   │
-│   │ • Dynamic Model Swapper (éviction VRAM agressive gc/cuda cache)│   │
-│   │ • Pipeline Vidéo (Wan 2.1, CogVideoX)                          │   │
-│   │ • Pipeline Image (Wan 2.5, SDXL, Flux)                         │   │
-│   │ • Pipeline Lip Sync & Modèles de voix                          │   │
-│   │ • Moteur LLM (Transformers / vLLM légers)                      │   │
+│   │ • Dynamic Model Swapper (éviction VRAM gc/cuda cache)          │   │
+│   │ • ComfyUI Headless (:8188) : FLUX.2, LTX-2.5, Wan 2.2 S2V,     │   │
+│   │   FlashVSR 1.1, 4x-UltraSharpV2, ACE-Step 1.5, RIFE 4.26       │   │
+│   │ • LatentSync v1.6 (`~/tools/LatentSync`)                       │   │
+│   │ • Bionic / LM Studio (:1235) : Qwen4 35B-A3B, STT, TTS, Embed  │   │
 │   └────────────────────────────────────────────────────────────────┘   │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -43,6 +39,7 @@
 ```
 jeremie-ai-studio/
 ├── README.md                      # Présentation générale et guide de démarrage
+├── GUIDE_MODELES.md               # Répartition des modèles locaux par fonction et budget VRAM
 ├── SPECIFICATION.md               # Spécifications fonctionnelles et techniques système
 ├── UI_SPECIFICATION.md            # Spécifications ergonomiques, composants et maquettes UI
 ├── DESIGN_SPECIFICATION.md        # Charte graphique, tokens de design et palette Tailwind
@@ -76,12 +73,13 @@ jeremie-ai-studio/
 │
 ├── ui-specifications/             # 17 captures d'écran et maquettes graphiques de référence
 │
-├── app/                           # [À initialiser] Backend local FastAPI
+├── app/                           # Backend local FastAPI & Worker GPU local
 │   ├── main.py                    # Point d'entrée de l'API locale et distribution SPA
-│   ├── config.py                  # Gestion du tunnel ngrok/CF et chemins locaux
+│   ├── config.py                  # Configuration locale (`LOCAL_STUDIO_*`) et chemins locaux
 │   ├── api/                       # Endpoints REST (/api/models, /api/generate, /v1/chat)
-│   ├── services/                  # Client asynchrone Colab, rapatriement & compiler
-│   └── storage/                   # Gestionnaire documentaire JSON (data/)
+│   ├── services/                  # WorkerGateway, TaskOrchestrator & compiler
+│   ├── local_worker/              # Serveur d'inférence GPU local (`catalog`, `server`, `comfyui_runner`, `chat_proxy`)
+│   └── storage/                   # Gestionnaire documentaire JSON (data/) & SQLite
 │
 ├── frontend/                      # [À initialiser] Application React SPA
 │   ├── package.json               # Dépendances Vite, React, Radix UI, Lucide, Tailwind
@@ -92,12 +90,14 @@ jeremie-ai-studio/
 │   ├── generations.json           # Journal exhaustif des créations (métadonnées complètes)
 │   ├── brand_kits.json            # Profils de marque (logos, couleurs, polices, Do/Don't)
 │   ├── projects.json              # Collections et regroupements thématiques
-│   └── config.json                # Paramètres de configuration et URL du tunnel actif
+│   └── config.json                # Paramètres de configuration du mode local
 │
 ├── outputs/                       # Sauvegarde locale sécurisée des binaires générés
 │   └── YYYY-MM-DD/                # Partitionnement chronologique automatique (.mp4, .png)
 │
-└── colab_worker.ipynb             # [À initialiser] Notebook GPU pour Google Colab
+└── scripts/
+    ├── run_local_worker.py        # Lancement du worker GPU local (:8190)
+    └── studio_mcp_server.py       # Serveur MCP local (outils `studio_*`)
 ```
 
 ---
@@ -108,14 +108,14 @@ jeremie-ai-studio/
 1. L'utilisateur configure son prompt, sélectionne un modèle et ajoute des références dans le `FloatingPromptDock`.
 2. Si un `Brand Kit` est actif, le `BrandContextCompiler` enrichit le brief et alloue les fentes disponibles.
 3. La requête est transmise via l'API locale FastAPI (`POST /api/generate/media`).
-4. Le backend local relaie la requête au worker GPU Colab via le tunnel chiffré.
-5. Le worker Colab exécute l'inférence asynchrone (avec bascule dynamique de VRAM si un autre modèle était chargé) et renvoie un `task_id`.
+4. Le backend local relaie la requête au worker GPU local (`http://127.0.0.1:8190`) avec l'en-tête `X-Worker-Secret`.
+5. Le worker local exécute l'inférence asynchrone (avec éviction dynamique de VRAM si un autre modèle était chargé) et renvoie un `task_id`.
 6. L'interface locale suit l'avancement en direct via Server-Sent Events (SSE).
 7. Dès l'achèvement, le backend local télécharge automatiquement le fichier média dans son dossier de destination résolu (le répertoire dédié `storagePath` si le projet en définit un, le sous-dossier standard `outputs/projects/<id>/` par défaut, ou `outputs/YYYY-MM-DD/` hors projet) et enregistre ses métadonnées dans `data/generations.json`.
 
 ### 3.2. Passerelle LLM Locale (`/v1/chat/completions`)
 1. L'endpoint local FastAPI reçoit les requêtes compatibles avec l'API OpenAI standard.
-2. La requête est streamée vers le worker Colab.
+2. La requête est streamée vers le worker local / Bionic (`:1235`).
 3. Les tokens sont retransmis en streaming mot à mot vers l'outil client externe (Cursor, Continue, scripts).
 
 ### 3.3. Modularité Atomique UI & Registre de Paramètres
@@ -135,8 +135,8 @@ jeremie-ai-studio/
    - Déclenché instantanément à la saisie de `@` ou au clic sur le bouton `@ Ingrédients`.
    - 5 onglets dédiés : *Personnages*, *Images*, *Vidéos*, *Voix*, *Uploads & Brand Kits*.
    - Recherche en temps réel et injection directe du tag d'actif correspondant dans le prompt.
-4. **Pilule de Sélection de Moteur Hybride (`EngineSelectorPill`)** :
-   - Choix direct entre `⚡ Local (RTX 5000 Ada)` (0s latence, ComfyUI local), `☁️ Cloud API` (serveur distant Colab/RunPod) et `🔀 Hybride` (storyboard et découpage de plans sur LLM Cloud + rendu haute fidélité local).
+4. **Exécution 100 % Locale (`local`)** :
+   - Tous les traitements d'inférence, de découpage narratif et de rendu haute fidélité s'exécutent localement sur la station (`RTX 5000 Ada`, ComfyUI `:8188`, Bionic `:1235`, `LatentSync v1.6`).
 
 ### 3.5. Canevas Multi-Agents & Story Director (Storyboard & Chaînage Visuel)
 1. **Endpoint de Découpage Narratif (`POST /api/story-director/breakdown`)** :
@@ -156,6 +156,6 @@ jeremie-ai-studio/
 
 ## 4. Contraintes Matérielles & Garde-fous d'Exécution
 
-- **Machine Hôte** : Tout ordinateur personnel standard (PC / Mac / Linux), sans carte graphique dédiée requise.
+- **Machine Hôte** : Station de travail locale équipée d'un GPU dédié (`NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM, `52 Gi` RAM).
 - **Budget Mémoire Cible** : Backend FastAPI < 80 Mo RAM, Frontend statique servi par FastAPI < 50 Mo RAM.
-- **Sobriété d'Exécution** : Optimisation des traitements légers en local, déport de toute l'inférence lourde sur le worker Colab.
+- **Sobriété d'Exécution** : Exécution 100 % locale sans déport cloud, avec éviction VRAM séquentielle entre modèles lourds (voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md)).

@@ -207,7 +207,7 @@
 <!-- Attributs -->
 <text x="679" y="860" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- executionMode : ExecutionMode</text>
 <text x="679" y="880" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- defaultStoragePath : Path</text>
-<text x="679" y="900" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- colab : ColabConfig</text>
+<text x="679" y="900" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- localWorker : LocalWorkerConfig</text>
 <text x="679" y="920" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- local : LocalConfig</text>
 <text x="679" y="940" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- compilerLlm : CompilerLlmConfig [0..1]</text>
 <text x="679" y="960" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- llmProxy : LlmProxyConfig [0..1]</text>
@@ -216,18 +216,18 @@
 <line x1="665" y1="974" x2="1090" y2="974" stroke="#405364" stroke-width="1.5"/>
 
 <!-- Opérations -->
-<text x="679" y="996" font-family="Arial, sans-serif" font-size="14" fill="#17212B">+ isColabActive() : Boolean</text>
+<text x="679" y="996" font-family="Arial, sans-serif" font-size="14" fill="#17212B">+ isLocalWorkerReady() : Boolean</text>
 <text x="679" y="1016" font-family="Arial, sans-serif" font-size="14" fill="#17212B">+ getActiveEndpoint() : URL</text>
 <text x="679" y="1036" font-family="Arial, sans-serif" font-size="14" fill="#17212B">+ setExecutionMode(m : ExecutionMode) : void</text>
 
 <!-- ========================================================================= -->
-<!-- CLASSE 8 : ColabConfig (Value Object)                                    -->
+<!-- CLASSE 8 : LocalWorkerConfig (Value Object)                                    -->
 <!-- ========================================================================= -->
 <rect x="75" y="1080" width="440" height="200" rx="0" fill="#FFFFFF" stroke="#405364" stroke-width="2"/>
 <rect x="75" y="1080" width="440" height="54" rx="0" fill="#EDF5F6" stroke="#405364" stroke-width="2"/>
 <line x1="75" y1="1134" x2="515" y2="1134" stroke="#405364" stroke-width="1.8"/>
 <text x="295" y="1100" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="400" fill="#596875">«value object»</text>
-<text x="295" y="1122" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">ColabConfig</text>
+<text x="295" y="1122" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">LocalWorkerConfig</text>
 
 <!-- Attributs -->
 <text x="89" y="1156" font-family="Arial, sans-serif" font-size="14" fill="#17212B">- tunnelUrl : URL</text>
@@ -271,7 +271,7 @@
 <text x="1075" y="1152" text-anchor="middle" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">ExecutionMode</text>
 
 <!-- Littéraux -->
-<text x="975" y="1190" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#17212B">+ colab</text>
+<text x="975" y="1190" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#17212B">+ localWorker</text>
 <text x="975" y="1214" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#17212B">+ local</text>
 
 <!-- ========================================================================= -->
@@ -362,12 +362,12 @@
 <text x="1205" y="780" text-anchor="end" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">0..1</text>
 <text x="1165" y="805" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#596875">+defaultBrandKit</text>
 
-<!-- 7. Composition StudioConfig -> ColabConfig -->
+<!-- 7. Composition StudioConfig -> LocalWorkerConfig -->
 <path d="M665 920 L400 920 L400 1080" fill="none" stroke="#405364" stroke-width="1.8"/>
 <polygon points="665,920 653,912 641,920 653,928" fill="#17212B" stroke="#17212B" stroke-width="1"/>
 <text x="630" y="910" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">1</text>
 <text x="415" y="1065" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">1</text>
-<text x="415" y="1045" text-anchor="start" font-family="Arial, sans-serif" font-size="12" fill="#596875">+colab</text>
+<text x="415" y="1045" text-anchor="start" font-family="Arial, sans-serif" font-size="12" fill="#596875">+localWorker</text>
 
 <!-- 8. Composition StudioConfig -> LocalConfig -->
 <path d="M745 1040 L745 1110" fill="none" stroke="#405364" stroke-width="1.8"/>

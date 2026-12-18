@@ -57,9 +57,9 @@
   <text x="1520" y="131" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#123C4A">FastAPI Backend (:8000)</text>
   <line x1="1520" y1="147" x2="1520" y2="1520" stroke="#7E929F" stroke-width="1.2" stroke-dasharray="6,4"/>
 
-  <!-- Lifeline 6 : GPU Worker (Colab / ComfyUI) -->
+  <!-- Lifeline 6 : GPU Worker (Local / ComfyUI) -->
   <rect x="1780" y="105" width="240" height="42" rx="4" fill="#EBF6EE" stroke="#166534" stroke-width="1.6"/>
-  <text x="1900" y="131" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#166534">ColabGPU / ComfyUI</text>
+  <text x="1900" y="131" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#166534">LocalWorker / ComfyUI</text>
   <line x1="1900" y1="147" x2="1900" y2="1520" stroke="#7E929F" stroke-width="1.2" stroke-dasharray="6,4"/>
 
   <!-- ===================================================================== -->
@@ -99,7 +99,7 @@
   <line x1="1162" y1="330" x2="1513" y2="330" stroke="#475569" stroke-width="1.5" marker-end="url(#syncArrow)"/>
   <text x="1337" y="322" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">5: POST /v1/chat/completions (stream=True)</text>
 
-  <!-- Étape 5 : FastAPI appelle Colab / LLM -->
+  <!-- Étape 5 : FastAPI appelle Local / LLM -->
   <rect x="1893" y="350" width="14" height="100" fill="#FFFFFF" stroke="#166534" stroke-width="1.4"/>
   <line x1="1527" y1="355" x2="1893" y2="355" stroke="#1E4E5F" stroke-width="1.5" marker-end="url(#syncArrow)"/>
   <text x="1710" y="347" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">6: Exécuter prompt sur modèle distant</text>
@@ -139,7 +139,7 @@
   <line x1="1162" y1="640" x2="1513" y2="640" stroke="#475569" stroke-width="1.5" marker-end="url(#syncArrow)"/>
   <text x="1337" y="632" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">8: POST /api/generate/media (type='3d', model='TripoSR')</text>
 
-  <!-- Étape 8 : FastAPI route vers Worker GPU Colab -->
+  <!-- Étape 8 : FastAPI route vers Worker GPU Local -->
   <rect x="1893" y="660" width="14" height="250" fill="#FFFFFF" stroke="#166534" stroke-width="1.4"/>
   <line x1="1527" y1="670" x2="1893" y2="670" stroke="#1E4E5F" stroke-width="1.5" marker-end="url(#syncArrow)"/>
   <text x="1710" y="662" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">9: POST /infer (pipeline 3d_gen mesh)</text>

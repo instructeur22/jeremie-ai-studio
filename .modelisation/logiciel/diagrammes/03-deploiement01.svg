@@ -8,7 +8,7 @@
 
   <!-- En-tête -->
   <text x="48" y="42" font-family="Arial, sans-serif" font-size="24" font-weight="700" fill="#17212B">03 · Topologie de déploiement hybride — Jeremie AI Studio</text>
-  <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Déploiement UML 2.5 · Poste de travail local (SPA + FastAPI + ComfyUI Headless :8188), Worker Google Colab (GPU &amp; TPU) et Cloud API</text>
+  <text x="48" y="68" font-family="Arial, sans-serif" font-size="13.5" fill="#52616B">Diagramme de Déploiement UML 2.5 · Poste de travail local (SPA + FastAPI + ComfyUI Headless :8188), Worker GPU Local (GPU &amp; TPU) et Cloud API</text>
   <line x1="48" y1="82" x2="1852" y2="82" stroke="#D5DEE5" stroke-width="1.5"/>
 
   <!-- ===================================================================== -->
@@ -38,7 +38,7 @@
 
   <rect x="95" y="497" width="450" height="280" rx="5" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="1.4"/>
   <text x="110" y="519" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» app/main.py (Orchestrateur Local Jeremie AI Studio)</text>
-  <text x="110" y="542" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• TaskOrchestrator &amp; WorkerGateway (routage Colab / Local / API)</text>
+  <text x="110" y="542" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• TaskOrchestrator &amp; WorkerGateway (routage Local (:8190) / ComfyUI (:8188))</text>
   <text x="110" y="562" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• ComfyWorkflowCompiler (compilation dynamique .api.json + LoRAs)</text>
   <text x="110" y="582" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• LocalModelRegistry &amp; LoraRegistry (auto-détection + custom mapping)</text>
   <text x="110" y="602" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• ComfyProcessManager (connexion :8188 ou spawn sous-processus)</text>
@@ -96,28 +96,28 @@
   <text x="640" y="950" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">   proprement à la fermeture ou via le bouton Stop de l'interface.</text>
 
   <!-- ===================================================================== -->
-  <!-- NŒUD 2 : INSTANCE GOOGLE COLAB DISTANTE (GPU CUDA & TPU XLA)          -->
+  <!-- NŒUD 2 : WORKER GPU LOCAL (RTX 5000 ADA)                              -->
   <!-- ===================================================================== -->
   <rect x="1230" y="110" width="620" height="545" rx="8" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="2.4"/>
   <rect x="1230" y="110" width="620" height="42" rx="8" fill="#EBF3F5" stroke="#1E4E5F" stroke-width="1.5"/>
-  <text x="1540" y="136" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#123C4A">«device» Instance Cloud Google Colab (GPU T4/L4/A100 &amp; TPU v5e/v6e) [0..1]</text>
+  <text x="1540" y="136" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#123C4A">«device» Worker GPU Local (RTX 5000 Ada, 15 352 MiB) [0..1]</text>
 
   <!-- Tunnel Agent -->
   <rect x="1255" y="175" width="570" height="105" rx="6" fill="#FFFFFF" stroke="#2C3E50" stroke-width="1.6"/>
   <rect x="1255" y="175" width="570" height="28" rx="6" fill="#F0F4F8" stroke="#2C3E50" stroke-width="1"/>
-  <text x="1540" y="194" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1E4E5F">«executionEnvironment» Pont Chiffré Auto-Orchestré (ColabSessionOrchestrator)</text>
+  <text x="1540" y="194" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1E4E5F">«executionEnvironment» Pont Chiffré Auto-Orchestré (LocalWorkerSupervisor)</text>
   
   <rect x="1275" y="210" width="530" height="60" rx="4" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="1.2"/>
-  <text x="1290" y="228" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» colab_session_bridge.py</text>
+  <text x="1290" y="228" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#1E4E5F">«artifact» local_worker_client.py</text>
   <text x="1290" y="246" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Provisionnement auto OAuth2 Google &amp; tunnel sécurisé sans token manuel</text>
 
-  <!-- Colab Worker Environment -->
+  <!-- Local Worker Environment -->
   <rect x="1255" y="295" width="570" height="340" rx="6" fill="#FFFFFF" stroke="#2C3E50" stroke-width="1.8"/>
   <rect x="1255" y="295" width="570" height="32" rx="6" fill="#F0F4F8" stroke="#2C3E50" stroke-width="1.2"/>
   <text x="1540" y="316" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">«executionEnvironment» Runtime Python GPU (CUDA 12) &amp; TPU (PyTorch/XLA HBM)</text>
 
   <rect x="1275" y="340" width="530" height="280" rx="5" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="1.4"/>
-  <text x="1290" y="362" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1E4E5F">«artifact» colab_worker.ipynb &amp; app/colab_worker/</text>
+  <text x="1290" y="362" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#1E4E5F">«artifact» app/local_worker/</text>
   <text x="1290" y="386" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• HardwareProfiler : détection réelle VRAM (T4 16G, L4 24G, A100 40/80G) &amp; HBM TPU</text>
   <text x="1290" y="406" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• ModelSwapper Multi-Modèles LRU : éviction uniquement si free_mem &lt; model_req</text>
   <text x="1290" y="426" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Chargement dynamique des modèles de data/models.json (zéro liste codée en dur)</text>
@@ -139,7 +139,7 @@
   <text x="1290" y="800" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#8C6418">«artifact» cloud_inference_api.oas</text>
   <text x="1290" y="820" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Spécification OpenAPI d'inférence distante (Image, Vidéo, Audio, LLM)</text>
 
-  <text x="1275" y="865" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Exécution sans GPU local ni session Colab requise (mobilité)</text>
+  <text x="1275" y="865" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Option future API externe (non active par défaut)</text>
   <text x="1275" y="887" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Endpoints distants Image, Vidéo, Audio, Lip-Sync, Upscaling et 3D Gen</text>
   <text x="1275" y="909" font-family="Arial, sans-serif" font-size="11.5" fill="#17212B">• Endpoints LLM compatibles OpenAI (synthèse BrandContextCompiler &amp; Agents)</text>
   <text x="1275" y="931" font-family="Arial, sans-serif" font-size="11.5" fill="#52616B">• Rapatriement systématique par MediaFileStore vers le disque local (hors-ligne)</text>
@@ -164,11 +164,11 @@
   <text x="585" y="457" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="700" fill="#166534">«Loopback REST &amp; WS»</text>
   <text x="585" y="467" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" fill="#14532D">127.0.0.1:8188</text>
 
-  <!-- Lien 4 : FastAPI (:8000) <-> Google Colab Tunnel HTTPS (:443) (Déroutement gouttière gauche x=60, zéro traversée) -->
+  <!-- Lien 4 : FastAPI (:8000) <-> Worker Local Tunnel HTTPS (:443) (Déroutement gouttière gauche x=60, zéro traversée) -->
   <path d="M75 510 L60 510 L60 155 L1210 155 L1210 240 L1255 240" fill="none" stroke="#1E4E5F" stroke-width="2.2"/>
   <rect x="830" y="142" width="130" height="26" rx="4" fill="#FFFFFF" stroke="#1E4E5F" stroke-width="1.2"/>
   <text x="895" y="154" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.5" font-weight="700" fill="#1E4E5F">«HTTPS TLS 1.3»</text>
-  <text x="895" y="164" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" fill="#52616B">Tunnel Colab :443</text>
+  <text x="895" y="164" text-anchor="middle" font-family="Arial, sans-serif" font-size="8.5" fill="#52616B">HTTP local :8190</text>
 
   <!-- Lien 5 : FastAPI (:8000) <-> Fournisseurs API Cloud (:443) (Trait plein non orienté) -->
   <path d="M565 695 L585 695 L585 1060 L1210 1060 L1210 890 L1255 890" fill="none" stroke="#8C6418" stroke-width="2.2"/>
@@ -181,7 +181,7 @@
   <!-- ===================================================================== -->
   <rect x="48" y="1100" width="1802" height="90" rx="6" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.4"/>
   <text x="68" y="1125" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">GARANTIES OPÉRATIONNELLES DE LA TOPOLOGIE TRI-MODE (JEREMIE AI STUDIO V01) :</text>
-  <text x="68" y="1147" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">1. Souveraineté des données : Quel que soit le nœud de calcul choisi (Colab, ComfyUI Local ou Cloud API), 100 % des métadonnées (data/*.json) et des fichiers générés (outputs/**) résident sur le poste local.</text>
+  <text x="68" y="1147" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">1. Souveraineté des données : Quel que soit le nœud de calcul choisi (Worker Local (:8190) ou ComfyUI (:8188)), 100 % des métadonnées (data/*.json) et des fichiers générés (outputs/**) résident sur le poste local.</text>
   <text x="68" y="1166" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">2. Isolation mémoire du processus FastAPI : Le serveur FastAPI (:8000) reste sous 80 Mo de RAM. En mode Local, toute l'allocation VRAM/CUDA est déléguée au démon séparé ComfyUI Headless (:8188).</text>
-  <text x="68" y="1185" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">3. Bascule à chaud sans redémarrage : L'utilisateur peut commuter entre Colab, Local et API directement depuis l'interface ; WorkerGateway route chaque nouvelle tâche selon la configuration active.</text>
+  <text x="68" y="1185" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">3. Bascule à chaud sans redémarrage : L'utilisateur peut commuter entre Worker Local et ComfyUI directement depuis l'interface ; WorkerGateway route chaque nouvelle tâche selon la configuration active.</text>
 </svg>

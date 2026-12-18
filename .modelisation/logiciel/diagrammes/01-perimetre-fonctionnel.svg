@@ -66,10 +66,10 @@
 <text x="1455" y="256" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">Service d'inférence LLM</text>
 <text x="1455" y="271" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#596875">(Local / Cloud)</text>
 
-<!-- 2. Google Colab (Worker GPU distant) -->
+<!-- 2. Worker GPU Local (app/local_worker) -->
 <rect x="1350" y="365" width="210" height="64" rx="4" fill="#FFFFFF" stroke="#17212B" stroke-width="2"/>
 <text x="1455" y="388" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#596875">«actor»</text>
-<text x="1455" y="406" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">Google Colab</text>
+<text x="1455" y="406" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">Worker Local</text>
 <text x="1455" y="421" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#596875">(Worker GPU distant)</text>
 
 <!-- Associations binaires de cas d'utilisation -->
@@ -85,7 +85,7 @@
 <!-- Créateur de contenu -> Organiser les projets -->
 <path d="M138 464 L260 464 L260 701 L380 701" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
-<!-- Créateur de contenu -> Connecter l'environnement distant (sans relier Colab selon arbitrage) -->
+<!-- Créateur de contenu -> Connecter l'environnement distant (diagnostic local) -->
 <path d="M138 464 L270 464 L800 701" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
 <!-- Créateur de contenu -> Gérer les Brand Kits -->
@@ -103,13 +103,13 @@
 <!-- Service d'inférence LLM -> Interagir avec l'assistant textuel IA -->
 <path d="M1350 247 L1100 247" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
-<!-- Google Colab -> Produire un média (par le couloir périphérique supérieur pour éviter de barrer le centre) -->
+<!-- Worker Local -> Produire un média (par le couloir périphérique supérieur pour éviter de barrer le centre) -->
 <path d="M1350 375 L1240 375 L1240 185 L530 185 L530 210" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
-<!-- Google Colab -> Annuler une génération -->
+<!-- Worker Local -> Annuler une génération -->
 <path d="M1350 401 L1100 401" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
 <!-- Notes d'ingénierie et légendes -->
-<text x="50" y="930" text-anchor="start" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#596875">Frontière système : l'application locale pilote le worker distant Google Colab (acteur secondaire externe de calcul GPU).</text>
+<text x="50" y="930" text-anchor="start" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#596875">Frontière système : l'application locale pilote le worker distant Worker Local (acteur secondaire externe de calcul GPU).</text>
 <text x="48" y="958" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture hybride : déclenchement par les acteurs locaux et exécution déportée vers les services distants</text>
 </svg>

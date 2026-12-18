@@ -19,7 +19,7 @@
 
   <!-- En-tête -->
   <text x="48" y="46" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#17212B">05 · Flux d’activité — Génération média tri-mode &amp; compilation ComfyUI (Jeremie AI Studio)</text>
-  <text x="48" y="74" font-family="Arial, sans-serif" font-size="14" fill="#596875">Diagramme d'Activité UML 2.5 · Validation acceptedInputTypes, injection LoRA, routage Local ComfyUI Headless / Colab / API et région interruptible</text>
+  <text x="48" y="74" font-family="Arial, sans-serif" font-size="14" fill="#596875">Diagramme d'Activité UML 2.5 · Validation acceptedInputTypes, injection LoRA, routage Local ComfyUI Headless / Local / ComfyUI et région interruptible</text>
   <line x1="48" y1="90" x2="1892" y2="90" stroke="#D8E0E5" stroke-width="1.5"/>
 
   <!-- ===================================================================== -->
@@ -40,10 +40,10 @@
   <rect x="718" y="115" width="580" height="50" fill="#EDF5F6" stroke="#126A78" stroke-width="1.4"/>
   <text x="1008" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17212B">FastAPI Backend (Orchestrateur &amp; Compilateur)</text>
 
-  <!-- Couloir 4 : Moteurs d'Exécution (ComfyUI Headless / Colab T4 / API) -->
+  <!-- Couloir 4 : Moteurs d'Exécution (ComfyUI Headless / Local T4 / API) -->
   <rect x="1298" y="115" width="594" height="1290" fill="#FCFDFD" stroke="#C8D3DB" stroke-width="1.2"/>
   <rect x="1298" y="115" width="594" height="50" fill="#EDF5F6" stroke="#126A78" stroke-width="1.4"/>
-  <text x="1595" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17212B">Moteur d'Exécution (Local ComfyUI :8188 · Colab · API)</text>
+  <text x="1595" y="146" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#17212B">Moteur d'Exécution (Local ComfyUI :8188 · Local · API)</text>
 
   <!-- ===================================================================== -->
   <!-- FLUX DE CONTRÔLE ET ACTIONS                                           -->
@@ -128,15 +128,15 @@
     <tspan x="860" dy="17">et chaîner les nœuds LoraLoader</tspan>
   </text>
 
-  <!-- Sous-branche B : [colab] -> Délégation Tunnel Colab -->
+  <!-- Sous-branche B : [local] -> Délégation Tunnel Local -->
   <path d="M1007 570 L1145 570 L1145 585" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
   <rect x="1050" y="555" width="75" height="18" fill="#FFFFFF"/>
-  <text x="1087" y="568" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#17212B">[colab | api]</text>
+  <text x="1087" y="568" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#17212B">[local]</text>
 
   <rect x="1015" y="585" width="260" height="84" rx="12" fill="#FFFFFF" stroke="#405364" stroke-width="2"/>
   <text x="1145" y="618" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" font-weight="500" fill="#17212B">
     <tspan x="1145" dy="0">Sérialiser payload standard</tspan>
-    <tspan x="1145" dy="18">vers Colab (/infer) ou API Cloud</tspan>
+    <tspan x="1145" dy="18">vers worker local (:8190 /infer)</tspan>
   </text>
 
   <!-- Envoi vers le Couloir 4 (Moteurs d'exécution) -->
@@ -149,11 +149,11 @@
     <tspan x="1445" dy="17">Smart VRAM Offloading du graphe</tspan>
   </text>
 
-  <!-- Depuis [colab | api] vers Colab ModelSwapper / API -->
+  <!-- Depuis [local] vers le worker local ModelSwapper / API -->
   <path d="M1145 669 L1145 685 L1735 685 L1735 725" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
   <rect x="1600" y="725" width="270" height="86" rx="12" fill="#FFFFFF" stroke="#405364" stroke-width="2"/>
   <text x="1735" y="752" text-anchor="middle" font-family="Arial, sans-serif" font-size="12.5" font-weight="500" fill="#17212B">
-    <tspan x="1735" dy="0">Colab GPU T4 / API Cloud</tspan>
+    <tspan x="1735" dy="0">Worker Local (:8190)</tspan>
     <tspan x="1735" dy="17">ModelSwapper (purge si modèle != actif)</tspan>
     <tspan x="1735" dy="17">&amp; montage LoRA en VRAM</tspan>
   </text>
@@ -245,7 +245,7 @@
   <!-- Signal d'annulation vers MergeNode en amont de Stopper graphe (B-005 & B-006 : trait plein) -->
   <path d="M678 1135 L1596 1135" fill="none" stroke="#BA3C2A" stroke-width="1.8" marker-end="url(#arrow)"/>
   <rect x="910" y="1122" width="280" height="22" fill="#FFFFFF" stroke="#BA3C2A" stroke-width="0.8"/>
-  <text x="1050" y="1137" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="#BA3C2A">POST /interrupt (ComfyUI) ou POST /cancel (Colab)</text>
+  <text x="1050" y="1137" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="#BA3C2A">POST /interrupt (ComfyUI) ou POST /cancel (Local)</text>
 
   <!-- Arc d'interruption en zigzag émis depuis la région d'activité interruptible (B-005 : pointe exactement sur le sommet supérieur) -->
   <path d="M 1810 933 L 1895 933 L 1878 995 L 1895 1060 L 1878 1105 L 1610 1105 L 1610 1123" fill="none" stroke="#BA3C2A" stroke-width="2.2" marker-end="url(#zigzagArrow)"/>
@@ -314,6 +314,6 @@
   <!-- Note de bas de page -->
   <rect x="48" y="1420" width="1844" height="38" rx="4" fill="#F8FAFB" stroke="#C8D3DB" stroke-width="1"/>
   <text x="64" y="1444" font-family="Arial, sans-serif" font-size="12" fill="#596875">
-    Jeremie AI Studio (Version 01) · Le mode [local] compile un graphe ComfyUI Headless (.api.json + LoraLoader) sans exposer de nœuds à l'utilisateur ; [colab] et [api] partagent le même contrat SSE et la même persistance locale.
+    Jeremie AI Studio (Version 01) · Le mode [local] compile un graphe ComfyUI Headless (.api.json + LoraLoader) sans exposer de nœuds à l'utilisateur ; [local] et [api] partagent le même contrat SSE et la même persistance locale.
   </text>
 </svg>

@@ -2,12 +2,12 @@
 
 ## 1. Vision du Projet
 
-**Jeremie AI Studio** est un système hybride conçu pour transformer une machine locale modeste (ex. Intel Core i5, 8 Go de RAM, pas de GPU dédié) en une station de travail IA avancée, en déportant l'ensemble des calculs lourds (inférence vidéo, image et LLM) sur le GPU distant de Google Colab via un tunnel sécurisé (**ngrok** ou **Cloudflare Tunnels**).
+**Jeremie AI Studio** est un studio de création IA **100 % local** exécuté sur une station de travail équipée d'un GPU dédié (`NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM, `52 Gi` RAM). Aucun déport cloud ni tunnel public externe n'est requis.
 
 Le système se compose de trois éléments majeurs :
-1. **Un backend local ultra-léger (FastAPI)** : Consommation mémoire minimale (< 80 Mo de RAM), servant de tour de contrôle, d'orchestrateur de tâches, de cache local de médias et de proxy API.
+1. **Un backend local ultra-léger (FastAPI)** : Consommation mémoire minimale (< 80 Mo de RAM), servant de tour de contrôle, d'orchestrateur de tâches, de persistance JSON/SQLite locale et de proxy API.
 2. **Une interface web studio adaptative** : Une IHM moderne qui s'adapte en temps réel selon le type de modèle sélectionné (Mode Studio Vidéo/Image vs Mode Chat LLM).
-3. **Un worker GPU distant (Google Colab)** : Un serveur de calcul capable de gérer l'allocation VRAM dynamique (*Model Swapper*) pour faire cohabiter modèles vidéo/image et modèles de langage au sein d'une même session GPU.
+3. **Un worker GPU local (`app/local_worker/`)** : Serveur d'inférence local (`:8190`) orchestrant ComfyUI Headless (`:8188`), `LatentSync v1.6`, Bionic / LM Studio (`:1235`) et l'éviction VRAM dynamique (*Model Swapper*). Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md).
 
 ---
 
@@ -15,36 +15,27 @@ Le système se compose de trois éléments majeurs :
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────┐
-│                               MACHINE LOCALE (PC)                               │
+│                     MACHINE LOCALE (STATION 100 % LOCALE)                       │
 │                                                                                 │
 │   ┌───────────────────────────┐         ┌───────────────────────────────────┐   │
 │   │     Interface Web (UI)    │ <=====> │      Backend Local (FastAPI)      │   │
 │   │                           │  HTTP   │                                   │   │
 │   │  • Mode Studio Vidéo/Image│   SSE   │  • Gestionnaire d'état & configs  │   │
-│   │  • Mode Chat LLM          │         │  • Rapatriement auto des médias   │   │
+│   │  • Mode Chat LLM          │         │  • Persistance outputs/ & data/   │   │
 │   │  • Sélecteur de modèles   │         │  • Proxy API OpenAI standard      │   │
 │   └───────────────────────────┘         └─────────────────┬─────────────────┘   │
-└───────────────────────────────────────────────────────────┼─────────────────────┘
-                                                            │ Requêtes HTTP /
-                                                            │ Tunnel ngrok
-                                                            ▼
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                             INFRASTRUCTURE DISTANTE                             │
-│                                                                                 │
-│                       ┌───────────────────────────────┐                         │
-│                       │   Relais Public ngrok / CF    │                         │
-│                       └───────────────┬───────────────┘                         │
-│                                       │                                         │
-│                                       ▼                                         │
-│                       ┌───────────────────────────────┐                         │
-│                       │   Google Colab (Worker GPU)   │                         │
-│                       │                               │                         │
-│                       │  • Serveur FastAPI distant    │                         │
-│                       │  • Gestionnaire VRAM (Swap)   │                         │
-│                       │  • Pipeline Vidéo (Wan/Cog)   │                         │
-│                       │  • Pipeline Image (SDXL/Flux) │                         │
-│                       │  • Moteur LLM (Transformers)  │                         │
-│                       └───────────────────────────────┘                         │
+│                                                           │ HTTP localhost      │
+│                                                           │ X-Worker-Secret     │
+│                                                           ▼                     │
+│                       ┌───────────────────────────────────────┐                 │
+│                       │  Worker Local (`app/local_worker/`)   │                 │
+│                       │                                       │                 │
+│                       │  • FastAPI worker (:8190)             │                 │
+│                       │  • ModelSwapper VRAM (RTX 5000 Ada)   │                 │
+│                       │  • ComfyUI Headless (:8188)           │                 │
+│                       │  • LatentSync v1.6 & RIFE 4.26        │                 │
+│                       │  • Bionic / LM Studio LLM (:1235)     │                 │
+│                       └───────────────────────────────────────┘                 │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,26 +90,25 @@ Accessible directement via le 5ᵉ onglet **`[ LLM ]`** de la barre de mode du d
 Le backend est conçu pour être minimaliste, asynchrone et résistant aux coupures.
 
 ### 4.1. Responsabilités
-1. **Orchestration des requêtes** : Faire l'interface entre l'application locale et l'URL du tunnel ngrok/Cloudflare du Colab distant.
-2. **Surveillance de la connexion** : Ping périodique du serveur distant pour vérifier la disponibilité de la session GPU et remonter la latence et la VRAM libre.
-3. **Persistance & Rapatriement automatique (Base de Données JSON)** :
-   * Dès qu'une vidéo ou image est générée sur Colab, le backend local télécharge immédiatement le binaire dans le dossier de destination résolu (le répertoire dédié `storagePath` si le projet en définit un, ou le sous-dossier standard `outputs/projects/<id>/` par défaut, ou `outputs/YYYY-MM-DD/` hors projet).
+1. **Orchestration des requêtes** : Faire l'interface entre l'application locale et le worker GPU local (`http://127.0.0.1:8190`) via l'en-tête `X-Worker-Secret`.
+2. **Surveillance de la connexion** : Ping périodique du worker local, de ComfyUI (`:8188`) et de Bionic (`:1235`) pour vérifier la disponibilité et remonter la latence et la VRAM libre.
+3. **Persistance & Enregistrement automatique (Base de Données JSON)** :
+   * Dès qu'une vidéo ou image est générée par le worker local, le backend l'enregistre immédiatement dans le dossier de destination résolu (le répertoire dédié `storagePath` si le projet en définit un, ou le sous-dossier standard `outputs/projects/<id>/` par défaut, ou `outputs/YYYY-MM-DD/` hors projet).
    * Enregistrement systématique des métadonnées dans une **base de données orientée documents JSON** (`data/`), garantissant une sauvegarde atomique, légère et inspectable sans moteur de SGBD lourd.
    * **Gestion de la Concurrence & Verrou Asynchrone** : Pour prémunir les fichiers JSON contre toute corruption ou écrasement lors de mutations concurrentes (jusqu'à 4 tirages en parallèle, marquage de favoris via PATCH ou suppressions via DELETE), toutes les opérations de lecture-modification-écriture sont strictement sérialisées par un **verrou asynchrone applicatif (`asyncio.Lock`)** par ressource dans le backend, combiné à une écriture sur fichier temporaire et renommage atomique POSIX (`os.replace`). Aucune mise à jour n'est perdue même si une génération asynchrone se termine simultanément à une suppression.
-   * Prévient toute perte de données en cas de déconnexion inopinée de Colab.
-4. **Proxy API LLM** : Exposition de la route `/v1/chat/completions` (standard OpenAI) pour exploiter le GPU Colab dans des outils tiers.
+4. **Proxy API LLM** : Exposition de la route `/v1/chat/completions` (standard OpenAI) pour exploiter le LLM local (Bionic `:1235`) dans des outils tiers.
 
 ### 4.2. Architecture de Stockage Local & Base de Données JSON
 
 L'ensemble des données applicatives est conservé sous forme de fichiers JSON structurés dans le répertoire `data/` :
 
 ```
-colab-ai-studio/
+jeremie-ai-studio/
 ├── data/
 │   ├── generations.json     # Journal exhaustif de toutes les créations
 │   ├── brand_kits.json      # Profils de marque (logos, couleurs, polices, règles)
 │   ├── projects.json        # Collections et regroupements thématiques
-│   ├── config.json          # Paramètres du studio et URL du tunnel actif
+│   ├── config.json          # Paramètres du studio (mode `local`)
 │   └── assets/              # Fichiers sources importés (logos, visages, audios)
 └── outputs/                 # Fichiers binaires générés (.png, .mp4, .wav)
     ├── YYYY-MM-DD/          # Partitionnement chronologique hors projet
@@ -234,19 +224,15 @@ Organisation en collections et dossiers avec stratégie de stockage physique dé
 Configuration générale de l'environnement, du mode d'exécution et des liaisons :
 ```json
 {
-  "executionMode": "colab",
-  "colab": {
-    "tunnelUrl": "https://xxxx-xx-xx.ngrok-free.app",
-    "accountEmail": "user@gmail.com",
-    "lastPing": "2026-10-10T00:15:00Z"
-  },
+  "executionMode": "local",
   "local": {
-    "device": "cpu",
-    "threads": 4
+    "workerUrl": "http://127.0.0.1:8190",
+    "comfyuiUrl": "http://127.0.0.1:8188",
+    "device": "cuda"
   },
   "compilerLlm": {
-    "provider": "gemini",
-    "model": "gemini-1.5-flash",
+    "provider": "local",
+    "model": "qwen4-35b-a3b-uncensored-gsq-rco",
     "apiKeyEnv": "COMPILER_LLM_API_KEY",
     "apiKey": null
   },
@@ -257,16 +243,14 @@ Configuration générale de l'environnement, du mode d'exécution et des liaison
   }
 }
 ```
-* **Règle du Mode d'Exécution (`executionMode`) & Parcours Local** :
-  * Valeurs possibles : `"colab"` (déportation des inférences sur Google Colab via tunnel) ou `"local"` (inférence sur les ressources de la machine hôte).
-  * **Comportement actif (MVP / Phase 1 & 2)** : Le studio fonctionne activement par défaut via son worker déporté Google Colab (`"colab"`). L'ensemble des routes (`/api/models`, `/api/models/switch`, `/api/generate/media`) s'adressent au worker Colab.
-  * **Réservation du Mode Local** : Le runner local sur machine hôte fait l'objet d'un chantier dédié (suivi dans l'issue [#2](https://github.com/personnal-agent/colab-ai-studio/issues/2)). Si `executionMode: "local"` est forcé dans `config.json` avant l'implémentation complète de ce runner, l'indicateur d'avatar reste grisé inerte (`#9CA3AF`) et les routes d'inférence renvoient un statut HTTP explicite `501 Not Implemented` (`{"detail": "Runner local en cours de développement (voir Issue #2)"}`), évitant toute promesse d'exécution locale non implémentée.
+* **Règle du Mode d'Exécution (`executionMode`)** :
+  * Valeur unique active : **`"local"`**. Les éventuelles valeurs héritées présentes dans d'anciens `data/config.json` sont automatiquement normalisées vers `"local"` par le validateur `coerce_local_mode` de `StudioConfig`.
+  * L'ensemble des routes (`/api/models`, `/api/models/switch`, `/api/generate/media`) s'adresse exclusivement au worker local (`app/local_worker/`).
 
 ### 4.3. Endpoints Locaux Principaux
-* `GET /api/health` : État du backend et diagnostic de liaison Colab (latence, VRAM disponible).
-* `POST /api/config/colab-url` : Mise à jour de l'URL publique ngrok/Cloudflare active.
-* `GET /api/models` : Liste dynamique des modèles disponibles sur le worker Colab.
-* `POST /api/models/switch` : Ordre de changement de modèle envoyé à Colab (déclenche l'éviction VRAM).
+* `GET /api/health` : État du backend et diagnostic du worker local (latence, VRAM disponible).
+* `GET /api/models` : Liste dynamique des modèles disponibles sur le worker local (`app/local_worker/catalog.py`).
+* `POST /api/models/switch` : Ordre de changement de modèle envoyé au worker local (déclenche l'éviction VRAM).
 * `POST /api/generate/media` : Lancement asynchrone d'une tâche de génération.
 * `GET /api/tasks/{task_id}/status` : Flux SSE de progression temps réel de l'inférence.
 * `POST /api/tasks/{task_id}/cancel` : Demande d'annulation idempotente d'une tâche de génération en cours.
@@ -320,16 +304,16 @@ sequenceDiagram
 4. **Repli sur les Modèles Sans Référence Visuelle (Texte Seul)** :
    - Si le modèle sélectionné ne prend aucune image de référence (ex. Kling texte seul, Recraft V4.1), le compilateur bascule automatiquement et de façon transparente sur l'envoi du brief textuel uniquement, sans bloquer l'utilisateur.
 5. **Déclenchement Direct Sans Panneau Intermédiaire** :
-   - Aucun écran de validation intermédiaire : la compilation et l'envoi vers le worker Colab s'effectuent immédiatement au clic sur `↑`.
+   - Aucun écran de validation intermédiaire : la compilation et l'envoi vers le worker local s'effectuent immédiatement au clic sur `↑`.
 6. **Épure de l'Interface** :
    - L'IHM ne présente aucun indicateur technique superflu concernant l'approximation des codes hexadécimaux ou des polices sur les modèles non-dédiés.
 
 ---
 
-## 5. Spécifications du Worker Distant (Google Colab)
+## 5. Spécifications du Worker GPU Local (`app/local_worker/`)
 
 ### 5.1. Gestion Dynamique de la VRAM (*Model Swapper*)
-Comme le GPU Colab gratuit (Nvidia T4 - 15-16 Go VRAM) ne peut pas héberger simultanément un modèle vidéo et un LLM :
+Comme le GPU local (`RTX 5000 Ada` - `15 352 MiB` VRAM) ne peut pas héberger simultanément un modèle vidéo lourd et un LLM :
 * **Protocole d'éviction mémoire** :
   ```python
   def unload_current_model():
@@ -365,7 +349,7 @@ Comme le GPU Colab gratuit (Nvidia T4 - 15-16 Go VRAM) ne peut pas héberger sim
 * **Phase 3 : Application Monopage React (SPA)**
   * Interface React (Vite, Tailwind CSS v3, Radix UI) avec poste de commande unifié (*Floating Prompt Dock*).
   * Sélecteur de modèles dynamique et gestionnaire de projets avec arborescence physique.
-* **Phase 4 : Worker Colab & Gestionnaire VRAM**
-  * Notebook Colab optimisé T4 avec Model Swapper dynamique et tunnel public chiffré.
+* **Phase 4 : Worker GPU Local & Gestionnaire VRAM**
+  * Worker local (`app/local_worker/`) optimisé RTX 5000 Ada avec `ModelSwapper` dynamique, ComfyUI Headless (`:8188`) et Bionic (`:1235`).
 * **Phase 5 : Intégration de Bout en Bout & Tests**
   * Validation du cycle complet de génération, rapatriement local et streaming LLM.

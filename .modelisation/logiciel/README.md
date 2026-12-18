@@ -8,8 +8,8 @@ Ce dossier fournit une vue globale et complémentaire du système multimédia hy
 
 - **Frontend local** : SPA React/Vite (`ReactSPA`) et dock flottant dont les contrôles dépendent des capacités du modèle choisi;
 - **Backend local** : API FastAPI asynchrone, orchestration des tâches, flux SSE, proxy LLM, compilation du contexte de marque (`BrandContextCompiler`), rapatriement binaire des médias (`MediaFileStore` / `MediaAssetManager`) et persistance documentaire (`data/`);
-- **Worker distant** : API FastAPI sur Google Colab (nœud d'exécution distant), pipelines d’inférence et `ModelSwapper` pour la résidence des modèles sur le GPU;
-- **Liaisons et données** : tunnel public chiffré, documents JSON locaux, actifs importés, médias produits et destinations de projet.
+- **Worker local** : API FastAPI (`app/local_worker/`, port `:8190`), ComfyUI Headless (`:8188`), `LatentSync v1.6`, Bionic (`:1235`) et `ModelSwapper` pour la résidence des modèles sur le GPU local (`RTX 5000 Ada`);
+- **Liaisons et données** : requêtes HTTP locales (`X-Worker-Secret`), documents JSON locaux, actifs importés, médias produits et destinations de projet.
 
 Le mode d’inférence local est représenté uniquement comme option configurée et refusée tant que son runner n’est pas réalisé : les routes concernées répondent `501 Not Implemented`. Le diagramme ne le présente pas comme un moteur fonctionnel.
 
@@ -19,7 +19,7 @@ Les noms de composants, contrats et flux sont des éléments du **modèle cible 
 
 - Les notations structurent le système selon les dimensions fondamentales du génie logiciel : acteurs et cas d’utilisation, composants logiques, nœuds d'infrastructure, modèle de domaine et persistance, flux d'activité, cinématiques séquentielles d'échanges et cycles de vie des états-transitions.
 - Les vues répondent à des questions distinctes : un flux d’activité expose les choix et branches d’un parcours; une séquence ordonne les échanges entre participants; une machine à états décrit le cycle de vie d’un objet.
-- Les rôles internes et externes sont rigoureusement distingués : le worker Google Colab et le service LLM externe sont modélisés comme des acteurs/nœuds secondaires externes («system» / «externe»); le client tiers de l’API LLM est un acteur système logiciel (`«system» client : ClientAPI`).
+- Les rôles internes et externes sont rigoureusement distingués : le worker local (`app/local_worker/`) et le service LLM local (`Bionic`) s'exécutent sur la station; le client tiers de l’API LLM est un acteur système logiciel (`«system» client : ClientAPI`).
 - Une relation notée `«extend»` est conditionnelle. Les associations de classes portent des multiplicités dégagées; les types optionnels sont formalisés par `[0..1]`; une composition n’est employée que pour les objets possédés exclusivement par le document parent.
 - Les cadres `opt`, `alt`, `loop`, `break` et `ref` des séquences expriment respectivement un comportement optionnel, une alternative exhaustive, une répétition, une interruption exceptionnelle de boucle et le renvoi à une interaction définie séparément. Les flux réseau en streaming (proxy LLM) exploitent un fragment `break` dans la boucle d'émission de chunks SSE afin d'interrompre immédiatement le traitement et de libérer la VRAM distante sans écrire sur une socket rompue.
 - Tous les états des automates (actifs comme terminaux nominaux, d’annulation ou d’échec) sont représentés par des rectangles à coins arrondis. Les états terminaux métier d'une tâche (`Terminee`, `Annulee`, `Echouee`) correspondent aux valeurs canoniques de l'énumération `TaskStatus` (`completed`, `cancelled`, `failed`) persistées dans `data/generations.json`. Ce sont des états stables sans transition sortante destructrice vers un état final, l'objet restant conservé en persistance documentaire (`data/generations.json`) et consultable dans la galerie.
@@ -30,7 +30,7 @@ Le corpus retient **7 types UML et 11 diagrammes**. Chaque fichier SVG est édit
 
 | # | Vue / question à laquelle elle répond | Fichiers |
 |---|---|---|
-| 1 | **Cas d’utilisation — périmètre fonctionnel** : quels objectifs le créateur poursuit-il et quels services ou acteurs externes interviennent? (Délimitation stricte du système local, Client API externe initiateur à gauche, Colab et LLM en acteurs secondaires à droite) | [SVG](diagrammes/01-perimetre-fonctionnel.svg) · [PNG](diagrammes/01-perimetre-fonctionnel.png) |
+| 1 | **Cas d’utilisation — périmètre fonctionnel** : quels objectifs le créateur poursuit-il et quels services ou acteurs interviennent? (Délimitation du système local, Client API externe initiateur à gauche, Worker Local et LLM en acteurs secondaires à droite) | [SVG](diagrammes/01-perimetre-fonctionnel.svg) · [PNG](diagrammes/01-perimetre-fonctionnel.png) |
 | 2 | **Composants — architecture logique** : quelles responsabilités et interfaces séparent SPA, API locale, compilateur, proxy, persistance binaire (`MediaFileStore`), JSON et worker distant? (Modularisation bornée à 7 sous-systèmes principaux, port `pLlmOut` vers composant LLM externe) | [SVG](diagrammes/02-composants.svg) · [PNG](diagrammes/02-composants.png) |
 | 3 | **Déploiement — implantation physique** : sur quels nœuds et environnements se trouvent l’application, les documents, le relais et l’inférence? (IDE Développeur rapatrié en local, nœuds de calcul disjoints, stéréotype normé `«externe»`) | [SVG](diagrammes/03-deploiement.svg) · [PNG](diagrammes/03-deploiement.png) |
 | 4 | **Classes — modèle de données métier** : quelles informations sont enregistrées pour une génération, un projet, un Brand Kit et la configuration? (Ajout de `«enumeration» TaskStatus`, attributs optionnels normés `[0..1]`, multiplicités dégagées) | [SVG](diagrammes/04-modele-de-donnees.svg) · [PNG](diagrammes/04-modele-de-donnees.png) |
@@ -55,14 +55,14 @@ La matrice ci-dessous établit la traçabilité bidirectionnelle complète entre
 
 | ID UC | Cas d'utilisation | Exigences système sources | Composants participants (`02-composants.svg`) | Classes / Entités participantes (`04-modele-de-donnees.svg`) | Réalisations dynamiques associées |
 |---|---|---|---|---|---|
-| **UC-01** | **Produire un média** *(image, vidéo, lip sync, upscale)* | `SPECIFICATION.md` §3.1, §4.3, §4.4, §5.1<br>`ARCHITECTURE.md` §3.1, §3.3, §4<br>`UI_SPECIFICATION.md` §6.1–§6.5 | `React SPA` (Dock adaptatif)<br>`API Locale`<br>`Compilateur Brand`<br>`Orchestrateur Tâches`<br>`MediaFileStore`<br>`Tunnel HTTP/SSE`<br>`Worker Colab` / `ModelSwapper` | `Generation`<br>`TaskStatus`<br>`GenerationParameters`<br>`GenerationReferences`<br>`BrandKitSnapshot`<br>`Project`<br>`StudioConfig` | • `05-activite-generation.svg`<br>• `06-sequence-generation.svg`<br>• `07-sequence-brand-context.svg`<br>• `09-etats-dock-adaptatif.svg`<br>• `10-etats-tache-media.svg`<br>• `11-etats-model-swapper.svg` |
-| **UC-02** | **Interagir avec l'assistant textuel IA** *(génération de texte et assistance)* | `SPECIFICATION.md` §3.2, §4.3<br>`ARCHITECTURE.md` §3.2<br>`UI_SPECIFICATION.md` §6.1 | `Vue Conversationnelle`<br>`Proxy LLM Local`<br>`Fournisseur LLM` (externe)<br>`Worker Colab` (optionnel) | `StudioConfig`<br>`CompilerLlmConfig`<br>`LlmProxyConfig` | • `08-sequence-proxy-llm.svg`<br>• `09-etats-dock-adaptatif.svg` |
-| **UC-03** | **Suivre une génération** *(progression temps réel)* | `SPECIFICATION.md` §4.1, §4.3<br>`ARCHITECTURE.md` §3.1<br>`UI_SPECIFICATION.md` §6.5 | `Galerie & Suivi`<br>`API Locale`<br>`Orchestrateur Tâches`<br>`Tunnel HTTP/SSE`<br>`Worker Colab` | `Generation`<br>`TaskStatus`<br>`StudioConfig` | • `05-activite-generation.svg`<br>• `06-sequence-generation.svg`<br>• `10-etats-tache-media.svg` |
-| **UC-04** | **Annuler une génération** *(tâche en cours)* | `SPECIFICATION.md` §4.1, §4.3<br>`ARCHITECTURE.md` §3.1<br>`UI_SPECIFICATION.md` §6.5 | `Galerie & Suivi`<br>`API Locale`<br>`Orchestrateur Tâches`<br>`Tunnel HTTP/SSE`<br>`Worker Colab` | `Generation`<br>`TaskStatus`<br>`StudioConfig` | • `05-activite-generation.svg`<br>• `06-sequence-generation.svg`<br>• `10-etats-tache-media.svg` |
+| **UC-01** | **Produire un média** *(image, vidéo, lip sync, upscale)* | `SPECIFICATION.md` §3.1, §4.3, §4.4, §5.1<br>`ARCHITECTURE.md` §3.1, §3.3, §4<br>`UI_SPECIFICATION.md` §6.1–§6.5 | `React SPA` (Dock adaptatif)<br>`API Locale`<br>`Compilateur Brand`<br>`Orchestrateur Tâches`<br>`MediaFileStore`<br>`HTTP Local / SSE`<br>`Worker Local` / `ModelSwapper` | `Generation`<br>`TaskStatus`<br>`GenerationParameters`<br>`GenerationReferences`<br>`BrandKitSnapshot`<br>`Project`<br>`StudioConfig` | • `05-activite-generation.svg`<br>• `06-sequence-generation.svg`<br>• `07-sequence-brand-context.svg`<br>• `09-etats-dock-adaptatif.svg`<br>• `10-etats-tache-media.svg`<br>• `11-etats-model-swapper.svg` |
+| **UC-02** | **Interagir avec l'assistant textuel IA** *(génération de texte et assistance)* | `SPECIFICATION.md` §3.2, §4.3<br>`ARCHITECTURE.md` §3.2<br>`UI_SPECIFICATION.md` §6.1 | `Vue Conversationnelle`<br>`Proxy LLM Local`<br>`Bionic LLM` (local)<br>`Worker Local` | `StudioConfig`<br>`CompilerLlmConfig`<br>`LlmProxyConfig` | • `08-sequence-proxy-llm.svg`<br>• `09-etats-dock-adaptatif.svg` |
+| **UC-03** | **Suivre une génération** *(progression temps réel)* | `SPECIFICATION.md` §4.1, §4.3<br>`ARCHITECTURE.md` §3.1<br>`UI_SPECIFICATION.md` §6.5 | `Galerie & Suivi`<br>`API Locale`<br>`Orchestrateur Tâches`<br>`HTTP Local / SSE`<br>`Worker Local` | `Generation`<br>`TaskStatus`<br>`StudioConfig` | • `05-activite-generation.svg`<br>• `06-sequence-generation.svg`<br>• `10-etats-tache-media.svg` |
+| **UC-04** | **Annuler une génération** *(tâche en cours)* | `SPECIFICATION.md` §4.1, §4.3<br>`ARCHITECTURE.md` §3.1<br>`UI_SPECIFICATION.md` §6.5 | `Galerie & Suivi`<br>`API Locale`<br>`Orchestrateur Tâches`<br>`HTTP Local / SSE`<br>`Worker Local` | `Generation`<br>`TaskStatus`<br>`StudioConfig` | • `05-activite-generation.svg`<br>• `06-sequence-generation.svg`<br>• `10-etats-tache-media.svg` |
 | **UC-05** | **Parcourir et remixer** *(favoris, filtres, export)* | `SPECIFICATION.md` §4.2.1, §4.3<br>`UI_SPECIFICATION.md` §4, §5.1, §5.2 | `Galerie & Suivi`<br>`React SPA`<br>`API Locale`<br>`MediaFileStore`<br>`Gestionnaire Persistance JSON` | `Generation`<br>`TaskStatus`<br>`GenerationParameters`<br>`GenerationReferences`<br>`BrandKitSnapshot`<br>`Project` | • `05-activite-generation.svg`<br>• `09-etats-dock-adaptatif.svg` |
 | **UC-06** | **Gérer les Brand Kits** *(actifs, directives, identité)* | `SPECIFICATION.md` §4.2.2, §4.3, §4.4<br>`UI_SPECIFICATION.md` §7.1, §7.2 | `React SPA`<br>`API Locale`<br>`Compilateur Brand`<br>`Gestionnaire Persistance JSON` | `BrandKit`<br>`BrandKitSnapshot`<br>`Logo`<br>`Color`<br>`Font`<br>`Asset`<br>`Guideline` | • `07-sequence-brand-context.svg`<br>• `09-etats-dock-adaptatif.svg` |
 | **UC-07** | **Organiser les projets** *(destination de stockage)* | `SPECIFICATION.md` §4.2.3, §4.3<br>`ARCHITECTURE.md` §2<br>`UI_SPECIFICATION.md` §3.2 | `React SPA`<br>`API Locale`<br>`Gestionnaire Persistance JSON` | `Project`<br>`Generation`<br>`BrandKit` | • `05-activite-generation.svg` |
-| **UC-08** | **Connecter l'environnement de calcul distant** *(liaison réseau & diagnostic worker)* | `SPECIFICATION.md` §4.3, §5.1<br>`ARCHITECTURE.md` §1, §4<br>`UI_SPECIFICATION.md` §3.1 | `React SPA`<br>`API Locale`<br>`Tunnel HTTP/SSE`<br>`Worker Colab` | `StudioConfig`<br>`ColabConfig`<br>`LocalConfig` | • `06-sequence-generation.svg`<br>• `11-etats-model-swapper.svg` |
+| **UC-08** | **Diagnostiquer le worker GPU local** *(état worker, ComfyUI & VRAM)* | `SPECIFICATION.md` §4.3, §5.1<br>`ARCHITECTURE.md` §1, §4<br>`UI_SPECIFICATION.md` §3.1 | `React SPA`<br>`API Locale`<br>`HTTP Local / SSE`<br>`Worker Local` | `StudioConfig`<br>`LocalConfig` | • `06-sequence-generation.svg`<br>• `11-etats-model-swapper.svg` |
 
 ## 5. Synthèse du modèle
 
@@ -70,20 +70,20 @@ La matrice ci-dessous établit la traçabilité bidirectionnelle complète entre
 
 1. Le **Frontend (`ReactSPA`)** configure une génération selon le type de média et les `capabilities` du modèle, insère éventuellement un chip de Brand Kit, présente le suivi et les résultats, et émet les appels locaux vers FastAPI.
 2. L’**API locale FastAPI** valide les requêtes, expose les routes REST, orchestre les tâches distantes, publie leur progression en SSE, offre le proxy `/v1/chat/completions`, délègue la compilation de contexte de marque au service interne `BrandContextCompiler`, rapatrie les fichiers binaires via `MediaFileStore` et met à jour les documents JSON via `JSONDocumentStore`.
-3. Le **worker Colab** charge les poids nécessaires, évince le modèle résident lorsqu’un autre est requis via `ModelSwapper`, exécute le pipeline et publie l’avancement et le résultat.
+3. Le **worker local (`app/local_worker/`)** charge les poids nécessaires, évince le modèle résident lorsqu’un autre est requis via `ModelSwapper`, exécute le pipeline et publie l’avancement et le résultat.
 4. Le **système de fichiers local** contient les documents de `data/`, les médias importés sous `data/assets/` et les résultats générés sous leur destination résolue (`outputs/YYYY-MM-DD/` ou dossier de projet).
 
 ### 5.2 Parcours principal
 
-Le créateur prépare prompt, modèle, paramètres et références dans le dock puis déclenche `POST /api/generate/media`. Si un Brand Kit est sélectionné, le service interne `BrandContextCompiler` lit ses données en amont, sollicite le fournisseur LLM configuré ou applique un gabarit anglais déterministe en cas d'indisponibilité. Les références utilisateur priment sur celles du kit, puis sur le logo; si le modèle n’accepte aucune image de référence, seul le brief textuel est conservé. Le contexte compilé est retourné au backend FastAPI qui émet la requête `POST /infer` vers le worker Colab.
+Le créateur prépare prompt, modèle, paramètres et références dans le dock puis déclenche `POST /api/generate/media`. Si un Brand Kit est sélectionné, le service interne `BrandContextCompiler` lit ses données en amont, sollicite le fournisseur LLM configuré ou applique un gabarit anglais déterministe en cas d'indisponibilité. Les références utilisateur priment sur celles du kit, puis sur le logo; si le modèle n’accepte aucune image de référence, seul le brief textuel est conservé. Le contexte compilé est retourné au backend FastAPI qui émet la requête `POST /infer` vers le worker GPU local (`:8190`).
 
-En mode Colab, le backend relaie la demande par le tunnel au worker. Le client reçoit un identifiant de tâche et consulte `GET /api/tasks/{task_id}/status` en SSE. `POST /api/tasks/{task_id}/cancel` permet de demander l’annulation d’une tâche en cours. À l’achèvement, le média est rapatrié par `MediaFileStore` et les métadonnées sont conservées dans `data/generations.json`.
+Le backend relaie la demande en HTTP local au worker (`X-Worker-Secret`). Le client reçoit un identifiant de tâche et consulte `GET /api/tasks/{task_id}/status` en SSE. `POST /api/tasks/{task_id}/cancel` permet de demander l’annulation d’une tâche en cours. À l’achèvement, le média est enregistré par `MediaFileStore` et les métadonnées sont conservées dans `data/generations.json`.
 
 En mode local, aucun pipeline de génération n’est modélisé : les routes d’inférence répondent `501 Not Implemented` tant que le runner local reste réservé.
 
 ### 5.3 Données et persistance
 
-Les collections documentaires visées sont `data/generations.json`, `data/brand_kits.json`, `data/projects.json` et `data/config.json`. La configuration mémorise notamment le mode d’exécution, la liaison Colab, les options du compilateur LLM et du proxy ainsi que les préférences de stockage. Le diagramme de classes montre les champs métier saillants, les types optionnels `[0..1]` et l'énumération normée `TaskStatus`.
+Les collections documentaires visées sont `data/generations.json`, `data/brand_kits.json`, `data/projects.json` et `data/config.json`. La configuration mémorise notamment le mode d’exécution (`local`), l'URL du worker local, les options du compilateur LLM et du proxy ainsi que les préférences de stockage. Le diagramme de classes montre les champs métier saillants, les types optionnels `[0..1]` et l'énumération normée `TaskStatus`.
 
 Les écritures JSON doivent être sérialisées par `asyncio.Lock`, écrites dans un fichier temporaire, puis publiées par renommage atomique POSIX `os.replace`. Pour les médias : un `storagePath` explicitement défini sur un projet est la destination exclusive; sinon un projet utilise `outputs/projects/<id>/`; sans projet, la destination est `outputs/YYYY-MM-DD/`.
 
@@ -102,7 +102,7 @@ Les séquences s’appuient sur les contrats documentés suivants :
 - `POST /api/tasks/{task_id}/cancel` — demander une annulation idempotente;
 - `GET /api/health`, `GET /api/models`, `POST /api/models/switch` — diagnostic et sélection/chargement des modèles;
 - `GET /api/generations`, `PATCH /api/generations/{id}/favorite`, `DELETE /api/generations/{id}` — gérer la galerie;
-- `GET|POST /api/brand-kits`, `GET|POST /api/projects`, `POST /api/config/colab-url` — gérer les données et la liaison;
+- `GET|POST /api/brand-kits`, `GET|POST /api/projects` — gérer les données et projets;
 - `POST /v1/chat/completions` — proxy compatible OpenAI.
 
 Les endpoints ci-dessus sont des interfaces spécifiées, pas une assertion qu’ils sont déjà tous implémentés.
@@ -131,11 +131,11 @@ Les diagrammes ne complètent pas silencieusement les contrats absents. Les poin
   - Section 2 : Architecture globale et principes directeurs;
   - Section 3 : Spécifications UI/UX (3.1 Mode Studio Vidéo & Image, 3.2 Mode LLM & passerelle API);
   - Section 4 : Spécifications du backend local FastAPI (4.1 Responsabilités, 4.2 Architecture de stockage local & base de données documentaire JSON `generations.json`, `brand_kits.json`, `projects.json`, `config.json`, 4.3 Endpoints locaux REST/SSE, 4.4 Compilateur de contexte de marque);
-  - Section 5 : Spécifications du worker distant Google Colab (5.1 Gestion dynamique de la VRAM et cycle de vie Model Swapper).
+  - Section 5 : Spécifications du worker GPU local (5.1 Gestion dynamique de la VRAM et cycle de vie Model Swapper).
 - [`UI_SPECIFICATION.md`](../../UI_SPECIFICATION.md) :
   - Section 1 : Vision & architecture ergonomique globale (1.1 Principes ergonomiques directeurs);
   - Section 2 : Disposition spatiale de l'écran (Layout global);
-  - Section 3 : Barre supérieure & contrôles globaux (3.1 Statut worker Colab, 3.2 Sélecteur de projet & configuration);
+  - Section 3 : Barre supérieure & contrôles globaux (3.1 Statut worker local, 3.2 Sélecteur de projet & configuration);
   - Section 4 : Recherche globale & filtres de flux;
   - Section 5 : Grille de la galerie & types de cartes média (5.1 Favoris et persistance, 5.2 Lecteur grand format & remix);
   - Section 6 : Station de commande flottante / Floating Prompt Dock (6.1 Onglets de modes média, 6.2 Conditionnement vidéo Ingredient Mode & Frame Chaining avec règle de subsomption, 6.3 Zone de saisie, 6.4 Pilules de contrôle selon capacités et gestion de durée range/discrete, 6.5 Action et suivi de tâche);

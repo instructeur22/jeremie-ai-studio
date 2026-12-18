@@ -1,42 +1,40 @@
 # Architecture & Cartographie du Projet — Jeremie AI Studio
 
-> **Statut documentaire — cible à implémenter.** Les documents numérotés décrivent l'évolution Jeremie AI Studio ; ils ne prouvent pas sa disponibilité. Le code actuel accepte seulement `colab` et `local` via le contrat worker (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`). OAuth Colab automatique, TPU/LRU, ComfyUI direct, mode API, catalogue hors-ligne, LoRAs, audio/3D et validation `acceptedInputTypes` restent des objectifs. Voir [SPECIFICATION01.md](SPECIFICATION01.md#4-spécifications-des-3-moteurs-dexécution-colab--local--api) pour les écarts avec l'existant.
+> **Statut documentaire — architecture 100 % locale.** Les documents numérotés décrivent l'évolution Jeremie AI Studio. Le déport Google Colab a été intégralement supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic / LM Studio (`:1235`). Catalogue hors-ligne, LoRAs avancés, mode API externe et validation `acceptedInputTypes` restent des évolutions cibles. Voir [SPECIFICATION01.md](SPECIFICATION01.md) et [GUIDE_MODELES.md](GUIDE_MODELES.md).
 
 **Catalogue cible** : le sélecteur lit uniquement `data/models.json` ; scans Local et imports custom y écrivent via `JSONDocumentStore`. Les signatures de `known_models_catalog.json` servent de gabarits en lecture seule. Voir le contrat détaillé dans [SPECIFICATION01.md](SPECIFICATION01.md).
 
 ## 1. Vue d'Ensemble du Système
 
-**Jeremie AI Studio** est une plateforme de création multimédia assistée par IA structurée autour d'un backend local FastAPI ultra-léger (< 80 Mo de RAM) et d'une application monopage React (SPA) exposant un commutateur global **`[ Studio | Agents ]`**, un catalogue utilisateur cible (`data/models.json`, disponibilité hors-ligne à implémenter ; actuellement `GET /api/models` interroge le worker et peut retourner 503), et, dans l’architecture cible, trois moteurs d’exécution distincts (`api` indisponible actuellement) :
-1. **`Colab` (GPU & TPU distants orchestrés par le Backend)** : connexion directe au compte Google (OAuth2), provisionnement et tunnel gérés automatiquement par `ColabSessionOrchestrator` (zéro `ngrok` ou URL/secret manuel), détection matérielle réelle sur **GPU CUDA** (`torch.cuda.mem_get_info()` : T4 16 Go, L4 24 Go, A100 40/80 Go) comme sur **Google Cloud TPU** (`torch_xla` HBM : TPU v5e, v6e, v2-8) et cache mémoire multi-modèles LRU (`ModelSwapper`).
-2. **`Local` (GPU PC)** : exécute les modèles en arrière-plan via **ComfyUI en mode "Headless API"** (`127.0.0.1:8188`, mode hybride : connexion à une instance active ou lancement/arrêt en tâche de fond sans ouvrir son interface à nœuds).
-3. **`API` (Clés API)** : effectue des appels directs aux fournisseurs externes configurés par l'utilisateur.
+**Jeremie AI Studio** est une plateforme de création multimédia assistée par IA structurée autour d'un backend local FastAPI ultra-léger (< 80 Mo de RAM) et d'une application monopage React (SPA) exposant un commutateur global **`[ Studio | Agents ]`**, un catalogue utilisateur cible (`data/models.json`, disponibilité hors-ligne à implémenter ; actuellement `GET /api/models` interroge le worker local et peut retourner 503), et une exécution **100 % locale** :
+1. **`Local` (GPU PC)** : exécute les modèles sur la station via `app/local_worker/` (`:8190`), **ComfyUI en mode "Headless API"** (`127.0.0.1:8188`), **LatentSync v1.6** et **Bionic / LM Studio** (`:1235`). Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md) pour la répartition des poids.
+2. **`API` (Clés API — cible optionnelle non active)** : appels directs aux fournisseurs externes configurés par l'utilisateur si activés ultérieurement.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                                  MACHINE LOCALE (PC)                                   │
+│                          MACHINE LOCALE (STATION 100 % LOCALE)                         │
 │                                                                                        │
 │   ┌──────────────────────────────────┐          ┌──────────────────────────────────┐   │
 │   │        Frontend SPA React        │          │      Backend Local FastAPI       │   │
 │   │  (Vite 5, Tailwind v3, Radix UI) │  HTTP /  │   (Python 3.10+, Orchestrateur)  │   │
 │   │                                  │◄────────►│                                  │   │
-│   │  • Switch : [ Studio | Agents ]  │   SSE    │  • WorkerGateway (Colab/Local/API│   │
+│   │  • Switch : [ Studio | Agents ]  │   SSE    │  • WorkerGateway (local uniquement)│ │
 │   │  • 6 Pôles : Image, Video,       │          │  • LocalModelRegistry & LoRAs    │   │
 │   │    Audio, Lip sync,              │          │  • ComfyWorkflowCompiler         │   │
 │   │    Upscaling, 3D Gen             │          │  • Persistance JSON & Médias     │   │
 │   │  • Pilule LoRA & Filtre fichiers │          │                                  │   │
-│   └──────────────────────────────────┘          └───┬──────────────┬───────────┬───┘   │
-└─────────────────────────────────────────────────────┼──────────────┼───────────┼───────┘
-                                                      │              │           │
-                         ┌────────────────────────────┘              │           └────────────────────────┐
-                         ▼                                           ▼                                    ▼
-┌────────────────────────────────────────────────┐  ┌────────────────────────────────┐  ┌────────────────────────────────┐
-│       MOTEUR LOCAL (COMFYUI HEADLESS)          │  │     MOTEUR COLAB (TUNNEL)      │  │          MOTEUR API            │
-│                                                │  │                                │  │                                │
-│  • ComfyUI Headless API (127.0.0.1:8188)       │  │  • Serveur FastAPI (T4 16 Go)  │  │  • Appels directs fournisseurs │
-│    (Hybride : rattaché ou lancé en fond)       │  │  • Dynamic Model Swapper       │  │    via clés API utilisateur    │
-│  • Détection auto (/object_info) + Custom      │  │  • Pipelines Python Diffusers  │  │                                │
-│  • Exécution des workflows .api.json & LoRAs   │  │                                │  │                                │
-└────────────────────────────────────────────────┘  └────────────────────────────────┘  └────────────────────────────────┘
+│   └──────────────────────────────────┘          └───┬──────────────┬───────────────┘   │
+└─────────────────────────────────────────────────────┼──────────────┼───────────────────┘
+                                                      │              │
+                                       ┌──────────────┘              └────────────────────────┐
+                                       ▼                                                      ▼
+┌────────────────────────────────────────────────┐  ┌────────────────────────────────────────────────┐
+│       MOTEUR LOCAL (COMFYUI HEADLESS)          │  │    WORKER LOCAL (`app/local_worker/` :8190)    │
+│                                                │  │                                                │
+│  • ComfyUI Headless API (127.0.0.1:8188)       │  │  • Dynamic Model Swapper (RTX 5000 Ada 15 Go)  │
+│  • FLUX.2, LTX-2.5, Wan 2.2 S2V, ACE-Step 1.5  │  │  • LatentSync v1.6 (`~/tools/LatentSync`)      │
+│  • FlashVSR 1.1, 4x-UltraSharpV2, RIFE 4.26    │  │  • Proxy Bionic / LM Studio LLM (:1235)        │
+└────────────────────────────────────────────────┘  └────────────────────────────────────────────────┘
 ```
 
 ---
@@ -52,17 +50,16 @@ jeremie-ai-studio/
 │
 ├── app/                           # Backend local FastAPI
 │   ├── main.py                    # Point d'entrée de l'API locale et distribution SPA
-│   ├── config.py                  # Configuration globale (Colab, Local ComfyUI, API)
+│   ├── config.py                  # Configuration globale (Local Worker, ComfyUI, Bionic)
 │   ├── models/
 │   │   └── domain.py              # Modèles Pydantic v2 (Generation, LoraConfig, ModelSpec...)
 │   ├── api/                       # Routeurs HTTP & SSE
-│   │   ├── routes_config.py       # Bascule Colab / Local / API & processus ComfyUI
+│   │   ├── routes_config.py       # Configuration locale & processus ComfyUI
 │   │   ├── routes_models.py       # Scan des modèles connus, ajout de workflow custom & LoRAs
 │   │   ├── routes_generation.py   # Génération multimédia (6 pôles) + validation des fichiers
 │   │   └── routes_crud.py         # Générations, Favoris, Projets, Brand Kits
 │   ├── services/                  # Logique métier et orchestration
-│   │   ├── worker_gateway.py      # Routage selon executionMode (colab | local | api)
-│   │   ├── colab_orchestrator.py  # Connexion Google OAuth, allocation GPU/TPU (T4/L4/A100/TPU) & pont auto
+│   │   ├── worker_gateway.py      # Routage local vers `app/local_worker/` (`X-Worker-Secret`)
 │   │   ├── comfy_process.py       # Gestion hybride du processus ComfyUI Headless (:8188)
 │   │   ├── model_registry.py      # Catalogue utilisateur dynamique (data/models.json) + auto-scan
 │   │   ├── lora_registry.py       # Registre et import des LoRAs (baseModel, triggerWord, aperçu)
@@ -70,9 +67,12 @@ jeremie-ai-studio/
 │   │   ├── api_provider_client.py # Exécution directe via clés API externes
 │   │   ├── brand_compiler.py      # Compilation déterministe du Brand Kit
 │   │   └── task_orchestrator.py   # Cycle de vie des tâches, bus SSE et annulation
-│   ├── colab_worker/              # Serveur distant Google Colab (GPU CUDA & TPU XLA)
-│   │   ├── server.py              # Chargement dynamique de modèles (zéro liste codée en dur)
-│   │   └── model_swapper.py       # Cache mémoire multi-modèles LRU (GPU VRAM & TPU HBM torch_xla)
+│   ├── local_worker/              # Serveur d'inférence GPU local (`:8190`)
+│   │   ├── server.py              # Application FastAPI locale (`create_worker_app`)
+│   │   ├── catalog.py             # Détection dynamique des modèles locaux installés
+│   │   ├── comfyui_runner.py      # Orchestration des workflows ComfyUI
+│   │   ├── chat_proxy.py          # Proxy LLM vers Bionic / LM Studio (:1235)
+│   │   └── model_swapper.py       # Gestionnaire VRAM séquentiel (CUDA)
 │   └── storage/                   # Persistance atomique
 │       ├── json_store.py          # JSONDocumentStore (asyncio.Lock + .tmp + os.replace)
 │       └── media_store.py         # MediaFileStore (isolation storagePath et outputs/)
@@ -112,14 +112,14 @@ jeremie-ai-studio/
 
 ## 3. Flux de Données & Responsabilités
 
-### 3.1. Cycle de Génération Cible selon le Moteur Actif (`Colab` | `Local` | `API`)
-**État actuel Local** : les requêtes passent par `local.workerUrl` : `POST /infer`, `GET /tasks/{task_id}/status`, `POST /tasks/{task_id}/cancel`, `GET /files/{path}`. La liste ci-dessous décrit le flux cible, incluant les extensions LoRA, ComfyUI et API.
+### 3.1. Cycle de Génération Local (`local`)
+**État actuel Local** : les requêtes passent par `local.workerUrl` (`:8190`) avec l'en-tête `X-Worker-Secret` : `POST /infer`, `GET /tasks/{task_id}/status`, `POST /tasks/{task_id}/cancel`, `GET /files/{path}`.
 
-1. L’utilisateur choisit l'un des 6 onglets (`Image`, `Video`, `Audio`, `Lip sync`, `Upscaling`, `3D Gen`), sélectionne un modèle, active éventuellement un ou plusieurs **LoRAs** compatibles et dépose ses références (le Dock bloque tout fichier dont le type n'est pas accepté par le modèle).
+1. L’utilisateur choisit son mode (`Image`, `Video`, `Audio`, `Lip sync`, `Upscaling`, `3D Gen`), sélectionne un modèle local, active éventuellement un ou plusieurs **LoRAs** compatibles et dépose ses références.
 2. La requête JSON simple est envoyée à `POST /api/generate/media`.
-3. `WorkerGateway` achemine la tâche selon `executionMode` :
-   - **En mode `Colab`** : envoi au serveur Colab (`POST /infer`) qui charge le pipeline Python Diffusers via `ModelSwapper`.
-   - **Cible `Local` — intégration ComfyUI directe non implémentée** : `ComfyWorkflowCompiler` sélectionne le gabarit `.api.json` correspondant aux références fournies (noms canoniques listés dans `workflows/` ci-dessus et dans `SPECIFICATION01.md` §4.2.3), téléverse les fichiers de référence vers ComfyUI Headless (`POST /upload/image`), injecte les paramètres et les `triggerWord` des LoRAs, insère les nœuds `LoraLoader` en série avec leur poids (`0.8` par défaut ou valeur affinée), et soumet le graphe à `POST http://127.0.0.1:8188/prompt`.
-   - **En mode `API`** : `ApiProviderClient` appelle directement l'API externe configurée.
+3. `WorkerGateway` achemine la tâche vers le worker local (`http://127.0.0.1:8190/infer`) qui exécute :
+   - **Via ComfyUI Headless (`:8188`)** : `comfyui_runner.py` prépare le workflow API correspondant aux références fournies et soumet le graphe.
+   - **Via LatentSync v1.6** : `lipsync_runner.py` lance le pipeline de doublage labial dans `~/tools/LatentSync`.
+   - **Via Bionic / LM Studio (`:1235`)** : `chat_proxy.py` relaie les requêtes LLM en streaming.
 4. La progression est diffusée en direct via Server-Sent Events (`GET /api/tasks/{task_id}/status`).
 5. Dès l'achèvement, `MediaFileStore` enregistre le binaire dans le dossier résolu (`storagePath` du projet, `outputs/projects/<id>/` ou `outputs/YYYY-MM-DD/`) et `JSONDocumentStore` met à jour `data/generations.json`.

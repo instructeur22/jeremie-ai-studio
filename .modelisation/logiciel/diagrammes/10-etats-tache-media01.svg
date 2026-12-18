@@ -16,7 +16,7 @@
   <rect x="40" y="24" width="300" height="32" rx="0" fill="#E8F1F3" stroke="#126A78" stroke-width="1.5"/>
   <text x="50" y="46" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="#126A78">stm [State Machine] Generation</text>
   <text x="360" y="47" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="#17212B">10 · Cycle de vie asynchrone d'une tâche de génération (Tri-Mode)</text>
-  <text x="50" y="78" font-family="Arial, sans-serif" font-size="14" fill="#596875">Cycle de vie unifié de la classe métier Generation (Image, Vidéo, Audio, Lip-Sync, Upscale, 3D) · Exécution Colab / ComfyUI Local (:8188) / API, rapatriement et états stables persistés</text>
+  <text x="50" y="78" font-family="Arial, sans-serif" font-size="14" fill="#596875">Cycle de vie unifié de la classe métier Generation (Image, Vidéo, Audio, Lip-Sync, Upscale, 3D) · Exécution Worker Local (:8190) / ComfyUI (:8188), rapatriement et états stables persistés</text>
   <line x1="40" y1="96" x2="1940" y2="96" stroke="#D8E0E5" stroke-width="1.5"/>
 
   <!-- 1. Pseudo-état initial -->
@@ -38,7 +38,7 @@
   <text x="140" y="306" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">exit / enregistrerDebutTraitement()</text>
   <line x1="140" y1="318" x2="365" y2="318" stroke="#D8E0E5" stroke-width="1"/>
   <text x="140" y="335" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Mode local : compilation .api.json + POST /prompt</text>
-  <text x="140" y="350" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Mode colab/api : POST /infer ou endpoint REST</text>
+  <text x="140" y="350" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Mode local : POST /infer (X-Worker-Secret)</text>
 
   <!-- Transition EnAttente -> EnTraitementGPU -->
   <path d="M375 280 L485 280" fill="none" stroke="#405364" stroke-width="2" marker-end="url(#arrow)"/>
@@ -60,7 +60,7 @@
   <text x="495" y="324" font-family="Arial, sans-serif" font-size="11" fill="#596875">exit / fermerCanalProgression()</text>
   <line x1="495" y1="336" x2="750" y2="336" stroke="#D8E0E5" stroke-width="1"/>
   <text x="495" y="352" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#166534">Local : WebSocket ComfyUI /ws?clientId=...</text>
-  <text x="495" y="366" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Colab / API : Flux SSE ou polling asynchrone</text>
+  <text x="495" y="366" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Local : Flux SSE ou polling asynchrone</text>
 
   <!-- Transition EnTraitementGPU -> RapatriementEnCours -->
   <path d="M760 280 L880 280" fill="none" stroke="#405364" stroke-width="2" marker-end="url(#arrow)"/>
@@ -81,7 +81,7 @@
   <text x="890" y="306" font-family="Arial, sans-serif" font-size="11" fill="#596875">exit / validerTailleEtIntegrite()</text>
   <line x1="890" y1="320" x2="1150" y2="320" stroke="#D8E0E5" stroke-width="1"/>
   <text x="890" y="336" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#166534">Local : GET 127.0.0.1:8188/view?filename=...</text>
-  <text x="890" y="350" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Colab / API : Stream HTTPS (.png/.mp4/.wav/.glb)</text>
+  <text x="890" y="350" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Local : Flux HTTP (.png/.mp4/.wav/.glb)</text>
   <text x="890" y="364" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Empreinte RAM constante (chunks 64 Ko)</text>
 
   <!-- Transition RapatriementEnCours -> SauvegardeEnCours -->
@@ -205,7 +205,7 @@
   <rect x="40" y="810" width="1900" height="135" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5"/>
   <text x="60" y="835" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#1E293B">RÈGLES D'INGÉNIERIE DU CYCLE DE VIE DES TÂCHES ASYNCHRONES (JEREMIE AI STUDIO V01) :</text>
   <text x="60" y="860" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">
-    <tspan font-weight="700" fill="#126A78">1. Invariance du cycle de vie sur les 3 moteurs :</tspan> Qu'une tâche s'exécute sur Google Colab, sur ComfyUI Headless Local (127.0.0.1:8188) ou via une clé API externe, elle traverse exactement les mêmes états canoniques TaskStatus.
+    <tspan font-weight="700" fill="#126A78">1. Invariance du cycle de vie sur les 3 moteurs :</tspan> Qu'une tâche s'exécute sur Worker Local, sur ComfyUI Headless Local (127.0.0.1:8188) ou via une clé API externe, elle traverse exactement les mêmes états canoniques TaskStatus.
   </text>
   <text x="60" y="882" font-family="Arial, sans-serif" font-size="11.5" fill="#334155">
     <tspan font-weight="700" fill="#166534">2. Pont de progression et d'interruption ComfyUI :</tspan> En mode Local, EnTraitementGPU traduit les trames WebSocket (/ws) en événements SSE normalisés, et l'action annuler() invoque POST /interrupt sur le démon local.

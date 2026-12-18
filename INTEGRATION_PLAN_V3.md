@@ -9,7 +9,7 @@ Ce document formalise la feuille de route technique, la cartographie réseau dé
 ### 1.1 Verdict de Faisabilité : **OUI, 100 % FAISABLE**
 L'intégration totale des deux environnements est non seulement possible, mais crée une synergie technique optimale :
 1. **Mini Design** apporte la station de travail de conception de pointe : canevas infini WebGPU/2D, orchestrateur multi-agents Hilo (Leader, Planner, Coder), gestion de projet par base locale SQLite (`.hilo/index.sqlite` 46 tables), éditeur de timeline vidéo et protocoles de composition visuelle.
-2. **Jeremie AI Studio** apporte le moteur d'exécution et d'inférence multimédia haute performance : passerelle de génération 6 pôles (Image, Vidéo, Audio, Lip-sync, Upscaling, 3D Mesh), orchestration automatique de sessions GPU/TPU distantes sur Google Colab (sans clé payante), contrôle local ComfyUI Headless (`:8188`), gestion des adaptateurs LoRA (toggle 1-clic, curseurs repliables) et proxy LLM OpenAI standardisé (`/v1/chat/completions`).
+2. **Jeremie AI Studio** apporte le moteur d'exécution et d'inférence multimédia haute performance **100 % local** : passerelle de génération 6 pôles (Image, Vidéo, Audio, Lip-sync, Upscaling, 3D Mesh), worker local `app/local_worker/` (`:8190`), contrôle local ComfyUI Headless (`:8188`), gestion des adaptateurs LoRA (toggle 1-clic, curseurs repliables) et proxy LLM OpenAI standardisé (`/v1/chat/completions`) vers Bionic / LM Studio (`:1235`).
 
 ### 1.2 Topologie d'Exécution Cible & Cartographie des Ports
 
@@ -37,7 +37,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 │                       ▼                                                ▼ (HTTP/JSON-RPC :51491)│
 │  ┌──────────────────────────────────────────┐         HTTP/SSE         ┌────────────────────────────┐  │
 │  │      Backend FastAPI (:8000)             │◄─────────────────────────┤   Gateway NestJS (:51491)  │  │
-│  │  • WorkerGateway & ColabOrchestrator     │   IInferenceService      │ • WorkspaceGuard / Validator    │  │
+│  │  • WorkerGateway (Local :8190)           │   IInferenceService      │ • WorkspaceGuard / Validator    │  │
 │  │  • ComfyWorkflowCompiler & LoRA loaders  │   (Délégation LLM &      │   Client Auth séparé :45899  │  │
 │  │  • ModelSwapperLRU (Cache VRAM/HBM)      │    Médias 6 Pôles)       │ • SQLiteRepository (46 tab)│  │
 │  │  • OpenAIProxy (/v1/chat/completions)    │                          │ • ContractEngine (canvas-  │  │
@@ -52,11 +52,11 @@ L'intégration totale des deux environnements est non seulement possible, mais c
          ┌──────────────┴──────────────┐
          ▼ «communicationPath»         ▼ «communicationPath»
 ┌─────────────────────────────────┐ ┌─────────────────────────────────┐
-│ Worker Distant Google Colab VM  │ │ Moteur Local ComfyUI API        │
-│ • PyTorch 2.4 / Torch-XLA       │ │ • Port Local :8188              │
-│ • GPU T4 / L4 / A100            │ │ • Exécution silencieuse headless│
-│ • TPU Google v5e / v6e          │ │ • Compilation .api.json         │
-│ • Tunnel TLS Public Automatique │ │ • Chaînage de LoRA Loaders      │
+│ Worker Local (`app/local_worker`)│ │ Moteur Local ComfyUI API        │
+│ • Port Local :8190              │ │ • Port Local :8188              │
+│ • RTX 5000 Ada (15 352 MiB)     │ │ • Exécution silencieuse headless│
+│ • LatentSync v1.6 & RIFE 4.26   │ │ • Compilation .api.json         │
+│ • Proxy Bionic LLM (:1235)      │ │ • Chaînage de LoRA Loaders      │
 └─────────────────────────────────┘ └─────────────────────────────────┘
 ```
 
@@ -73,7 +73,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 | **`:51491`** | HTTP / JSON-RPC | Workbench & Electron Main | Gateway NestJS Mini Design | Runtime des agents Hilo, supervision SQLite, middleware `WorkspaceGuard`, moteur de contrats et outils MCP. |
 | **`:45899`** | HTTP / Auth Sécurisée | Electron Main & Scripts | Auth NestJS, processus séparé supervisé par Electron | Validation du jeton `mini-design-local-token` et distribution des variables d'environnement. |
 | **`:8188`** | HTTP / WebSocket | FastAPI Backend Local | ComfyUI Headless Local | Moteur local optionnel pour génération sur GPU physique disponible. |
-| **Distant :8000** | HTTPS / WSS (Tunnel TLS) | FastAPI Backend Local | Worker Distant Colab | Acheminement chiffré des prompts et streaming des artefacts binaires lourds. |
+| **`:8190`** | HTTP (`X-Worker-Secret`) | FastAPI Backend Local | Worker GPU Local (`app/local_worker/`) | Orchestration locale des inférences, éviction VRAM et proxy Bionic (`:1235`). |
 
 ---
 
@@ -86,7 +86,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 ## 3. Feuille de Route en 5 Phases d'Ingénierie Détaillée
 
 ### Phase 1 : Packaging Electron & Superviseur de Processus (`ElectronProcessOrchestrator`)
-- **Objectif** : Transformer `colab-ai-studio` en conteneur desktop Electron supervisant les sous-processus locaux sans collision ni processus orphelins.
+- **Objectif** : Transformer `jeremie-ai-studio` en conteneur desktop Electron supervisant les sous-processus locaux sans collision ni processus orphelins.
 - **Tâches d'ingénierie** :
   1. Initialisation d'Electron 28+ dans la racine du projet avec support TypeScript strict.
   2. Implémentation de `electron/main.ts` :
@@ -173,9 +173,8 @@ L'intégration totale des deux environnements est non seulement possible, mais c
      - Détection des capacités graphiques au montage du canevas.
      - Bascule automatique vers le moteur `Canvas2DFallback` si WebGPU n'est pas supporté par le pilote Intel HD Graphics 520, préservant 60 fps sur le manipulateur de calques.
   3. Déport systématique des calculs lourds :
-     - Modèles de diffusion vidéo et 3D strictement exécutés sur Google Colab ou ComfyUI Headless, interdisant tout chargement local saturant les cœurs CPU i7.
-- **Critère de validation (DoD)** :
-  - Parcours complet d'une session de création (Prompt Studio $\rightarrow$ LoRA $\rightarrow$ Génération Colab $\rightarrow$ Bascule Agents $\rightarrow$ Rendu Canevas) avec fluidité constante et température CPU maîtrisée.
+     - Modèles de diffusion vidéo et 3D strictement exécutés sur le worker GPU local (`:8190`) ou ComfyUI Headless (`:8188`), avec éviction séquentielle VRAM.
+  - Parcours complet d'une session de création (Prompt Studio → LoRA → Génération locale → Bascule Agents → Rendu Canevas) avec fluidité constante et température CPU maîtrisée.
 
 ---
 
@@ -185,7 +184,7 @@ L'intégration totale des deux environnements est non seulement possible, mais c
 | :--- | :---: | :---: | :--- |
 | **Incompatibilité build Vite sur les 1,3M lignes Mini Design** | Critique | Haute | **Architecture Electron Multi-View (BrowserView)** : le runtime pré-packagé s'exécute dans son environnement naturel sans tentative de re-bundle destructif. |
 | **Collision de ports réseau locaux** | Modéré | Faible | Détection au boot, réservation du port et publication de toute attribution de secours dans `runtimeEndpoints`. Electron, BrowserViews, sondes de santé et clients FastAPI/LLM consomment cette même configuration avant de se connecter ; aucun consommateur ne conserve le port initial. |
-| **Saturation mémoire RAM sur l'hôte (16 Go)** | Élevé | Moyenne | Déport obligatoire de l'inférence lourde sur Colab Cloud (GPU T4/A100) ; FastAPI reste bridé à moins de 80 Mo de RAM. |
+| **Saturation VRAM GPU local (15 352 MiB)** | Élevé | Moyenne | Éviction séquentielle VRAM via `ModelSwapper` local (`del active_pipeline`, `gc.collect()`, `torch.cuda.empty_cache()`) ; FastAPI reste bridé à moins de 80 Mo de RAM. |
 | **Conflits d'accès concurrent à SQLite** | Faible | Faible | Mode WAL (*Write-Ahead Logging*) activé sur `.hilo/index.sqlite` ; la Gateway NestJS centralise l'accès en écriture exclusive. |
 | **Crash pilote WebGPU sur GPU Intel HD 520** | Modéré | Moyenne | Maintien du composant `Canvas2DFallback` avec détection automatique du contexte `navigator.gpu`. |
 
