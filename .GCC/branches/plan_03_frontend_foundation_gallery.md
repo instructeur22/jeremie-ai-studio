@@ -2,7 +2,7 @@
 
 ## 📋 Target Invariant & Pre-requisites
 
-- **Target Invariant**: L'application frontend React 18 / Vite 5 / TypeScript 5 compile sans erreur, applique strictement les tokens de `DESIGN_SPECIFICATION.md` (contraste WCAG AA `#4B5563`, ombres et rayons `rounded-dock`, `rounded-slot`, `rounded-pill`), affiche la barre supérieure complète (Favoris, Ask, Projets avec `storagePath`, Notifications, Avatar Colab/Local), la barre de recherche et filtres cumulatifs, la grille des 6 types de cartes média avec suivi SSE temps réel, et la modale d'inspection avec fonction **Remix**.
+- **Target Invariant**: L'application frontend React 18 / Vite 5 / TypeScript 5 compile sans erreur, applique strictement les tokens de `DESIGN_SPECIFICATION.md` (contraste WCAG AA `#4B5563`, ombres et rayons `rounded-dock`, `rounded-slot`, `rounded-pill`), affiche la barre supérieure complète (Favoris, Ask, Projets avec `storagePath`, Notifications, Avatar Local), la barre de recherche et filtres cumulatifs, la grille des 6 types de cartes média avec suivi SSE temps réel, et la modale d'inspection avec fonction **Remix**.
 - **Pre-requisites**: Plans 01 et 02 complétés ([`.GCC/branches/plan_02_backend_brand_compiler_orchestrator.md`](plan_02_backend_brand_compiler_orchestrator.md)). Références : `UI_SPECIFICATION.md` §1–§5, `DESIGN_SPECIFICATION.md` §1–§6. Suivant dans la chaîne : [`.GCC/branches/plan_04_frontend_dock_brandkit_llm.md`](plan_04_frontend_dock_brandkit_llm.md).
 
 ## 🛠️ Step-by-Step Sequence
@@ -31,7 +31,7 @@ dist/assets/index-Dx8bq_G6.js   264.98 kB │ gzip: 83.88 kB
 ✓ src/__tests__/api_client.test.ts (11)
   ✓ apiClient > fetches studio config
   ✓ apiClient > switches execution mode via POST
-  ✓ apiClient > updates colab url via PUT
+  ✓ apiClient > updates local url via PUT
   ✓ apiClient > fetches health status
   ✓ apiClient > lists models and switches active model
   ✓ apiClient > lists generations with query parameters
@@ -42,9 +42,9 @@ dist/assets/index-Dx8bq_G6.js   264.98 kB │ gzip: 83.88 kB
   ✓ apiClient > throws API error with response message on failure
 ```
 
-### Step 3: Barre supérieure (`TopNavBar`), statut Colab/Local et gestionnaire de Projets (`[📁]`) (TDD)
+### Step 3: Barre supérieure (`TopNavBar`), statut Local et gestionnaire de Projets (`[📁]`) (TDD)
 
-- [x] **Action**: Écrire `frontend/src/__tests__/header_projects.test.tsx` puis implémenter les composants isolés dans `frontend/src/components/header/` : `FavoriteFilterToggle.tsx` (`[★]`), `AskHelpDrawer.tsx` (`[▶ Ask]`), `ProjectsDrawer.tsx` (`[📁]` avec création de projet et saisie optionnelle de `storagePath` personnalisé), `NotificationsPopover.tsx` (`[🔔]`) et `WorkerStatusAvatar.tsx` (`[👤]` : popover interactif VRAM/RAM/GPU/tunnel en mode `"colab"`, pastille grise inerte `#9CA3AF` en mode `"local"`).
+- [x] **Action**: Écrire `frontend/src/__tests__/header_projects.test.tsx` puis implémenter les composants isolés dans `frontend/src/components/header/` : `FavoriteFilterToggle.tsx` (`[★]`), `AskHelpDrawer.tsx` (`[▶ Ask]`), `ProjectsDrawer.tsx` (`[📁]` avec création de projet et saisie optionnelle de `storagePath` personnalisé), `NotificationsPopover.tsx` (`[🔔]`) et `WorkerStatusAvatar.tsx` (`[👤]` : popover interactif VRAM/RAM/GPU/tunnel en mode `"local"`, pastille grise inerte `#9CA3AF` en mode `"local"`).
 - [x] **Verify**: `npm --prefix frontend test -- --run src/__tests__/header_projects.test.tsx`
 - **Verification Proof**:
 

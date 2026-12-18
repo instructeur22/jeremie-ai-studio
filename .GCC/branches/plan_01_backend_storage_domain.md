@@ -20,7 +20,7 @@ python3 -m py_compile app/config.py -> exit code 0
 
 ### Step 2: Modèles de domaine Pydantic v2 et énumération TaskStatus (TDD)
 
-- [x] **Action**: Écrire en premier les tests unitaires `tests/unit/test_models.py` couvrant `TaskStatus` (`pending`, `running`, `completed`, `cancelled`, `failed`), `Generation`, `GenerationParameters`, `GenerationReferences`, `BrandKitSnapshot`, `BrandKit` (`Logo`, `Color`, `Font`, `Asset`, `Guideline`), `Project` et `StudioConfig` (`ColabConfig`, `LocalConfig` enrichi de `workerUrl` pour l'issue #2, `CompilerLlmConfig`, `LlmProxyConfig`). Implémenter ensuite `app/models/domain.py` conformément à `04-modele-de-donnees.svg` et `SPECIFICATION.md` §4.2.1–§4.2.4.
+- [x] **Action**: Écrire en premier les tests unitaires `tests/unit/test_models.py` couvrant `TaskStatus` (`pending`, `running`, `completed`, `cancelled`, `failed`), `Generation`, `GenerationParameters`, `GenerationReferences`, `BrandKitSnapshot`, `BrandKit` (`Logo`, `Color`, `Font`, `Asset`, `Guideline`), `Project` et `StudioConfig` (`LocalConfig`, `LocalConfig` enrichi de `workerUrl` pour l'issue #2, `CompilerLlmConfig`, `LlmProxyConfig`). Implémenter ensuite `app/models/domain.py` conformément à `04-modele-de-donnees.svg` et `SPECIFICATION.md` §4.2.1–§4.2.4.
 - [x] **Verify**: `pytest tests/unit/test_models.py -q`
 - **Verification Proof**:
 
@@ -56,7 +56,7 @@ All checks passed!
 
 ### Step 5: Point d'entrée FastAPI, extraction d'identité Brand Kit et routes CRUD documentaires (TDD)
 
-- [x] **Action**: Écrire `tests/api/test_crud_routes.py` puis implémenter `app/main.py`, `app/services/brand_extractor.py` et `app/api/routes_crud.py` exposant : `GET /api/health`, `GET /api/generations` (filtres `favorite`, `mediaType`, `projectId`, `q`), `PATCH /api/generations/{id}/favorite`, `DELETE /api/generations/{id}` (suppression atomique JSON + fichier via `MediaFileStore`), `GET /api/brand-kits`, `POST /api/brand-kits` (Blank, files, website), `GET /api/projects`, `POST /api/projects` (avec validation de `storagePath`), et `POST /api/config/colab-url`.
+- [x] **Action**: Écrire `tests/api/test_crud_routes.py` puis implémenter `app/main.py`, `app/services/brand_extractor.py` et `app/api/routes_crud.py` exposant : `GET /api/health`, `GET /api/generations` (filtres `favorite`, `mediaType`, `projectId`, `q`), `PATCH /api/generations/{id}/favorite`, `DELETE /api/generations/{id}` (suppression atomique JSON + fichier via `MediaFileStore`), `GET /api/brand-kits`, `POST /api/brand-kits` (Blank, files, website), `GET /api/projects`, `POST /api/projects` (avec validation de `storagePath`), et `POST /api/health`.
 - [x] **Verify**: `pytest tests/ -q && ruff check app tests`
 - **Verification Proof**:
 

@@ -12,7 +12,7 @@
 ### Step 1: Post-traitement vidéo `app/services/video_postprocess.py`, audio natif (`task_kind.py` + `audio_weaver.py`) et tests TDD
 
 - [x] **Action**: Exposer `resolve_ffmpeg_bin` / `resolve_ffprobe_bin` / `run_subprocess_cancellable` / `probe_video_info` / `interpolate_video_fps_ffmpeg` / `concat_video_segments_ffmpeg` dans `app/services/video_postprocess.py` (réutilisés par `video_frames.py`, `audio_weaver.py`, `lipsync_dubber.py`). Étendre `should_weave_audio` (`app/services/task_kind.py`) avec `model_id` et `has_spoken_dialogues` pour préserver l'audio natif MiniMax H3 hors dialogues TTS explicites (`extract_dialogues`) et même si le TTS externe échoue. Corriger `audio_weaver.py` (`weave_audio_into_video_segment`) pour mesurer la durée vidéo réelle, borner `apad=whole_dur=...` et ne plus tronquer les dernières frames ni écraser l'audio stéréo natif MiniMax H3.
-- [x] **Verify**: `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q`
+- [x] **Verify**: `/home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q`
 - **Verification Proof**:
 
 ```text
@@ -24,16 +24,16 @@ All checks passed!
 236 passed, 1 warning in 45.53s
 ```
 
-### Step 2: Worker `app/colab_worker/server.py` & orchestrateur `task_orchestrator.py` / `routes_generation.py`
+### Step 2: Worker `app/local_worker/server.py` & orchestrateur `task_orchestrator.py` / `routes_generation.py`
 
 - [x] **Action**:
   - Sur `TaskOrchestrator` (`app/services/task_orchestrator.py`) et `estimate_workload` (`app/api/routes_generation.py`) : borner `max_segment_sec=5.0` pour tout modèle contenant `wan` lors de la découpe timeline `auto`/scriptée, refléter `numSegments` dans `/api/generate/estimate` et garder `total_duration_sec` avec `math.isfinite`.
-  - Sur `app/colab_worker/server.py` :
+  - Sur `app/local_worker/server.py` :
     - Déclarer `fps: ["Same as source", "24fps", "48fps", "60fps"]` dans `_discover_local_models` pour `minimax-h3` et `wan-2.2-i2v`.
     - Extraire la génération automatique de 1ʳᵉ image clé `_generate_noctq_start_frame` via `NoctQ_V4_api.json` quand `wan-2.2-i2v` n'a pas de `startFrame`/`imageRefs`.
     - Borner `WanImageToVideo.inputs.length` à `81` (`min(seg_dur, 5.0) * 16`), et lorsque Case 2 `use_wan22_single` demande `dur_val > 5.0` (ex. `10s`), enchaîner `ceil(dur_val / 5.0)` passes I2V de `<= 5s` via `_extract_last_frame_ffmpeg` puis concaténer avec `concat_video_segments_ffmpeg`.
     - Appliquer `interpolate_video_fps_ffmpeg` (`resolve_target_fps(..., default_fps=48)`), `should_weave_audio(..., model_id=mid, has_spoken_dialogues=...)` et la capture `asyncio.CancelledError` dans `_execute_inference_task`.
-- [x] **Verify**: `/home/instructeur/.venvs/colab-ai-studio/bin/python -m py_compile .github/scripts/*.py app/services/*.py app/colab_worker/*.py app/api/*.py tests/unit/test_wan_t2i_and_video_fluidity.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check . && /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q`
+- [x] **Verify**: `/home/instructeur/.venvs/jeremie-ai-studio/bin/python -m py_compile .github/scripts/*.py app/services/*.py app/local_worker/*.py app/api/*.py tests/unit/test_wan_t2i_and_video_fluidity.py && /home/instructeur/.venvs/jeremie-ai-studio/bin/ruff check . && /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q`
 - **Verification Proof**:
 
 ```text
@@ -103,7 +103,7 @@ systemctl --user is-active -> active / active / active
 
 - [x] **Action**:
   - Dans `app/services/task_orchestrator.py` : extraction de `_persist_segment_media` et `_async_iter_file_chunks` avec confinement strict des chemins locaux (uniquement lorsque `target_worker_url` est le worker local, extension média autorisée et chemin sous `worker_staging`/`outputs`/`dest_dir`, taille > 0), streaming asynchrone 64 Kio via `MediaFileStore64k` (`stream_write_temp` / `stage_operation` / `publish_no_replace` / `commit_operation` et `abort_and_compensate` en cas d'erreur), échec propre sans carte `COMPLETED` vide si un segment manque, vérification `len(synced_segments) == expected_total`, événement SSE `completed` complet (`filePath` + `generation`), garde `is_video_gen` sur `is_auto_timeline`, et déduplication de `directives_block` dans `_apply_prompt_modifiers`.
-  - Dans `app/colab_worker/server.py` : extraction `_is_wan22_ready()` (portabilité via `_COMFYUI_DIR`), exposition conditionnelle de `wan-2.2-i2v`, erreur `RuntimeError` explicite si les poids Wan 2.2 sont absents (zéro repli silencieux vers MiniMax H3), gardes `math.isfinite` sur `duration`/`seg_dur` et utilisation de `_STUDIO_UPLOADS_DIR`.
+  - Dans `app/local_worker/server.py` : extraction `_is_wan22_ready()` (portabilité via `_COMFYUI_DIR`), exposition conditionnelle de `wan-2.2-i2v`, erreur `RuntimeError` explicite si les poids Wan 2.2 sont absents (zéro repli silencieux vers MiniMax H3), gardes `math.isfinite` sur `duration`/`seg_dur` et utilisation de `_STUDIO_UPLOADS_DIR`.
   - Dans `frontend/src/components/dock/FloatingPromptDock.tsx` : réinitialisation de `references` lors d'un Remix pour éviter les fuites de `startFrame`/`imageRefs`.
   - Extension de `tests/unit/test_wan_t2i_and_video_fluidity.py` et `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`.
 

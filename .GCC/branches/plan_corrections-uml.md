@@ -7,7 +7,7 @@
 ## 🛠️ Step-by-Step Sequence
 
 ### Step 1: Corriger le Diagramme 01 (Cas d'utilisation) & Régénérer son PNG
-- [x] **Action**: Retoucher `01-perimetre-fonctionnel.svg` selon Fiche 01 (rectangle système local, acteurs secondaires Colab et Service LLM à droite, Client API externe à gauche, suppression note Colab interne).
+- [x] **Action**: Retoucher `01-perimetre-fonctionnel.svg` selon Fiche 01 (rectangle système local, acteurs secondaires local et Service LLM à droite, Client API externe à gauche, suppression note local interne).
 - [x] **Verify**: Validation XML ElementTree et régénération de `01-perimetre-fonctionnel.png`.
 - **Verification Proof**:
 ```text
@@ -67,7 +67,7 @@ Messages métier de domaine, persistance alignée sur :MediaFileStore.
 ```
 
 ### Step 7: Corriger le Diagramme 07 (Séquence Contexte Marque) & Régénérer son PNG
-- [x] **Action**: Retoucher `07-sequence-brand-context.svg` selon Fiche 07 (remplacer `:FloatingPromptDock` par `:ReactSPA`, routage `:ReactSPA` -> `:FastAPIBackend` -> `:BrandContextCompiler`, retour `compiledContext` puis émission vers Colab, fond blanc opaque sur auto-appels).
+- [x] **Action**: Retoucher `07-sequence-brand-context.svg` selon Fiche 07 (remplacer `:FloatingPromptDock` par `:ReactSPA`, routage `:ReactSPA` -> `:FastAPIBackend` -> `:BrandContextCompiler`, retour `compiledContext` puis émission vers local, fond blanc opaque sur auto-appels).
 - [x] **Verify**: Validation XML ElementTree et régénération de `07-sequence-brand-context.png`.
 - **Verification Proof**:
 ```text

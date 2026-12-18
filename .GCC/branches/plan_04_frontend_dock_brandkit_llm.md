@@ -3,7 +3,7 @@
 ## 📋 Target Invariant & Pre-requisites
 
 - **Target Invariant**: Le `FloatingPromptDock` implémente une modularité atomique stricte (1 fichier composant par responsabilité, 0 écran codé en dur par modèle) pilotée par le schéma `capabilities` du modèle actif (`09-etats-dock-adaptatif.svg`), garantit la règle de subsomption obligatoire du conditionnement vidéo (*Ingredient Mode* + *Frame Chaining*), gère les durées `range` et `discrete`, intègre le système complet Brand Kit (popover, Hover Card, chip atomique `[@NomDuKit]`, modale de création 3 sources et volet d'inspection à 8 sections), et bascule sans perte de contexte vers le 5ᵉ onglet `LLM` avec chat streaming SSE et bandeau d'API OpenAI.
-- **Pre-requisites**: Plan 03 complété ([`.GCC/branches/plan_03_frontend_foundation_gallery.md`](plan_03_frontend_foundation_gallery.md)). Références : `UI_SPECIFICATION.md` §6–§8, `SPECIFICATION.md` §3.1–§3.2, diagramme `09-etats-dock-adaptatif.svg`. Suivant dans la chaîne : [`.GCC/branches/plan_05_colab_worker_e2e.md`](plan_05_colab_worker_e2e.md).
+- **Pre-requisites**: Plan 03 complété ([`.GCC/branches/plan_03_frontend_foundation_gallery.md`](plan_03_frontend_foundation_gallery.md)). Références : `UI_SPECIFICATION.md` §6–§8, `SPECIFICATION.md` §3.1–§3.2, diagramme `09-etats-dock-adaptatif.svg`. Suivant dans la chaîne : [`.GCC/branches/plan_05_local_worker_e2e.md`](plan_05_local_worker_e2e.md).
 
 ## 🛠️ Step-by-Step Sequence
 

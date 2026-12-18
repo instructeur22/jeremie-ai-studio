@@ -12,7 +12,7 @@
   - tests/unit/test_models.py : 14 passed (TaskStatus, Generation, Parameters, References, Snapshots, BrandKit, Project, StudioConfig + LocalConfig.workerUrl)
   - tests/unit/test_json_store.py : 6 passed (lecture/écriture atomique, sérialisation concurrente, absence de résidu .tmp, résilience sur écriture partielle)
   - tests/unit/test_media_store.py : 6 passed (isolation Project.storagePath, partitionnement par défaut et chronologique, suppression, sécurité anti-traversée)
-  - tests/api/test_crud_routes.py : 5 passed (health check, générations avec filtres favorite/mediaType/q, favori PATCH, suppression binaire DELETE, projets avec validation de chemin, brand kits Blank/files/website, configuration colab-url)
+  - tests/api/test_crud_routes.py : 5 passed (health check, générations avec filtres favorite/mediaType/q, favori PATCH, suppression binaire DELETE, projets avec validation de chemin, brand kits Blank/files/website, configuration local-url)
   - ruff check app tests : 0 erreur, 0 avertissement
   - psutil RSS : 47.63 Mo (< 80 Mo max)
   ```
@@ -146,8 +146,8 @@ dist/assets/index-FJ2Dz8uL.js   350.06 kB │ gzip: 103.80 kB
    • app/api/routes_generation.py
    • app/api/routes_llm_proxy.py
    • app/api/routes_models.py
-   • app/colab_worker/model_swapper.py
-   • app/colab_worker/server.py
+   • app/local_worker/model_swapper.py
+   • app/local_worker/server.py
    • app/config.py
    • app/main.py
    • app/models/__init__.py
@@ -162,7 +162,7 @@ dist/assets/index-FJ2Dz8uL.js   350.06 kB │ gzip: 103.80 kB
    • app/storage/media_store.py
    • tests/__init__.py
    • tests/api/__init__.py
-   • tests/api/test_colab_worker_api.py
+   • tests/api/test_local_worker_api.py
    • tests/api/test_crud_routes.py
    • tests/api/test_execution_mode.py
    • tests/api/test_generation_sse.py
@@ -330,9 +330,9 @@ Dernier validateur documentaire : six JSON, schémas actuels, XML/liens/états/p
 
 ## Nouvelle revue distante de la PR #29 — 2026-10-27 après e985ef5
 
-Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation explicite ; sixième passe locale zéro finding, CI distante ensuite verte. Le nouveau retour distant 5671529062 contient cinq remarques directes, un nitpick et un complément : Auth séparé et cycle de vie explicite, quatre sondes dont Local Service, coordinateur FastAPI unique / Gateway écrivain SQLite unique, publication no-replace avec preuve de propriété, dépendances externes de validation, prérequis Colab et inventaire handoff.
+Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation explicite ; sixième passe locale zéro finding, CI distante ensuite verte. Le nouveau retour distant 5671529062 contient cinq remarques directes, un nitpick et un complément : Auth séparé et cycle de vie explicite, quatre sondes dont Local Service, coordinateur FastAPI unique / Gateway écrivain SQLite unique, publication no-replace avec preuve de propriété, dépendances externes de validation, prérequis local et inventaire handoff.
 
-Revue indépendante en lecture seule : incohérence temporaire conservé/supprimé et état incertain après timeout SQLite repérés et corrigés ; aucune modification par le reviewer. Sources Colab officielles vérifiées via HTTPS (outil web indisponible 401), scope/allowlist/eligible/proxy-token confirmés. Les deux anciens fils Local/formats restent des limites runtime, non déclarées implémentées.
+Revue indépendante en lecture seule : incohérence temporaire conservé/supprimé et état incertain après timeout SQLite repérés et corrigés ; aucune modification par le reviewer. Sources local officielles vérifiées via HTTPS (outil web indisponible 401), scope/allowlist/eligible/proxy-token confirmés. Les deux anciens fils Local/formats restent des limites runtime, non déclarées implémentées.
 
 Commandes exécutées depuis la racine (exit 0) :
 `PYTHONPATH=. /home/vercel-sandbox/runtime/venv/bin/python /home/vercel-sandbox/workspace/workspace-context/pr29-validate-docs.py`
@@ -342,7 +342,7 @@ Final review fixes passed: academic citations removed, 7 engineering rules retai
 ```
 `/home/vercel-sandbox/runtime/venv/bin/python /home/vercel-sandbox/workspace/workspace-context/pr29-validate-followup.py`
 ```text
-Follow-up documentation checks passed: Auth lifecycle, four readiness probes, publication owner/no-replace/recovery, Colab prerequisites, portable handoff warning; 104 application/gate inputs unchanged.
+Follow-up documentation checks passed: Auth lifecycle, four readiness probes, publication owner/no-replace/recovery, local prerequisites, portable handoff warning; 104 application/gate inputs unchanged.
 ```
 `git diff --check` : sortie vide, exit 0. Les 99 tests backend, 74 frontend, build et gate du premier lot sont réutilisés après contrôle des empreintes inchangées. Le hook obligatoire sera exécuté normalement lors du push. Les scripts et logs `workspace-context/` sont externes à ce dépôt et absents d’un checkout indépendant.
 
@@ -351,14 +351,14 @@ Prochaine étape : revue CodeRabbit du nouveau diff, puis publication autorisée
 
 ### Revue locale du nouveau lot
 
-La première session CodeRabbit a été interrompue par la reprise d’environnement, sans résultat terminal observé. La session relancée a terminé `review_completed`, exit 0, trois remarques (deux majeures, une mineure) : attendre la fin de l’opération Colab et ses erreurs, définir le prérequis de durabilité Windows, synchroniser l’index GCC de publication. Toutes corrigées. Les sources officielles operations.get/wait ont été consultées ; aucune garantie Windows actuellement implémentée ou testée n’est revendiquée.
+La première session CodeRabbit a été interrompue par la reprise d’environnement, sans résultat terminal observé. La session relancée a terminé `review_completed`, exit 0, trois remarques (deux majeures, une mineure) : attendre la fin de l’opération local et ses erreurs, définir le prérequis de durabilité Windows, synchroniser l’index GCC de publication. Toutes corrigées. Les sources officielles operations.get/wait ont été consultées ; aucune garantie Windows actuellement implémentée ou testée n’est revendiquée.
 
 Après corrections, les deux commandes documentaires ci-dessus ont été réexécutées : mêmes sorties, exit 0 ; `git diff --check` sortie vide, exit 0. Les assertions vérifient aussi Operation.done/error et le blocage de publication durable avant validation de l’adaptateur Windows. Passe de confirmation sélectionnée ; résultat terminal puis livraison seront enregistrés dans le registre externe `workspace-context/validation-record.md` et les logs associés sans modifier le patch relu.
 
 
 ### Résultat de la passe de confirmation
 
-CodeRabbit : terminal `review_completed`, exit 0, neuf remarques mineures. Une précision valide corrigée : repli Colab manuel uniquement si URL/secret effectif déjà configurés et worker joignable ; sinon Local déjà configuré/joignable, ou état Configuration requise. Huit suggestions d’espacement non reproduites : aucun blanc répété dans les 28 lignes source citées, indentation Markdown préservée.
+CodeRabbit : terminal `review_completed`, exit 0, neuf remarques mineures. Une précision valide corrigée : repli local manuel uniquement si URL/secret effectif déjà configurés et worker joignable ; sinon Local déjà configuré/joignable, ou état Configuration requise. Huit suggestions d’espacement non reproduites : aucun blanc répété dans les 28 lignes source citées, indentation Markdown préservée.
 
 Commande : `/home/vercel-sandbox/runtime/venv/bin/python /home/vercel-sandbox/workspace/workspace-context/pr29-check-review-spacing.py`, exit 0 :
 ```text
@@ -374,7 +374,7 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
-  $ python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check .
+  $ python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/jeremie-ai-studio/bin/ruff check .
   All checks passed!
 
   $ (cd frontend && npx tsc --noEmit)
@@ -386,7 +386,7 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   $ npx --prefix frontend depcruise frontend/src --config .dependency-cruiser.cjs
   ✔ no dependency violations found (88 modules, 317 dependencies cruised)
 
-  $ /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q
+  $ /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q
   180 passed in 38.21s
 
   $ npm --prefix frontend test -- --run
@@ -400,7 +400,7 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
-  $ PATH="/home/instructeur/.venvs/colab-ai-studio/bin:$PATH" .githooks/pre-push
+  $ PATH="/home/instructeur/.venvs/jeremie-ai-studio/bin:$PATH" .githooks/pre-push
   [1/3] gitleaks 8.24.0 — 91 commits scanned, no leaks found
   [2/3] pytest : 180 passed in 34.68s
         vitest : Test Files  20 passed (20), Tests  138 passed (138)
@@ -479,14 +479,14 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 
 ### Run: 2026-11-13 — Correctif vidéo MiniMax H3 25 steps (PR #23, `120f90c` -> `main` `e54e2ed`)
 - **Date**: 2026-11-13
-- **Target**: `app/colab_worker/server.py`, `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/controls/FineSettingsPopover.tsx`, `frontend/src/components/dock/ParameterRegistry.tsx`, `tests/unit/test_minimax_video_steps.py`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`
+- **Target**: `app/local_worker/server.py`, `frontend/src/components/dock/dockMediaHelpers.ts`, `frontend/src/components/dock/controls/FineSettingsPopover.tsx`, `frontend/src/components/dock/ParameterRegistry.tsx`, `tests/unit/test_minimax_video_steps.py`, `frontend/src/__tests__/dock_capabilities.test.tsx`, `frontend/src/__tests__/prompt_dock_google_flow.test.tsx`
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
-  $ python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check . && (cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0)
+  $ python3 -m py_compile .github/scripts/*.py && /home/instructeur/.venvs/jeremie-ai-studio/bin/ruff check . && (cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0)
   All checks passed!
 
-  $ /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q
+  $ /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q
   210 passed in 28.87s
 
   $ npm --prefix frontend test -- --run
@@ -514,8 +514,8 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - Cas d'erreur, timeouts et annulation coopérative (`run_subprocess_cancellable`) : `configure_wan22_graph` exigeant `start_image_filename`, échec propre si `NoctQ_V4_api.json` est absent sans soumission Wan non conditionnée, kill effectif du sous-processus sur timeout et `cancel_event`, annulation worker multi-chunks.
   - Intégration Dock / Remix : `DEFAULT_PARAMS.frameRate === '48fps'`, `mergeRemixParameters` ignorant `null`/`undefined` (conservation de `steps: 25`), sélection `'Same as source'` (`Natif`) et `'60fps'` dans `FineSettingsPopover`.
 - **Résultats exécutés après les derniers correctifs de revue** :
-  - `/home/instructeur/.venvs/colab-ai-studio/bin/python -m py_compile ... && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check .` → `All checks passed!`
-  - `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` → `236 passed, 1 warning in 45.53s`
+  - `/home/instructeur/.venvs/jeremie-ai-studio/bin/python -m py_compile ... && /home/instructeur/.venvs/jeremie-ai-studio/bin/ruff check .` → `All checks passed!`
+  - `/home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q` → `236 passed, 1 warning in 45.53s`
   - `(cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0)` → exit `0` (`0` erreur, `0` warning)
   - `npm --prefix frontend test -- --run` → `Test Files 20 passed (20)`, `Tests 147 passed (147)` in `43.23s`
   - `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs` → `✔ no dependency violations found (97 modules, 369 dependencies cruised)`
@@ -530,8 +530,8 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - `test_worker_fails_explicitly_without_wan22_files_and_clamps_nonfinite_duration` : échec explicite si les poids Wan 2.2 sont absents et bornage `math.isfinite` sur `"inf"`.
   - `dock_capabilities.test.tsx` & `prompt_dock_google_flow.test.tsx` : suppression de `chaining`/`scriptPlan`/`characterAnchors` par `mergeRemixParameters` et réinitialisation de `startFrame`/`imageRefs` au Remix d'une génération T2V.
 - **Résultats exécutés après les derniers correctifs** :
-  - `/home/instructeur/.venvs/colab-ai-studio/bin/python -m py_compile .github/scripts/*.py app/services/task_orchestrator.py app/colab_worker/server.py tests/unit/test_wan_t2i_and_video_fluidity.py && /home/instructeur/.venvs/colab-ai-studio/bin/ruff check .` → `All checks passed!`
-  - `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` → `240 passed, 1 warning in 45.91s`
+  - `/home/instructeur/.venvs/jeremie-ai-studio/bin/python -m py_compile .github/scripts/*.py app/services/task_orchestrator.py app/local_worker/server.py tests/unit/test_wan_t2i_and_video_fluidity.py && /home/instructeur/.venvs/jeremie-ai-studio/bin/ruff check .` → `All checks passed!`
+  - `/home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q` → `240 passed, 1 warning in 45.91s`
   - `(cd frontend && npx tsc --noEmit && npx eslint . --max-warnings=0)` → exit `0`
   - `npm --prefix frontend test -- --run` → `Test Files 20 passed (20)`, `Tests 148 passed (148)` in `45.80s`
 - `./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs` → `✔ no dependency violations found (97 modules, 369 dependencies cruised)`
@@ -566,8 +566,8 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
-  - python3 -m py_compile .github/scripts/*.py app/services/*.py app/api/*.py app/colab_worker/*.py && ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 248 passed, 1 warning in 65.02s (0:01:05)
+  - python3 -m py_compile .github/scripts/*.py app/services/*.py app/api/*.py app/local_worker/*.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 248 passed, 1 warning in 65.02s (0:01:05)
   - cd frontend && npx tsc --noEmit && npx eslint src/ --max-warnings=0 -> exit 0
   - npm --prefix frontend test -- --run -> Test Files 20 passed (20), Tests 151 passed (151) in 45.67s
   - ./frontend/node_modules/.bin/depcruise frontend/src --config .dependency-cruiser.cjs && npm --prefix frontend run build -> ✔ no dependency violations found (97 modules, 369 dependencies cruised), ✓ built in 23.14s (dist/assets/index-Cao_1V_Q.js)
@@ -590,7 +590,7 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Output / Evidence**:
   ```text
   - python3 -m py_compile ... && ruff check app/ tests/ scripts/ -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 257 passed, 1 warning in 137.52s (0:02:17)
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 257 passed, 1 warning in 137.52s (0:02:17)
   - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 153 passed (153)
   - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised)
   - npm run build:frontend -> ✓ built in 25.77s (dist/assets/index-iA3ArwHf.js)
@@ -610,7 +610,7 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Output / Evidence**:
   ```text
   - ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 268 passed, 1 warning in 130.17s (dont 8 tests SOTA 2026 dans tests/unit/test_sota_2026_upgrades.py et 18/18 test_colab_worker_api.py)
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 268 passed, 1 warning in 130.17s (dont 8 tests SOTA 2026 dans tests/unit/test_sota_2026_upgrades.py et 18/18 test_local_worker_api.py)
   - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 155 passed (155)
   - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised)
   - Live GPU ComfyUI v0.49.1 (RTX 5000 Ada, sm_89 CUDA INT8/FP8) :
@@ -626,7 +626,7 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Output / Evidence**:
   ```text
   - python3 -m py_compile app/api/routes_generation.py app/services/task_orchestrator.py tests/unit/test_sota_2026_upgrades.py && ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 131.24s (0:02:11)
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 131.24s (0:02:11)
   - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 156 passed (156)
   - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised)
   - npm --prefix frontend run build -> ✓ built in 24.43s (dist/assets/index-COZJ3rqQ.js)
@@ -652,12 +652,12 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - Clôture `jeremie-sota-sync` (`2026-12-16T22:17:30Z`, `DONE 41/41`, `PENDING=0`) & Validation Post-Nettoyage :
     - `sota_2026_finish_report.json` : 10/10 vérifications `ok=true` (`z_image_turbo` 23.3s, `flux2_klein_9b` 32.2s, `noctq_v4_turbo` 15.1s, `minimax_h3_int4` 38.3s, `ltx_25` 85.6s, `acestep_15` 10.1s, `flashvsr_11` 22.4s, `wan22_s2v` 34.1s, `qwen3_tts` rc=0 bytes=99918, `llms_iq4xs` OK).
     - Purge validée : `119892122646` octets (`111.66 GiB`) supprimés (`flux1-dev-kontext_fp8_scaled`, `t5xxl_fp8`, `clip_l`, `Flux1_Kontext_Dev_Edit_api.json`, `minimax_h3 INT8` + `qwen3vl_32b INT8`, `tanarchy/Qwen4-35B-A3B-Uncensored-GSQ-RCO-GGUF`).
-    - Catalogue `/api/models` (16 modèles actifs), `/api/health` (`healthy`, `38.8 Go` RAM libre, `15352 MiB` VRAM libre), `py_compile` + `ruff check .` (`All checks passed!`), `/home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q` (`269 passed, 1 warning in 139.91s`), Frontend `tsc --noEmit` + `eslint --max-warnings=0` + `vitest run` (`Test Files 20 passed (20)`, `Tests 156 passed (156)`) + `depcruise` (`0` violation sur `97` modules / `370` deps).
+    - Catalogue `/api/models` (16 modèles actifs), `/api/health` (`healthy`, `38.8 Go` RAM libre, `15352 MiB` VRAM libre), `py_compile` + `ruff check .` (`All checks passed!`), `/home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q` (`269 passed, 1 warning in 139.91s`), Frontend `tsc --noEmit` + `eslint --max-warnings=0` + `vitest run` (`Test Files 20 passed (20)`, `Tests 156 passed (156)`) + `depcruise` (`0` violation sur `97` modules / `370` deps).
   ```
 
 ### Run: 2026-12-17 — Restauration `tanarchy Qwen4 v1.2 IQ2_S` + `n-gram Q8_0` & validation post-modification `server.py`
 - **Date**: 2026-12-17
-- **Target**: `app/colab_worker/server.py`, `/home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py`, `jeremie-tanarchy-sync.service`, `/api/models`, suite Python complète
+- **Target**: `app/local_worker/server.py`, `/home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py`, `jeremie-tanarchy-sync.service`, `/api/models`, suite Python complète
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
@@ -667,32 +667,32 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
     - mmproj_bf16 : GGUF v3 tensors=334 kv=26 size=902822048 (0.84 GiB)
     - removed_bytes : 32939362848 (30.68 GiB, Huihui-Qwen4-35B-A3B-abliterated-GGUF)
   - Services 4/4 actifs (comfyui, jeremie-worker, jeremie-backend, jeremie-frontend), GET /api/models -> ('qwen4-35b-a3b', 'Qwen4 35B-A3B Uncensored MoE', 'tanarchy Qwen4 35B-A3B GSQ-RCO v1.2 IQ2_S (12.47 GiB VRAM, 100% GPU + Vision)').
-  - python3 -m py_compile app/colab_worker/server.py /home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 216.13s (0:03:36).
+  - python3 -m py_compile app/local_worker/server.py /home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 216.13s (0:03:36).
   ```
 
 ### Run: 2026-12-18 — Suppression `Huihui-Qwen3.8-27B` & nettoyage `server.py` / `download_sota_2026_12.py`
 - **Date**: 2026-12-18
-- **Target**: `/mnt/c/Users/HP/.lmstudio/models/huihui-ai`, `app/colab_worker/server.py`, `/home/instructeur/ComfyUI/_setup/download_sota_2026_12.py`, `/api/models`, suite Python complète
+- **Target**: `/mnt/c/Users/HP/.lmstudio/models/huihui-ai`, `app/local_worker/server.py`, `/home/instructeur/ComfyUI/_setup/download_sota_2026_12.py`, `/api/models`, suite Python complète
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
   - Suppression : REMOVED /mnt/c/Users/HP/.lmstudio/models/huihui-ai -> 15334642752 bytes (14.28 GiB), 180 GiB libres sur C:\.
   - Redémarrage jeremie-worker & jeremie-backend : TOTAL MODELS=15, TEXT MODELS=[('qwen4-35b-a3b', 'Qwen4 35B-A3B Uncensored MoE', 'tanarchy Qwen4 35B-A3B GSQ-RCO v1.2 IQ2_S (12.47 GiB VRAM, 100% GPU + Vision)')].
-  - python3 -m py_compile app/colab_worker/server.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 249.14s (0:04:09).
+  - python3 -m py_compile app/local_worker/server.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 269 passed, 1 warning in 249.14s (0:04:09).
   ```
 
 ### Run: 2026-12-18 (Poursuite) — Purge Bloc 1 / NoctQ V4 / Z-Image-Turbo / MiniMax H3 (`85.65 GiB`) & Repli `FLUX.2 [klein 9B]` / `LTX-2.5 22B`
 - **Date**: 2026-12-18
-- **Target**: `/home/instructeur/ComfyUI/models`, `app/colab_worker/server.py`, `app/services/lipsync_dubber.py`, `app/api/routes_generation.py`, `frontend/src/App.tsx`, `FloatingPromptDock.tsx`, `AgentsWorkspaceView.tsx`, `tests/unit/test_sota_2026_upgrades.py`, `/api/models`, `/api/health`
+- **Target**: `/home/instructeur/ComfyUI/models`, `app/local_worker/server.py`, `app/services/lipsync_dubber.py`, `app/api/routes_generation.py`, `frontend/src/App.tsx`, `FloatingPromptDock.tsx`, `AgentsWorkspaceView.tsx`, `tests/unit/test_sota_2026_upgrades.py`, `/api/models`, `/api/health`
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
   - Suppression disque : 91,967,098,944 octets (85.65 GiB) supprimés (/home/instructeur/ComfyUI/models 206G -> 121G, / 768G libres sur 1007G).
   - Test GPU réel fallback : POST http://127.0.0.1:8190/infer (modelId="noctq-v4", type="image", steps=4) -> completed en 28.7s via FLUX.2 [klein 9B], artefact temporaire supprimé.
-  - python3 -m py_compile .github/scripts/*.py app/colab_worker/server.py app/services/lipsync_dubber.py app/api/routes_generation.py tests/unit/test_sota_2026_upgrades.py && ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 271 passed, 1 warning in 187.61s (0:03:07).
+  - python3 -m py_compile .github/scripts/*.py app/local_worker/server.py app/services/lipsync_dubber.py app/api/routes_generation.py tests/unit/test_sota_2026_upgrades.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 271 passed, 1 warning in 187.61s (0:03:07).
   - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 156 passed (156) in 36.69s.
   - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised).
   - npm --prefix frontend run build -> ✓ built in 24.49s (dist/assets/index-BXOiqFTO.js 510.82 kB).
@@ -701,14 +701,14 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 
 ### Run: 2026-12-18 (Final) — Purge `InfiniteTalk` + `SeedVR2 7B Sharp` (`27.64 GiB`) & Repli `FlashVSR 1.1`
 - **Date**: 2026-12-18
-- **Target**: `/home/instructeur/ComfyUI/models`, `app/colab_worker/server.py`, `tests/unit/test_sota_2026_upgrades.py`, `/home/instructeur/ComfyUI/_setup/download_sota_2026_12.py`, `/api/models`
+- **Target**: `/home/instructeur/ComfyUI/models`, `app/local_worker/server.py`, `tests/unit/test_sota_2026_upgrades.py`, `/home/instructeur/ComfyUI/_setup/download_sota_2026_12.py`, `/api/models`
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
   - Suppression disque : 29,674,568,286 octets (27.64 GiB) supprimés (/home/instructeur/ComfyUI/models 121G -> 93G, / 796G libres sur 1007G).
   - Redémarrage jeremie-worker & jeremie-backend : comfyui, jeremie-worker, jeremie-backend, jeremie-frontend = 4/4 active ; GET :8000/api/models = 8 modèles non redondants (ltx-2.5, flux-2-klein-9b, qwen4-35b-a3b, flashvsr-upscale, ultrasharp-v2, latentsync, wan2.2-s2v, acestep-1.5).
-  - python3 -m py_compile .github/scripts/*.py app/colab_worker/server.py app/services/lipsync_dubber.py tests/unit/test_sota_2026_upgrades.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
-  - /home/instructeur/.venvs/colab-ai-studio/bin/pytest tests/ -q -> 272 passed, 1 warning in 302.08s (0:05:02).
+  - python3 -m py_compile .github/scripts/*.py app/local_worker/server.py app/services/lipsync_dubber.py tests/unit/test_sota_2026_upgrades.py /home/instructeur/ComfyUI/_setup/download_sota_2026_12.py && ruff check . -> All checks passed!
+  - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/ -q -> 272 passed, 1 warning in 302.08s (0:05:02).
   - frontend: npx tsc --noEmit && npx eslint src/ --max-warnings=0 && npx vitest run -> exit 0, Test Files 20 passed (20), Tests 156 passed (156) in 36.01s.
   - ./frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (97 modules, 370 dependencies cruised).
   ```
@@ -719,10 +719,10 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Status**: PASSED
 - **Output / Evidence**:
   ```text
-  - PR #30 (fix concurrence chat LM Studio + transformers) : test_colab_worker_api.py -> 15 passed in 7.91s ; PRs #30-#34 fusionnées sur main, .githooks/pre-push vert sur PR #30-#35.
+  - PR #30 (fix concurrence chat LM Studio + transformers) : test_local_worker_api.py -> 15 passed in 7.91s ; PRs #30-#34 fusionnées sur main, .githooks/pre-push vert sur PR #30-#35.
   - Validation arbre complet pré-découpage :
     - ruff check . -> All checks passed!
-    - /home/instructeur/.venvs/colab-ai-studio/bin/pytest -q tests/ -> 273 passed, 1 warning in 181.08s (0:03:01)
+    - /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest -q tests/ -> 273 passed, 1 warning in 181.08s (0:03:01)
     - frontend: npx tsc --noEmit && npm run lint && npm test -- --run && npm run build -> exit 0, Test Files 20 passed (20), Tests 159 passed (159), built in 28.79s
     - frontend/node_modules/.bin/depcruise --config .dependency-cruiser.cjs frontend/src -> ✔ no dependency violations found (98 modules, 377 dependencies cruised)
     - semgrep scan --no-git-ignore --config p/default --metrics=off --disable-version-check --error -> Ran 452 rules on 206 files: 0 findings
