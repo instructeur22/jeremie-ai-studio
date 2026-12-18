@@ -2,7 +2,7 @@
  * Client API & SSE pour Jeremie AI Studio (frontend/src/services/apiClient.ts).
  */
 import type {
-  AgentInstruction, BrandKit, Character, ExecutionMode, Generation, GenerationSubmitRequest,
+  AgentInstruction, BrandKit, Character, Generation, GenerationSubmitRequest,
   GenerationSubmitResponse, HealthResponse, ModelDefinition,
   Project, StoryBreakdownRequest, StoryBreakdownResponse, StudioConfig, TaskStatusEvent, WorkloadEstimate,
 } from '../types/studio';
@@ -73,14 +73,6 @@ export function getMediaThumbnailUrl(generation: {
 
 export const apiClient = {
   getConfig: () => request<StudioConfig>('/api/config'),
-  switchExecutionMode: (executionMode: ExecutionMode) =>
-    request<{ executionMode: ExecutionMode }>('/api/config/execution-mode', {
-      method: 'POST', body: JSON.stringify({ executionMode }),
-    }),
-  updateColabUrl: (tunnelUrl: string, secret?: string) =>
-    request<{ tunnelUrl: string; secretConfigured?: boolean }>('/api/config/colab-url', {
-      method: 'POST', body: JSON.stringify({ tunnelUrl, ...(secret !== undefined ? { secret } : {}) }),
-    }),
   getHealth: () => request<HealthResponse>('/api/health'),
   listModels: () => request<ModelDefinition[]>('/api/models'),
   uploadFile: async (file: File): Promise<{ filePath: string; filename: string; url: string }> => {

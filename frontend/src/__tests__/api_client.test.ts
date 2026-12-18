@@ -8,40 +8,11 @@ describe('apiClient', () => {
   });
 
   it('fetches studio config', async () => {
-    const mockConfig = { executionMode: 'colab', defaultStoragePath: '/data' };
+    const mockConfig = { executionMode: 'local', defaultStoragePath: '/data' };
     global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => mockConfig });
     const config = await apiClient.getConfig();
     expect(global.fetch).toHaveBeenCalledWith('/api/config', expect.anything());
     expect(config).toEqual(mockConfig);
-  });
-
-  it('switches execution mode via POST', async () => {
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ executionMode: 'local' }) });
-    const res = await apiClient.switchExecutionMode('local');
-    expect(global.fetch).toHaveBeenCalledWith('/api/config/execution-mode', { method: 'POST', body: JSON.stringify({ executionMode: 'local' }), headers: { 'Content-Type': 'application/json' } });
-    expect(res.executionMode).toBe('local');
-  });
-
-  it('updates colab url via POST', async () => {
-    const tunnelUrl = 'https://new-colab.ngrok-free.app';
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ tunnelUrl }) });
-    const res = await apiClient.updateColabUrl(tunnelUrl);
-    expect(global.fetch).toHaveBeenCalledWith('/api/config/colab-url', { method: 'POST', body: JSON.stringify({ tunnelUrl }), headers: { 'Content-Type': 'application/json' } });
-    expect(res.tunnelUrl).toBe(tunnelUrl);
-  });
-
-  it('updates colab url and secret via POST', async () => {
-    const tunnelUrl = 'https://new-colab.ngrok-free.app';
-    const secret = 'my-secret-token';
-    global.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ tunnelUrl, secretConfigured: true }) });
-    const res = await apiClient.updateColabUrl(tunnelUrl, secret);
-    expect(global.fetch).toHaveBeenCalledWith('/api/config/colab-url', {
-      method: 'POST',
-      body: JSON.stringify({ tunnelUrl, secret }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    expect(res.tunnelUrl).toBe(tunnelUrl);
-    expect(res.secretConfigured).toBe(true);
   });
 
   it('fetches health status', async () => {

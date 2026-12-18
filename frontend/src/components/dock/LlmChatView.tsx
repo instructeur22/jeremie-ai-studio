@@ -34,7 +34,7 @@ export const LlmChatView: React.FC<LlmChatViewProps> = ({
   -d '{"model": "Llama-3-8B", "messages": [{"role": "user", "content": "Hello"}]}'`,
     python: `from openai import OpenAI
 
-client = OpenAI(base_url="${endpointUrl.replace('/chat/completions', '')}", api_key="colab")
+client = OpenAI(base_url="${endpointUrl.replace('/chat/completions', '')}", api_key="local")
 response = client.chat.completions.create(
     model="Llama-3-8B",
     messages=[{"role": "user", "content": "Hello"}],
