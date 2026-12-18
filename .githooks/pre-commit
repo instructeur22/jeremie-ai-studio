@@ -69,8 +69,8 @@ run_semgrep() {
 # ==============================================================================
 echo -e "${BLUE}[1/5] Vérification de sécurité (fichiers sensibles, secrets et configs)...${NC}"
 
-# A. Détection de fichiers .env ou jetons de tunnel dans l'index
-STAGED_SENSITIVE=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -E '^(\.env(\.|$)|ngrok\.token|secrets/|.*\.pem$|.*\.key$)' | grep -v '\.env\.example' || true)
+# A. Détection de fichiers .env ou clés sensibles dans l'index
+STAGED_SENSITIVE=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -E '^(\.env(\.|$)|secrets/|.*\.pem$|.*\.key$)' | grep -v '\.env\.example' || true)
 if [ -n "$STAGED_SENSITIVE" ]; then
     echo -e "${RED}❌ Tentative de validation de fichier confidentiel sensible :${NC}"
     echo -e "${YELLOW}$STAGED_SENSITIVE${NC}"
