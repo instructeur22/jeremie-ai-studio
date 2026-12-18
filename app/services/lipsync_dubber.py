@@ -35,7 +35,7 @@ from app.services.video_postprocess import (
 logger = logging.getLogger("lipsync_dubber")
 
 _VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9_\-]+)\)", re.IGNORECASE)
-_BRACKET_META_RE = re.compile(r"\[[^\]]+\]")
+_BRACKET_META_RE = re.compile(r"\[[^\[\]]+\]")
 
 
 def _resolve_ffmpeg() -> str:

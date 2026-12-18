@@ -26,22 +26,22 @@ _CHAR_ANCHORS_OPEN_RE = re.compile(
     r"\[Character Identity Continuity Anchors:\s*",
     re.IGNORECASE,
 )
-_VISUAL_ANCHORS_OPEN_RE = re.compile(r"\[Visual Anchors for [^:\]]+:\s*", re.IGNORECASE)
-_CHAR_IDENTITY_OPEN_RE = re.compile(r"\[[^\[\]:]{1,60}\s+Identity:\s*", re.IGNORECASE)
-_INNER_ANCHORS_OPEN_RE = re.compile(r"\[Anchors:\s*", re.IGNORECASE)
-_ANGLE_PRESET_OPEN_RE = re.compile(r"^\[([^:\[\]]{2,48})\]\s*")
+_VISUAL_ANCHORS_OPEN_RE = re.compile(r"\[Visual Anchors for [^:\[\]]+:[ \t]*", re.IGNORECASE)
+_CHAR_IDENTITY_OPEN_RE = re.compile(r"\[[^\[\]:]{1,60}[ \t]+Identity:[ \t]*", re.IGNORECASE)
+_INNER_ANCHORS_OPEN_RE = re.compile(r"\[Anchors:[ \t]*", re.IGNORECASE)
+_ANGLE_PRESET_OPEN_RE = re.compile(r"^\[([^:\[\]]{2,48})\][ \t]*")
 
 _PICTURE_INTRO_RE = re.compile(
-    r"(?im)^(?:The scene opens directly on\s*<Picture\s*\d+>\.?|"
-    r"Strictly preserve the exact same character identities[^\n]*)\s*$"
+    r"(?im)^(?:The scene opens directly on[ \t]*<Picture[ \t]*\d+>\.?[ \t]*|"
+    r"Strictly preserve the exact same character identities[^\n]*)$"
 )
 _ACTION_PREFIX_RE = re.compile(
     r"(?i)(?:Scene & Setting Overview:\s*|"
     r"Scene Continuity:\s*|"
     r"Current shot action(?:\s+continuing smoothly from\s*<Picture\s*\d+>)?\s*:\s*)"
 )
-_BRAND_PALETTE_RE = re.compile(r"(?i)\bPalette:\s*[^.\n]+(?:\.|$)")
-_BRAND_TYPO_RE = re.compile(r"(?i)\bTypography:\s*[^.\n]+(?:\.|$)")
+_BRAND_PALETTE_RE = re.compile(r"(?i)\bPalette:[^.\n]+(?:\.|$)")
+_BRAND_TYPO_RE = re.compile(r"(?i)\bTypography:[^.\n]+(?:\.|$)")
 _BRAND_SECTION_LABEL_RE = re.compile(r"(?i)\b(?:Style|Guidelines):\s*")
 _AUDIO_LINE_RE = re.compile(r"(?im)^Audio:\s*[^\n]*(?:\n|$)")
 _BULLET_LINE_RE = re.compile(r"(?m)^\s*[-*]\s+")
@@ -50,7 +50,7 @@ _TITLE_DESC_RE = re.compile(r"^[^:\n]{1,80}:\s*(.+)$")
 
 def _clean_whitespace(text: str) -> str:
     collapsed = re.sub(r"\s+", " ", text).strip()
-    collapsed = re.sub(r"\s*,\s*(?:,\s*)+", ", ", collapsed)
+    collapsed = re.sub(r"(?: ?,){2,}", ",", collapsed)
     return collapsed.lstrip(" ,;.").rstrip(" ,;")
 
 
