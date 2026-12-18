@@ -102,7 +102,7 @@
   <!-- Étape 5 : FastAPI appelle Local / LLM -->
   <rect x="1893" y="350" width="14" height="100" fill="#FFFFFF" stroke="#166534" stroke-width="1.4"/>
   <line x1="1527" y1="355" x2="1893" y2="355" stroke="#1E4E5F" stroke-width="1.5" marker-end="url(#syncArrow)"/>
-  <text x="1710" y="347" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">6: Exécuter prompt sur modèle distant</text>
+  <text x="1710" y="347" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#1E4E5F">6: Exécuter prompt sur modèle local</text>
 
   <!-- ===================================================================== -->
   <!-- FRAGMENT COMBINÉ LOOP DES TOKENS SSE (CARTOUCHE PENTAGONAL)   -->

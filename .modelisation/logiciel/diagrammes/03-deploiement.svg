@@ -130,7 +130,7 @@
   <text x="495" y="710" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• outputs/projects/{id}/ (Ressources de projet)</text>
   <text x="495" y="730" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• data/assets/ (Logos, polices, mascottes SVG)</text>
   <text x="495" y="755" text-anchor="start" font-family="Arial, sans-serif" font-size="10.5" font-weight="400" fill="#596875">Fichiers images PNG/WebP, vidéos MP4 H.264,</text>
-  <text x="495" y="770" text-anchor="start" font-family="Arial, sans-serif" font-size="10.5" font-weight="400" fill="#596875">audio WAV rapatriés automatiquement du Cloud</text>
+  <text x="495" y="770" text-anchor="start" font-family="Arial, sans-serif" font-size="10.5" font-weight="400" fill="#596875">audio WAV enregistrés localement (storagePath / outputs/)</text>
   <text x="495" y="790" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Stockage durable géré par le MediaFileStore local</text>
 
   <!-- Ligne reliant l'environnement Python au stockage local DÉROUTÉE dans l'interstice libre (SANS BARRER outputs/) -->
@@ -152,7 +152,7 @@
   <text x="622" y="358" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="700" fill="#126A78">«Loopback»</text>
 
   <!-- ========================================================================================= -->
-  <!-- NŒUD 2 : «device» Machine Distante Google Cloud (Worker Local VM)                          -->
+  <!-- NŒUD 2 : «device» Worker GPU Local (RTX 5000 Ada :8190)                          -->
   <!-- ========================================================================================= -->
 
   <!-- Boîte 3D UML : Face supérieure (biseau) -->
@@ -162,11 +162,11 @@
   <!-- Boîte 3D UML : Face avant principale -->
   <rect x="1220" y="150" width="680" height="730" rx="2" fill="#FBFCFD" stroke="#17212B" stroke-width="2" filter="url(#nodeShadow)"/>
 
-  <!-- En-tête du nœud device distant -->
+  <!-- En-tête du nœud worker local -->
   <text x="1245" y="178" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#126A78">«device»</text>
-  <text x="1245" y="200" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">Serveur Distant Cloud (Instance Worker Local)</text>
+  <text x="1245" y="200" text-anchor="start" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#17212B">Worker GPU Local (app/local_worker :8190)</text>
   <rect x="1245" y="212" width="630" height="24" rx="3" fill="#F0F4F7" stroke="#CBD5DF" stroke-width="1"/>
-  <text x="1255" y="228" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="600" fill="#405364">Ressources matérielles intégrées : GPU NVIDIA Tesla T4 (16 Go VRAM GDDR6) · 2 vCPU · 12 Go RAM</text>
+  <text x="1255" y="228" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="600" fill="#405364">Ressources matérielles intégrées : GPU NVIDIA RTX 5000 Ada (15 352 MiB VRAM) · 52 Gi RAM</text>
 
   <!-- SOUS-NŒUD 2.1 : «executionEnvironment» Runtime Linux / PyTorch 2.x -->
   <polygon points="1245,260 1255,250 1885,250 1875,260" fill="#DFEAEB" stroke="#405364" stroke-width="1.4"/>
@@ -199,8 +199,8 @@
   <path d="M1842 435 L1850 435 L1850 447 L1842 447 Z" fill="#F0F4F7" stroke="#405364" stroke-width="0.8"/>
   <text x="1275" y="445" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-weight="700" fill="#596875">«artifact»</text>
   <text x="1275" y="460" text-anchor="start" font-family="Arial, sans-serif" font-size="11.5" font-weight="700" fill="#17212B">pipelines_inference.py (Moteurs multimodaux)</text>
-  <text x="1275" y="476" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-weight="600" fill="#126A78">• Diffusers Image (SDXL / Flux) &amp; Vidéo (Wan2.1 / CogVideoX / LTX)</text>
-  <text x="1275" y="491" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Lip-Sync audio-visuel (SadTalker / Wav2Lip) &amp; Upscaling (Real-ESRGAN)</text>
+  <text x="1275" y="476" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-weight="600" fill="#126A78">• ComfyUI Image (FLUX.2 [klein 9B]) &amp; Vidéo (LTX-2.5 22B + RIFE 4.26)</text>
+  <text x="1275" y="491" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Lip-Sync (LatentSync v1.6 / Wan 2.2 S2V) &amp; Upscale (FlashVSR 1.1 / 4x-UltraSharpV2)</text>
   <text x="1275" y="505" text-anchor="start" font-family="Arial, sans-serif" font-size="9.5" font-weight="400" fill="#596875">• Chargement séquentiel dynamique sous contrôle du ModelSwapper</text>
 
   <!-- STOCKAGE LOCAL (Modèles ComfyUI &amp; LM Studio) -->
@@ -214,10 +214,10 @@
   <text x="1275" y="668" text-anchor="start" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#17212B">checkpoints/*.safetensors (Poids des modèles pré-téléchargés)</text>
   <text x="1275" y="690" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• sd_xl_base_1.0.safetensors / flux1-schnell.safetensors (Images)</text>
   <text x="1275" y="710" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• wan2.1_t2v_1.3B.safetensors / ltx-video-2b.safetensors (Vidéos)</text>
-  <text x="1275" y="730" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• wav2lip_gan.pth / RealESRGAN_x4plus.pth (Lip-Sync &amp; Upscaler)</text>
-  <text x="1275" y="750" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• llama-3.2-1b-instruct / whisper-large-v3 (Audio &amp; compilation)</text>
+  <text x="1275" y="730" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• latentsync_unet.pt / FlashVSR1_1.safetensors / 4x-UltraSharpV2</text>
+  <text x="1275" y="750" text-anchor="start" font-family="Arial, sans-serif" font-size="11" font-weight="600" fill="#126A78">• qwen4-35b-a3b (Bionic) / sensevoice-small / acestep_v1.5_turbo</text>
   <text x="1275" y="775" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Chargement conditionnel à la volée vers la VRAM par le Model Swapper</text>
-  <text x="1275" y="790" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Une seule famille active en mémoire GPU T4 à un instant donné</text>
+  <text x="1275" y="790" text-anchor="start" font-family="Arial, sans-serif" font-size="10" font-style="italic" fill="#596875">Un seul modèle lourd actif en VRAM RTX 5000 Ada (15 352 MiB) à la fois</text>
 
   <!-- LIAISON HTTP LOCALE FASTAPI <-> WORKER GPU -->
   <line x1="900" y1="450" x2="1220" y2="450" stroke="#17212B" stroke-width="3"/>

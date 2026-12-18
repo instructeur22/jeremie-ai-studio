@@ -1,6 +1,6 @@
 # Spécification Fonctionnelle & Ergonomique de l'Interface (UI/UX) — Jeremie AI Studio (cible « Flow »)
 
-> **Statut documentaire — architecture 100 % locale.** Ce document décrit l'interface cible de Jeremie AI Studio, inspirée de Google Flow (décision du mainteneur du 2026-11-12, voir `.GCC/main.md`). L'état réel est suivi dans le tableau du §12. Côté moteur, le déport Google Colab a été supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI (`:8188`) et Bionic (`:1235`). Le catalogue hors-ligne et la validation `acceptedInputTypes` restent des objectifs (voir [SPECIFICATION01.md](SPECIFICATION01.md) et [GUIDE_MODELES.md](GUIDE_MODELES.md)).
+> **Statut documentaire — interface de référence 100 % locale.** Ce document décrit l'interface Google Flow de **Jeremie AI Studio** (décision du mainteneur du 2026-11-12, voir `.GCC/main.md`). Le moteur exécute exclusivement le mode `local` via `app/local_worker/` (`:8190`, `/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI (`:8188`), `LatentSync v1.6` et Bionic (`:1235`). Le catalogue hors-ligne éditable et la validation `acceptedInputTypes` restent des évolutions futures (voir [SPECIFICATION01.md](SPECIFICATION01.md) et [GUIDE_MODELES.md](GUIDE_MODELES.md)).
 >
 > Les 24 captures de [`ui-specifications/`](./ui-specifications/) ne définissent plus la mise en page. Elles restent la référence pour les icônes, les menus déroulants des pilules (§6.5) et le sélecteur de modèles (§11).
 
@@ -117,7 +117,7 @@ Hauteur `h-14`, fond `surface-base`, séparation par `border-subtle`.
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
 │ [Vidéo ▾]  [+]  Décrivez votre plan, citez @Mia…                       │
-│ Wan 2.2 · 16:9 · 5s · 720p · ×1                       ⚙        [↑]    │
+│ LTX-2.5 · 16:9 · 5s · 720p · ×1                       ⚙        [↑]    │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -193,7 +193,7 @@ Les menus déroulants gardent le gabarit des captures (`ui-spec_image_aspect-rat
 ## 9. Panneau latéral : Assistant (ex-mode Agents)
 
 - Onglet **Assistant** du panneau droit. Il remplace l'écran `Agents` et le sélecteur `[ Studio | Agents ]`.
-- Conversation avec le LLM local (Qwen3-30B-A3B via LM Studio, proxy `/v1/chat/completions`) dans le contexte du projet (ingrédients, scène, Brand Kit).
+- Conversation avec le LLM local (`Qwen4 35B-A3B` via Bionic / LM Studio `:1235`, proxy `/v1/chat/completions`) dans le contexte du projet (ingrédients, scène, Brand Kit).
 - Capacités reprises de `AgentsWorkspaceView` et du Story Director : découper une idée en plans, proposer les prompts, puis **créer les plans dans le Scenebuilder** et lancer les générations après confirmation. Instructions d'agent (`AgentInstructionsDrawer`) accessibles depuis l'en-tête du panneau.
 - Chaque proposition de l'assistant est une carte avec `Appliquer` / `Modifier` / `Ignorer`. Rien n'est généré sans validation explicite.
 

@@ -169,7 +169,7 @@
 <!-- 3. RapatriementEnCours -> Echouee (Coupure réseau tunnel / corruption transfert) -->
 <path d="M1060 380 L1060 540" fill="none" stroke="#B3261E" stroke-width="1.8" marker-end="url(#arrowRed)"/>
 <rect x="1065" y="445" width="180" height="28" fill="#FFFFFF" stroke="#B3261E" stroke-width="0.8"/>
-<text x="1155" y="458" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.5" font-weight="600" fill="#B3261E"><tspan x="1155" dy="0">echecTransfert(panne_tunnel) /</tspan><tspan x="1155" dy="12">fermerSocketEtPurger()</tspan></text>
+<text x="1155" y="458" text-anchor="middle" font-family="Arial, sans-serif" font-size="9.5" font-weight="600" fill="#B3261E"><tspan x="1155" dy="0">echecTransfert(erreur_worker) /</tspan><tspan x="1155" dy="12">fermerSocketEtPurger()</tspan></text>
 
 <!-- 4. SauvegardeEnCours -> Echouee (Erreur disque plein / permission / JSON) -->
 <path d="M1360 380 C 1360 480, 1260 480, 1220 540" fill="none" stroke="#B3261E" stroke-width="1.6" marker-end="url(#arrowRed)"/>

@@ -70,7 +70,7 @@ L'interface repose sur une modularité stricte : **aucun écran ou page n'est co
 
 ### 3.2. Mode LLM & Passerelle API
  
-Accessible directement via le 5ᵉ onglet **`[ LLM ]`** de la barre de mode du dock flottant (ou dès qu'un modèle de langage est sélectionné, ex. `Llama-3-8B`, `Mistral-7B`, `Qwen-2.5-7B`) :
+Accessible directement via le 5ᵉ onglet **`[ LLM ]`** de la barre de mode du dock flottant (ou dès qu'un modèle de langage local est sélectionné, ex. `qwen4-35b-a3b` via Bionic / LM Studio `:1235`) :
  
 * **Masquage complet des contrôles vidéo/image** : L'interface se reconfigure instantanément en vue de messagerie textuelle.
 * **Fenêtre de Chat interactive** :
@@ -339,17 +339,16 @@ Comme le GPU local (`RTX 5000 Ada` - `15 352 MiB` VRAM) ne peut pas héberger si
 
 ---
 
-## 6. Plan d'Implémentation & Jalons
+## 6. État d'Implémentation & Jalons
 
-* **Phase 1 : Socle & Spécifications (Actif)**
-  * Architecture, README, spécifications exhaustives UI/UX et système, persistance documentaire JSON, publication GitHub.
-* **Phase 2 : Backend Local & Persistance Documentaire JSON**
-  * Serveur FastAPI local avec persistance atomique documentaire dans `data/` (`generations.json`, `projects.json`, `brand_kits.json`, `config.json`).
-  * Orchestrateur de tâches asynchrones avec verrou de concurrence `asyncio.Lock` et flux SSE.
-* **Phase 3 : Application Monopage React (SPA)**
-  * Interface React (Vite, Tailwind CSS v3, Radix UI) avec poste de commande unifié (*Floating Prompt Dock*).
-  * Sélecteur de modèles dynamique et gestionnaire de projets avec arborescence physique.
-* **Phase 4 : Worker GPU Local & Gestionnaire VRAM**
-  * Worker local (`app/local_worker/`) optimisé RTX 5000 Ada avec `ModelSwapper` dynamique, ComfyUI Headless (`:8188`) et Bionic (`:1235`).
-* **Phase 5 : Intégration de Bout en Bout & Tests**
-  * Validation du cycle complet de génération, rapatriement local et streaming LLM.
+* **Phase 1 : Socle & Spécifications (Terminé)**
+  * Architecture, `GUIDE_MODELES.md`, README, spécifications UI/UX et système, persistance documentaire JSON et diagrammes UML SVG.
+* **Phase 2 : Backend Local & Persistance Documentaire JSON (Terminé)**
+  * Serveur FastAPI local (`:8000`) avec persistance atomique dans `data/` (`JSONDocumentStore` : `asyncio.Lock` + `.tmp` + `os.replace`).
+  * Orchestrateur de tâches asynchrones, flux SSE et proxy OpenAI `/v1/chat/completions`.
+* **Phase 3 : Application Monopage React (SPA) (Terminé)**
+  * Interface React (Vite, Tailwind CSS v3, Radix UI, cible Google Flow) avec barre de prompt flottante, galerie et gestionnaire de projets.
+* **Phase 4 : Worker GPU Local & Gestionnaire VRAM (Terminé)**
+  * Worker local (`app/local_worker/`, `:8190`) optimisé `RTX 5000 Ada` (`15 352 MiB` VRAM) avec `ModelSwapper` dynamique, ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic (`:1235`).
+* **Phase 5 : Intégration de Bout en Bout & Tests (Terminé)**
+  * Suites automatisées (`302 passed` pytest + Vitest + `tsc` + `eslint` + `depcruise` + `semgrep` + `gitleaks`) et `4/4` services systemd utilisateur actifs.

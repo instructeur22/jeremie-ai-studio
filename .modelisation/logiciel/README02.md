@@ -1,6 +1,6 @@
 # Modélisation Logicielle UML 2.5 — Jeremie AI Studio & Mini Design (Version 02 / v3)
 
-> **Statut documentaire — architecture 100 % locale.** Le déport Google Colab a été supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic (`:1235`). Le catalogue hors-ligne, les LoRAs avancés, le mode API et la validation `acceptedInputTypes` restent des évolutions cibles. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md) et [GUIDE_MODELES.md](../../GUIDE_MODELES.md).
+> **Statut documentaire — architecture de référence 100 % locale.** Le code actuel de **Jeremie AI Studio** exécute exclusivement le moteur `local` via `app/local_worker/` (`:8190`, `/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic (`:1235`). Le catalogue hors-ligne éditable, le mode API optionnel et la validation `acceptedInputTypes` sont des évolutions futures. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md) et [GUIDE_MODELES.md](../../GUIDE_MODELES.md).
 
 Ce dossier décrit la cible Jeremie AI Studio v3 : unifier Studio et Mini Design dans une fenêtre Electron et expliciter les interfaces, processus et flux de génération.
 
@@ -45,7 +45,7 @@ L'intégration v3 concrétise la fusion technique des deux stations :
    - Orchestration 100 % locale via `app/local_worker/` (`:8190`), ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic / LM Studio (`:1235`).
 2. **Mini Design (`mini-design-monorepo`)** :
    - Station de conception visuelle avancée (`Workbench UI`).
-   - Moteur graphique bi-mode de canevas infini : rendu matériel WebGPU 60 fps avec bascule automatique de sécurité en Canvas2D haute fidélité pour le CPU Intel i7 / GPU intégré HD Graphics 520.
+   - Moteur graphique bi-mode de canevas infini : rendu matériel WebGPU 60 fps avec bascule automatique de sécurité en Canvas2D haute fidélité en cas d'indisponibilité WebGPU.
    - Orchestration multi-agents autonomes Hilo (Leader, Planner, Coder, Stylist) dialoguant via le volet conversationnel.
    - Séquenceur temporel multipiste pour le montage vidéo et l'animation de calques.
    - Persistance relationnelle robuste sous SQLite (`.hilo/index.sqlite`, 46 tables, mode WAL).
@@ -96,7 +96,7 @@ L'intégration v3 concrétise la fusion technique des deux stations :
 
 ### 3.2 Diagramme de Déploiement (`03-deploiement02.svg`)
 - **Périmètre Topologique** :
-  - Nœud matériel hôte `«device» Poste de Travail Utilisateur` (Windows 11 Pro, Intel Core i7-6600U, 16 Go RAM).
+  - Nœud matériel hôte `«device» Poste de Travail Utilisateur` (`Intel Core i9-13950HX`, `52 Gi` RAM, `NVIDIA RTX 5000 Ada` `15 352 MiB` VRAM).
   - Nœud local dédié `«device» Worker GPU Local` (`app/local_worker/` `:8190`, GPU `NVIDIA RTX 5000 Ada`, `15 352 MiB` VRAM).
 - **Règles de représentation du projet** :
   - **Représentation 3D en perspective axonométrique** : Les nœuds matériels sont modélisés sous forme de parallélépipèdes 3D avec faces supérieure et latérale en polygones ombrés.

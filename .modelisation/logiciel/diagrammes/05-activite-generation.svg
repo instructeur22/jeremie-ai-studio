@@ -132,11 +132,11 @@
 <!-- Flux unique post-fusion vers soumission worker -->
 <path d="M1180 638 L1180 665" fill="none" stroke="#405364" stroke-width="1.8" marker-end="url(#arrow)"/>
 
-<!-- Action Backend : Déléguer au worker distant via tunnel -->
+<!-- Action Backend : Déléguer au worker local via tunnel -->
 <rect x="880" y="665" width="400" height="68" rx="12" fill="#FFFFFF" stroke="#405364" stroke-width="2"/>
 <text x="1080" y="694" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="500" fill="#17212B">
   <tspan x="1080" dy="0">Déléguer la tâche d'inférence</tspan>
-  <tspan x="1080" dy="18">au worker distant via tunnel sécurisé</tspan>
+  <tspan x="1080" dy="18">au worker local via tunnel sécurisé</tspan>
 </text>
 
 <!-- Flux vers Local Worker (rejoint directement le losange de décision en x=1565) -->

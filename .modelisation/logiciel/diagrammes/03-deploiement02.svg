@@ -21,7 +21,7 @@
   <!-- Face principale avant (Front Face) -->
   <rect x="48" y="140" width="1380" height="1420" rx="4" fill="#FAFBFD" stroke="#1E4E5F" stroke-width="2.4"/>
   <rect x="48" y="140" width="1380" height="42" rx="4" fill="#EBF3F5" stroke="#1E4E5F" stroke-width="1.5"/>
-  <text x="738" y="166" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#123C4A">«device» Poste de Travail Utilisateur (Windows 11 Pro · Intel i7-6600U · 16 Go RAM · 127.0.0.1) [1]</text>
+  <text x="738" y="166" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="700" fill="#123C4A">«device» Poste de Travail Utilisateur (Windows 11 Pro · Intel i9-13950HX · 52 Gi RAM · 127.0.0.1) [1]</text>
 
   <!-- Environnement 1.1 : Processus Principal Electron -->
   <rect x="75" y="200" width="1325" height="205" rx="6" fill="#FFFFFF" stroke="#334155" stroke-width="1.8"/>
@@ -143,11 +143,11 @@
   <text x="1570" y="270" font-family="Arial, sans-serif" font-size="12" font-weight="700" fill="#166534">«artifact» local_worker/server.py &amp; model_swapper.py</text>
   <text x="1570" y="295" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Dynamic Model Swapper (gestion de cache LRU en VRAM / HBM)</text>
   <text x="1570" y="315" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Support Matériel GPU NVIDIA : T4 (16 Go), L4 (24 Go), A100 (40/80 Go)</text>
-  <text x="1570" y="335" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Support Matériel TPU Google : TPU v5e, TPU v6e, TPU v2-8 (torch_xla)</text>
-  <text x="1570" y="355" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Diffusers Image : SDXL, Flux.1, SD1.5 (t2i, i2i, inpainting)</text>
-  <text x="1570" y="375" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Vidéo : Wan2.1, HunyuanVideo, CogVideoX (sortie .mp4 720p/1080p)</text>
+  <text x="1570" y="335" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Matériel Local : NVIDIA RTX 5000 Ada (15 352 MiB VRAM, 52 Gi RAM)</text>
+  <text x="1570" y="355" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Image : FLUX.2 [klein 9B] Q8_0 (t2i &amp; édition multi-refs)</text>
+  <text x="1570" y="375" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Vidéo : LTX-2.5 22B + RIFE 4.26 (sortie .mp4 720p/1080p)</text>
   <text x="1570" y="395" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Audio &amp; Voix : Kokoro-82M, Chatterbox TTS (.wav)</text>
-  <text x="1570" y="415" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Lip-sync : SadTalker, Wav2Lip (synchronisation labiale avatar)</text>
+  <text x="1570" y="415" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Pipelines Lip-sync : LatentSync v1.6 &amp; Wan 2.2 S2V 14B</text>
   <text x="1570" y="435" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• Modèles 3D Mesh : TripoSR, SV3D, CRM (sortie format 3D .glb / .obj)</text>
   <text x="1570" y="455" font-family="Arial, sans-serif" font-size="11" fill="#17212B">• HTTP local authentifié (X-Worker-Secret, zéro tunnel externe)</text>
   <text x="1570" y="475" font-family="Arial, sans-serif" font-size="11" fill="#334155">• PID: 1142 · Écoute: 0.0.0.0:8000</text>

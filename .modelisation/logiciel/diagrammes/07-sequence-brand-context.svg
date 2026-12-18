@@ -70,7 +70,7 @@
 <!-- 7. Participant : :LocalWorker (x = 1700) -->
 <rect x="1610" y="145" width="180" height="46" rx="3" fill="#EDF5F6" stroke="#405364" stroke-width="1.6"/>
 <text x="1700" y="165" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">:LocalWorker</text>
-<text x="1700" y="181" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#596875">Worker Distant GPU</text>
+<text x="1700" y="181" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="400" fill="#596875">Worker Local GPU</text>
 <line x1="1700" y1="191" x2="1700" y2="1200" stroke="#405364" stroke-width="1.2" stroke-dasharray="6 6"/>
 
 <!-- ========================================== -->
@@ -218,7 +218,7 @@
 <!-- ========================================== -->
 <rect x="85" y="1225" width="1690" height="90" rx="4" fill="#FFF8E8" stroke="#8C6418" stroke-width="1.5" stroke-dasharray="5 4"/>
 <text x="105" y="1250" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#8C6418">RÈGLES D'INVARIANCE MÉTIER &amp; CONTRAT D'ARCHITECTURE :</text>
-<text x="105" y="1273" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">1. Découplage modulaire &amp; Symétrie réseau : La SPA React contacte le backend FastAPI. BrandContextCompiler est un service interne de domaine sans accès au réseau distant. Seul FastAPI émet POST /infer vers le worker local.</text>
+<text x="105" y="1273" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">1. Découplage modulaire &amp; Symétrie réseau : La SPA React contacte le backend FastAPI. BrandContextCompiler est un service interne de domaine sans accès au worker local. Seul FastAPI émet POST /infer vers le worker local.</text>
 <text x="105" y="1293" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">2. Déterminisme hors-ligne : La lecture de persistance Brand Kit s'exécute toujours en amont afin d'assurer l'injection des tokens même en cas de panne LLM.</text>
 <text x="105" y="1313" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#17212B">3. Arbitrage de quota d'images : Si userRefs.length &gt; maxImageRefs, les N premières références sont conservées par ordre de dépôt avec avertissement toast avant envoi.</text>
 

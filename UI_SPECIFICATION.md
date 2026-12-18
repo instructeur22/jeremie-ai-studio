@@ -120,7 +120,7 @@ La galerie présente les créations générées sous forme de cartes standardis�
   - *Comportement du mode `LLM`* :
     - **Activation directe** : Un clic sur l'onglet `[ LLM ]` bascule instantanément l'interface en mode textuel.
     - **Reconfiguration dynamique** : Masquage automatique des contrôles multimédias spécifiques (ingrédients, première/dernière image, formats ratio, résolutions vidéo, curseur de durée, commutateur audio).
-    - **Filtrage automatique du sélecteur de modèle** : La pilule `[🎬 MODEL-NAME]` filtre son catalogue pour ne présenter que les modèles de langage disponibles (ex. `Llama-3-8B`, `Mistral-7B`, `Qwen-2.5-7B`).
+    - **Filtrage automatique du sélecteur de modèle** : La pilule `[🎬 MODEL-NAME]` filtre son catalogue pour ne présenter que les modèles de langage locaux disponibles (ex. `qwen4-35b-a3b` via Bionic / LM Studio `:1235`).
     - **Zone de dialogue & streaming** : Le dock s'adapte en vue conversationnelle avec rendu Markdown, historique des échanges et streaming mot à mot par Server-Sent Events (SSE).
     - **Bouton Pilule `@ Brand Kit` maintenu** : Permet d'injecter la tonalité, la charte éditoriale et les consignes de marque directement dans le contexte du LLM.
     - **Bandeau d'intégration API** : Rappel de l'endpoint local compatible OpenAI (`http://localhost:8000/v1/chat/completions`).
@@ -203,8 +203,8 @@ Accessible via le bouton `+` du popover :
 
 L'onglet **Upscaling** unifie les modèles de super-résolution (image fixe ou séquence vidéo) :
 1. Clic sur `Upscaling` filtre le sélecteur sur les modèles de rehaussement.
-2. **Modèle Image** (ex: *Topaz Image Upscale*, `ui-spec_upscaling-image.png`) : fente image source, pilule modèle, facteur d'agrandissement (`⊕ 2x`), bouton réglages `🎛️`.
-3. **Modèle Vidéo** (ex: *Topaz Video Upscale*, `ui-spec_upscaling-video.png`) : fente vidéo source et 4 pilules spécifiques : Modèle, Qualité (`Fast` vs `Precise`), Échelle (`1.25x` à `4x`), Cadence (`Same as source`, 24 à 60 fps). Bouton `🎛️` pour débruitage temporel. *(Maquettes réservées : `ui-spec_topaz-video_settings.png`, voir §9.2)*.
+2. **Modèle Image** (ex: `4x-UltraSharpV2`, `ui-spec_upscaling-image.png`) : fente image source, pilule modèle, facteur d'agrandissement (`⊕ 2x`), bouton réglages `🎛️`.
+3. **Modèle Vidéo** (ex: `FlashVSR 1.1 Streaming 4K`, `ui-spec_upscaling-video.png`) : fente vidéo source et 4 pilules spécifiques : Modèle, Qualité (`Fast` vs `Precise`), Échelle (`1.25x` à `4x`), Cadence (`Same as source`, 24 à 60 fps). Bouton `🎛️` pour débruitage temporel. *(Maquette réservée : `ui-spec_upscale-video_settings.png`, voir §9.2)*.
 
 ---
 
@@ -256,9 +256,9 @@ L'onglet **Upscaling** unifie les modèles de super-résolution (image fixe ou s
 | `ui-spec_image_enhance.png` | Clic sur `🪄 On` en Image | Comportement de l'enrichisseur de prompt image. |
 | `ui-spec_lip-sync_resolution.png` | Clic sur la résolution en Lip sync | Sélecteur de définition (720p, 1080p). |
 | `ui-spec_lip-sync_reference-inputs.png` | Affichage du plateau en Lip sync | Fentes de dépôt visage source + audio vocal. |
-| `ui-spec_topaz-image_scale.png` | Clic sur `⊕ 2x` en retouche image | Facteurs d'échelle disponibles pour l'image. |
-| `ui-spec_topaz-image_settings.png` | Clic sur `🎛️` en retouche image | Volet de réglages fins d'image. |
-| `ui-spec_topaz-video_settings.png` | Clic sur `🎛️` en rehaussement vidéo | Volet de réglages fins vidéo. |
+| `ui-spec_upscale-image_scale.png` | Clic sur `⊕ 2x` en retouche image | Facteurs d'échelle disponibles pour l'image. |
+| `ui-spec_upscale-image_settings.png` | Clic sur `🎛️` en retouche image | Volet de réglages fins d'image. |
+| `ui-spec_upscale-video_settings.png` | Clic sur `🎛️` en rehaussement vidéo | Volet de réglages fins vidéo. |
 | `ui-spec_media_player_modal.png` | Clic sur une miniature de média | Lecteur grand format, métadonnées et remix. |
 | `ui-spec_generation_in_progress.png` | Après clic sur le bouton `↑` | Carte de progression de tâche en direct. |
 | `ui-spec_local_worker_status.png` | Clic sur l'indicateur de liaison | Volet de diagnostic matériel et VRAM du worker local. |

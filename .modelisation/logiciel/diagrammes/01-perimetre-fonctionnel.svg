@@ -42,9 +42,9 @@
 <ellipse cx="530.0" cy="701.0" rx="150.0" ry="41.0" fill="#FFFFFF" stroke="#405364" stroke-width="2"/>
 <text x="530.0" y="697.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="500" fill="#17212B"><tspan x="530.0" dy="0">Organiser les projets</tspan><tspan x="530.0" dy="20">destination de stockage</tspan></text>
 
-<!-- 8. Connecter l'environnement distant -->
+<!-- 8. Diagnostiquer le worker local -->
 <ellipse cx="950.0" cy="701.0" rx="150.0" ry="41.0" fill="#FFFFFF" stroke="#405364" stroke-width="2"/>
-<text x="950.0" y="697.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="500" fill="#17212B"><tspan x="950.0" dy="0">Connecter l'environnement distant</tspan><tspan x="950.0" dy="20">liaison réseau · diagnostic du worker</tspan></text>
+<text x="950.0" y="697.0" text-anchor="middle" font-family="Arial, sans-serif" font-size="15" font-weight="500" fill="#17212B"><tspan x="950.0" dy="0">Diagnostiquer le worker local</tspan><tspan x="950.0" dy="20">liaison réseau · diagnostic du worker</tspan></text>
 
 <!-- Acteur primaire 1 (Humain) : Créateur de contenu -->
 <circle cx="120" cy="442" r="10" fill="#FFFFFF" stroke="#17212B" stroke-width="2"/>
@@ -60,17 +60,17 @@
 <text x="135" y="263" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" font-weight="600" fill="#17212B">Client API</text>
 
 <!-- Acteurs secondaires (systèmes externes de calcul et d'inférence) -->
-<!-- 1. Service d'inférence LLM (Local / Cloud) -->
+<!-- 1. Service d'inférence LLM local (Bionic :1235) -->
 <rect x="1350" y="215" width="210" height="64" rx="4" fill="#FFFFFF" stroke="#17212B" stroke-width="2"/>
 <text x="1455" y="238" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#596875">«actor»</text>
 <text x="1455" y="256" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">Service d'inférence LLM</text>
-<text x="1455" y="271" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#596875">(Local / Cloud)</text>
+<text x="1455" y="271" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#596875">(Bionic :1235)</text>
 
 <!-- 2. Worker GPU Local (app/local_worker) -->
 <rect x="1350" y="365" width="210" height="64" rx="4" fill="#FFFFFF" stroke="#17212B" stroke-width="2"/>
 <text x="1455" y="388" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" fill="#596875">«actor»</text>
 <text x="1455" y="406" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#17212B">Worker Local</text>
-<text x="1455" y="421" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#596875">(Worker GPU distant)</text>
+<text x="1455" y="421" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" fill="#596875">(Worker GPU local :8190)</text>
 
 <!-- Associations binaires de cas d'utilisation -->
 <!-- Créateur de contenu -> Produire un média -->
@@ -85,7 +85,7 @@
 <!-- Créateur de contenu -> Organiser les projets -->
 <path d="M138 464 L260 464 L260 701 L380 701" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
-<!-- Créateur de contenu -> Connecter l'environnement distant (diagnostic local) -->
+<!-- Créateur de contenu -> Diagnostiquer le worker local (diagnostic local) -->
 <path d="M138 464 L270 464 L800 701" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
 <!-- Créateur de contenu -> Gérer les Brand Kits -->
@@ -110,6 +110,6 @@
 <path d="M1350 401 L1100 401" fill="none" stroke="#405364" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 
 <!-- Notes d'ingénierie et légendes -->
-<text x="50" y="930" text-anchor="start" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#596875">Frontière système : l'application locale pilote le worker distant Worker Local (acteur secondaire externe de calcul GPU).</text>
-<text x="48" y="958" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture hybride : déclenchement par les acteurs locaux et exécution déportée vers les services distants</text>
+<text x="50" y="930" text-anchor="start" font-family="Arial, sans-serif" font-size="14" font-weight="400" fill="#596875">Frontière système : l'application locale pilote le worker GPU local (:8190, ComfyUI :8188 &amp; Bionic :1235).</text>
+<text x="48" y="958" text-anchor="start" font-family="Arial, sans-serif" font-size="12" font-weight="400" fill="#596875">Jeremie AI Studio · Architecture hybride : déclenchement par les acteurs locaux et exécution déportée vers les services locaux</text>
 </svg>

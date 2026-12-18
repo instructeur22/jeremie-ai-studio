@@ -19,7 +19,7 @@
 
   <!-- En-tête documentaire -->
   <text x="48" y="44" font-family="Arial, sans-serif" font-size="26" font-weight="700" fill="#0F172A">11 · Machine à États-Transitions — Model Swapper (VRAM GPU)</text>
-  <text x="48" y="72" font-family="Arial, sans-serif" font-size="14" fill="#475569">Cycle de vie dynamique du Model Swapper · Gestion de la mémoire VRAM GPU T4 16 Go, permutation à chaud et reprise sur saturation CUDA</text>
+  <text x="48" y="72" font-family="Arial, sans-serif" font-size="14" fill="#475569">Cycle de vie dynamique du Model Swapper · Gestion de la mémoire VRAM RTX 5000 Ada (15 352 MiB), permutation à chaud et reprise sur saturation CUDA</text>
   <line x1="48" y1="90" x2="1632" y2="90" stroke="#CBD5E1" stroke-width="1.5"/>
 
   <!-- Cadre global de la Machine à États (Frame / Cartouche UML) -->
@@ -165,10 +165,10 @@
   <!-- ==================== CADRE DE SYNTHÈSE D'INGÉNIERIE GPU ==================== -->
   <rect x="65" y="735" width="1550" height="100" rx="6" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
 
-  <text x="80" y="756" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Principes d'ingénierie et gestion de la mémoire GPU (VRAM T4 16 Go) :</text>
+  <text x="80" y="756" font-family="Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Principes d'ingénierie et gestion de la mémoire GPU (VRAM RTX 5000 Ada (15 352 MiB)) :</text>
 
   <text x="80" y="776" font-family="Arial, sans-serif" font-size="11.5" fill="#1E293B">
-    <tspan font-weight="700" fill="#0369A1">1. Variable de contexte :</tspan> L'identité du modèle actif est stockée dans <tspan font-family="Courier New, monospace">active_model: Optional[str]</tspan> (None, SDXL, Wan2.1, etc.). Le swapper évite tout rechargement redondant lorsque le modèle demandé est déjà en mémoire.
+    <tspan font-weight="700" fill="#0369A1">1. Variable de contexte :</tspan> L'identité du modèle actif est stockée dans <tspan font-family="Courier New, monospace">active_model: Optional[str]</tspan> (None, FLUX.2, LTX-2.5, etc.). Le swapper évite tout rechargement redondant lorsque le modèle demandé est déjà en mémoire.
   </text>
   <text x="80" y="796" font-family="Arial, sans-serif" font-size="11.5" fill="#1E293B">
     <tspan font-weight="700" fill="#D97706">2. Permutation et temporisation :</tspan> En sortie d'éviction, le choix arbitre immédiatement entre le chargement d'une nouvelle requête en attente (<tspan font-weight="600">[nouvelle_requete_disponible]</tspan>) ou la libération en veille (<tspan font-weight="600">[else]</tspan>).

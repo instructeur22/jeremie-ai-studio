@@ -1,6 +1,6 @@
 # Modélisation Logicielle UML 2.5 — Jeremie AI Studio (Version 01)
 
-> **Statut documentaire — architecture 100 % locale.** Le déport Google Colab a été supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic (`:1235`). Le catalogue hors-ligne, les LoRAs avancés, le mode API et la validation `acceptedInputTypes` restent des évolutions cibles. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md) et [GUIDE_MODELES.md](../../GUIDE_MODELES.md).
+> **Statut documentaire — architecture de référence 100 % locale.** Le code actuel de **Jeremie AI Studio** exécute exclusivement le moteur `local` via `app/local_worker/` (`:8190`, `/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic (`:1235`). Le catalogue hors-ligne éditable, le mode API optionnel et la validation `acceptedInputTypes` sont des évolutions futures. Voir [SPECIFICATION01.md](../../SPECIFICATION01.md) et [GUIDE_MODELES.md](../../GUIDE_MODELES.md).
 
 Ce dossier regroupe les diagrammes d’architecture et le dossier de conception d’Jeremie AI Studio, évolution de Jeremie AI Studio.
 
@@ -69,7 +69,7 @@ La cartographie distingue 14 types de diagrammes : sept types retenus produisent
 | :-: | :--- | :--- | :--- |
 | **05** | **Activité** | [`05-activite-generation01.svg`](diagrammes/05-activite-generation01.svg) | Flux d'orchestration de bout en bout sur 4 lignes d'eau (`Créateur de contenu`, `Frontend React SPA`, `Backend FastAPI & WorkerGateway`, `Worker d'Inférence Actif`). Traite la validation stricte `acceptedInputTypes` (rejet HTTP 422), le routage local (`worker local :8190` / `ComfyUI :8188`), la région interruptible avec signal d'annulation utilisateur et la persistance atomique finale. |
 | **06** | **Séquence (Génération)** | [`06-sequence-generation01.svg`](diagrammes/06-sequence-generation01.svg) | Séquence asynchrone numérotée formalisant la réception du `GenerationRequest`, l'enrichissement optionnel (`opt` Brand Kit & LoRA), l'exécution locale (ComfyUI / worker local `:8190`) et la diffusion des événements de progression via le flux SSE `/api/tasks/{task_id}/status` jusqu'à l'enregistrement par `MediaFileStore`. |
-| **07** | **Séquence (Brand Context)** | [`07-sequence-brand-context01.svg`](diagrammes/07-sequence-brand-context01.svg) | Chronogramme d'enrichissement du contexte créatif : consultation atomique de `BrandKit` et `LoraConfig`, résolution de conflit des références visuelles selon la règle `P1 (utilisateur) > P2 (brand kit) > P3 (logo)`, préfixage automatique des `triggerWords` LoRA et synthèse par le modèle LLM local ou distant. |
+| **07** | **Séquence (Brand Context)** | [`07-sequence-brand-context01.svg`](diagrammes/07-sequence-brand-context01.svg) | Chronogramme d'enrichissement du contexte créatif : consultation atomique de `BrandKit` et `LoraConfig`, résolution de conflit des références visuelles selon la règle `P1 (utilisateur) > P2 (brand kit) > P3 (logo)`, préfixage automatique des `triggerWords` LoRA et synthèse par le LLM local (`Qwen4 35B-A3B`). |
 | **08** | **Séquence (Proxy LLM)** | [`08-sequence-proxy-llm01.svg`](diagrammes/08-sequence-proxy-llm01.svg) | Passerelle d'interopérabilité OpenAI compatible `POST /v1/chat/completions` en flux continu SSE (`text/event-stream`). Modélise la gestion d'interruption via `AbortSignal`, assurant l'arrêt immédiat du processus de génération de texte et la libération de la VRAM. |
 
 ### C. Vue Comportementale – Machines à États-Transitions (`stm`)
@@ -78,7 +78,7 @@ La cartographie distingue 14 types de diagrammes : sept types retenus produisent
 | :-: | :--- | :--- | :--- |
 | **09** | **États (`SessionPrompt` / Dock Adaptatif)** | [`09-etats-dock-adaptatif01.svg`](diagrammes/09-etats-dock-adaptatif01.svg) | Machine à états hiérarchique de l'entité `SessionPrompt` et du pupitre de saisie : état composite `DockEnEdition` avec ses 6 sous-états (`ModeImageSelectionne`, `ModeVideoSelectionne`, `ModeAudioSelectionne`, `ModeLipSyncSelectionne`, `ModeUpscalingSelectionne`, `Mode3DGenSelectionne`), transitions internes de modification de paramètres/LoRA, état d'inhibition `DockVerrouillePendantGeneration` et bascule vers `VueAgentsActive`. |
 | **10** | **États (`Generation` / Tâche d'Inférence)** | [`10-etats-tache-media01.svg`](diagrammes/10-etats-tache-media01.svg) | Cycle de vie unifié d'une entité `Generation` : `EnAttentePriseEnCharge` (`pending`) $\rightarrow$ `EnTraitement` (`running`) $\rightarrow$ états terminaux stables persistés `Terminee` (`completed`), `Annulee` (`cancelled`) et `Echouee` (`failed`) sans `FinalState` destructif. Le rapatriement et la sauvegarde sont des phases internes de `running`, pas des valeurs SSE/JSON supplémentaires. |
-| **11** | **États (`SlotMemoireModele` / Gestion VRAM & LoRA)** | [`11-etats-model-swapper01.svg`](diagrammes/11-etats-model-swapper01.svg) | Gestion dynamique de la mémoire VRAM/HBM GPU/TPU de l'entité `SlotMemoireModele` : `EnVeilleVRAMLibre`, `ChargementEnCours` (poids de base + montage LoRA), `ModeleActif` (avec transition réflexive de montage/démontage d'adaptateurs sans recharger le modèle de base), `EvictionVRAMEnCours` (nettoyage mémoire `del active_pipeline`, `gc.collect()`, `torch.cuda.empty_cache()`) et `EnRecuperationSaturation` (CUDA OOM). |
+| **11** | **États (`SlotMemoireModele` / Gestion VRAM & LoRA)** | [`11-etats-model-swapper01.svg`](diagrammes/11-etats-model-swapper01.svg) | Gestion dynamique de la mémoire VRAM GPU (`RTX 5000 Ada`, `15 352 MiB`) de l'entité `SlotMemoireModele` : `EnVeilleVRAMLibre`, `ChargementEnCours`, `ModeleActif`, `EvictionVRAMEnCours` (`del active_pipeline`, `gc.collect()`, `torch.cuda.empty_cache()`) et `EnRecuperationSaturation` (CUDA OOM). |
 
 ---
 
@@ -165,8 +165,8 @@ FICHE DESCRIPTIVE DE CAS D'UTILISATION : CU-01
      * 2e1. Le système rejette la requête immédiatement avec le code HTTP 422 Unprocessable Entity.
      * 2e2. Le dock affiche un message d'avertissement précisant les formats acceptés.
      * 2e3. Le cas d'utilisation s'interrompt sans mobiliser de ressource d'inférence.
-   - 8e. Saturation de la mémoire VRAM distante (CUDA Out Of Memory) :
-     * 8e1. Le worker distant capture l'erreur CUDA OOM et déclenche une purge LRU forcée.
+   - 8e. Saturation de la mémoire VRAM locale (CUDA Out Of Memory) :
+     * 8e1. Le worker local capture l'erreur CUDA OOM et déclenche une purge VRAM forcée.
      * 8e2. La tâche passe au statut failed et l'incident est consigné dans le journal.
      * 8e3. L'utilisateur est alerté avec proposition de réduire la résolution ou de changer de moteur.
    - 9e. Annulation demandée par l'utilisateur :
@@ -310,7 +310,7 @@ Le tableau ci-dessous explique le filtrage des classes candidates du domaine Jer
 | **ModelSpec** | Entité catalogue | **RETENU** | Représente la spécification formelle d'un modèle d'inférence (famille, VRAM requise, modes supportés). |
 | **ModelCapability** | Profil matériel | **RETENU (Value Object)** | Découplage orthogonal spécifiant les capacités d'un modèle selon la modalité (`acceptedInputTypes`, `maxImageRefs`, `supportsLora`). |
 | **SessionPrompt** | Participant dynamique | **RETENU** | Capture l'état du dock et l'historique conversationnel de l'assistant IA (sujet de la machine à états 09 et des séquences 06, 07, 08). |
-| **SlotMemoireModele** | Participant dynamique | **RETENU** | Matérialise l'état de la mémoire VRAM/HBM GPU/TPU (sujet de la machine à états 11). |
+| **SlotMemoireModele** | Participant dynamique | **RETENU** | Matérialise l'état de la mémoire VRAM GPU (`RTX 5000 Ada`, sujet de la machine à états 11). |
 | *LocalConfig* | Données techniques | **ÉLIMINÉ** | *Anti-pattern d'infrastructure* (ports réseau `:8188`, flags CLI). Déporté en architecture de composants (02) et déploiement (03). |
 | *ApiKey* | Donnée de sécurité | **ÉLIMINÉ** | Simple attribut ou variable d'environnement chiffrée. Ne possède aucun comportement métier justifiant une classe. |
 | *HistoryGallery* | IHM / Affichage | **ÉLIMINÉ** | *Anti-pattern de composant visuel*. La galerie est un composant React frontend (02), non une entité conceptuelle du domaine. |

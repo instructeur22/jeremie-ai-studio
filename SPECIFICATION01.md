@@ -1,6 +1,6 @@
 # Spécifications Fonctionnelles & Techniques — Jeremie AI Studio
 
-> **Statut documentaire — architecture 100 % locale.** Le déport Google Colab a été intégralement supprimé : le code actuel exécute exclusivement le moteur `local` via `app/local_worker/` (`/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`) et Bionic / LM Studio (`:1235`). Le catalogue hors-ligne, les LoRAs avancés, le mode API externe et la validation `acceptedInputTypes` restent des évolutions cibles. Voir [GUIDE_MODELES.md](GUIDE_MODELES.md).
+> **Statut documentaire — architecture de référence 100 % locale.** Le code actuel de **Jeremie AI Studio** exécute exclusivement le moteur `local` via `app/local_worker/` (`:8190`, `/infer`, `/tasks/{task_id}/status`, `/tasks/{task_id}/cancel`, `/files/{path}`), ComfyUI Headless (`:8188`), `LatentSync v1.6` et Bionic / LM Studio (`:1235`). Le catalogue hors-ligne éditable, les LoRAs avancés, le mode API optionnel et la validation `acceptedInputTypes` sont des évolutions futures. Voir [GUIDE_MODELES.md](GUIDE_MODELES.md).
 
 ## 1. Vision du Projet
 
@@ -140,7 +140,7 @@ Sur PC, ComfyUI est utilisé exclusivement comme **moteur d'exécution en arriè
 
 #### 4.2.2. Détection et Enregistrement Hybride des Modèles (`LocalModelRegistry`)
 1. **Auto-détection des Modèles Connus** :
-   - Jeremie AI Studio embarque un catalogue de signatures pour les modèles connus (`data/known_models_catalog.json` : *Wan 2.1/2.2*, *Flux.1*, *SDXL*, *LTX-Video*, *CogVideoX*, *SeedAudio*, *CosyVoice 2*, *F5-TTS*, *ACE-Step*, *MMAudio*, *Hunyuan3D-2*, *TRELLIS*, *TripoSG*, *UniRig*, *Real-ESRGAN*, etc.).
+   - Jeremie AI Studio détecte dynamiquement les modèles installés localement dans `app/local_worker/catalog.py` (`FLUX.2 [klein 9B]`, `LTX-2.5 22B`, `LatentSync v1.6`, `Wan 2.2 S2V 14B`, `FlashVSR 1.1`, `4x-UltraSharpV2`, `ACE-Step 1.5 Turbo`, `Qwen4 35B-A3B`). Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md).
    - En interrogeant `GET http://127.0.0.1:8188/object_info` et les dossiers de poids de ComfyUI, dès que les fichiers `.safetensors` requis d'un modèle connu sont présents, **le modèle s'active automatiquement** avec l'ensemble de ses `capabilities` et de ses workflows pré-câblés (`T2V`, `I2V`, `First+Last Frame`, `Reference/Ingredients`).
 2. **Modale "Add / Map Model" pour les Modèles et Workflows Custom** :
    - Pour tout nouveau modèle ou workflow personnalisé, l'utilisateur importe un fichier `workflow_api.json` (exporté au format API depuis ComfyUI) dans la modale **Add / Map Model**.
