@@ -1,27 +1,26 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: Autoriser les agents à exécuter `git merge` / `git pull` (et `gh pr merge` conditionnel après validation CI & revues) dans les politiques du dépôt, et resynchroniser le pointeur local `main` sur `origin/main` en supprimant les 7 branches fusionnées (#30–#36).
-- **Functional Status**: SUCCESS (`main` resynchronisé en fast-forward `8564400..1646e66`, `7` branches locales #30–#36 supprimées, et politiques de gouvernance durcies et alignées sur `chore/allow-agent-git-merge-pull` avec approbation explicite du mainteneur).
+- **Requested Task**: Supprimer tout ce qui touche à la déportation Google Colab (code, routes, UI, notebook, MCP, docs, UML, politiques) pour passer Jeremie AI Studio en 100 % local, rédiger `GUIDE_MODELES.md`, reconstruire le frontend et redémarrer les services live.
+- **Functional Status**: PRs #38–#50 **merged** on `main` (`8d8df2e`). PR #51 (`chore/governance-100pct-local-policies`) prepared for explicit maintainer approval (`§5, invariant 4`).
 - **Behavioral Proof**:
-  - `git checkout main && git pull --ff-only origin main` : `Updating 8564400..1646e66 (Fast-forward)` (`v1.12.0`).
-  - `git branch -d` sur les 7 branches fusionnées (#30 à #36) : toutes supprimées proprement (`feat/flow-ui-dock-and-agents` conservée car hors des 7 PRs #30–#36).
-  - `diff -u AGENTS.md CLAUDE.md` : parité stricte `0` différence ; `json.load` sur `.coding-stuff/antigravity-permissions.example.json` valide.
+  - PR #50 (`8d8df2e`): `GUIDE_MODELES.md` créé + 10 Markdown racine + 3 README + 22 SVG UML mis à jour (`XML OK (26 SVGs)`, `0` référence Colab/ngrok restante dans les SVG, `302 passed` pytest, `10/10` checks requis verts).
+  - `git grep` code: aucune logique Colab/ngrok/TPU active restante (uniquement `.venvs/colab-ai-studio`, `.gitignore`, `tailwind.config.js:29` jeton orphelin `engine-colab`, et 3 tests de non-régression legacy).
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **Files**:
-  - `AGENTS.md` & `CLAUDE.md` (§4 `<step id="6" name="gated_merge_and_sync">` et §5 `<invariant id="3">`) : autorisation encadrée (`gh pr merge`, `git merge` local non destructif sur branches de travail, `git pull` avec `--ff-only` sur `main` et `--no-rebase` ailleurs après CI/revues complètes et `0` finding non résolu), ajout de `--admin` et `git rebase` (y compris `git pull --rebase`) à `<invariant id="3">`, et maintien de l'approbation humaine pour les chemins sanctuarisés.
-  - `.gouvernance/accompanied-agent.md`, `.gouvernance/GOVERNANCE.md`, `.gouvernance/review-policy.md`, `.gouvernance/autonomous-agent.md`, `.coding-stuff/antigravity-permissions.example.json` : alignement cohérent des matrices `allow`/`deny` (blocage explicite de `--admin`, `--no-verify`, `--skip-hooks`, `--force`, `--force-with-lease`, `git pull --rebase`/`-r`, `git rebase`, auto-approbation, contournement vers `main`, écriture `CLAUDE.md`/`AGENTS.md`).
-  - `.GCC/main.md`, `.GCC/resume.md` : journalisation de la décision (`2026-12-18`) et de la fusion complète des PRs #30–#36 (`407f243` puis `1646e66`, `v1.12.0`).
+- **Files (PR #51 — `chore/governance-100pct-local-policies`)**:
+  - `AGENTS.md` & `CLAUDE.md` (strictement identiques, `diff -u` = 0 diff) : alignement de la section Identité, `<layer_map>`, documentation et contrainte `host` sur l'architecture 100 % locale (`app/local_worker/`, `:8190`, ComfyUI `:8188`, Bionic `:1235`, `GUIDE_MODELES.md`, `studio_mcp_server.py`).
+  - `.githooks/pre-commit` (`ngrok.token`) et `.githooks/_common/run-tests.sh` (`.venvs/colab-ai-studio`) conservés intentionnellement.
+  - `.GCC/branches/plan_100pct_local_and_model_guide.md`, `.GCC/main.md`, `.GCC/resume.md` : journalisation des PRs #38–#50 et préparation de PR #51.
 
 ## 🛠️ Static Codebase Health
-- **Verification Command Run**: `diff -u AGENTS.md CLAUDE.md && python3 -c "import json; json.load(open('.coding-stuff/antigravity-permissions.example.json'))" && python3 -m py_compile .github/scripts/*.py && ruff check . && python3 .github/scripts/verify_workflows.py`
-- **Linter/Compiler Status**: `All checks passed!` et `Validation succeeded: 9 workflow(s) compliant.`
+- **Verification**: `diff -u AGENTS.md CLAUDE.md` (`0` diff), `pre-push` (`gitleaks` + pytest + vitest + `tsc` + `depcruise` + `semgrep` + `verify_workflows.py`).
 
 ## 🚧 Unfinished Work & Technical Failures
-- Aucune erreur locale ; commit/push, PR `chore/allow-agent-git-merge-pull` et exécution `.githooks/pre-push` à lancer.
+- PR #51 ne doit **pas** être auto-fusionnée (`§5, invariant 4` : approbation explicite du mainteneur requise pour `AGENTS.md` / `CLAUDE.md`).
+- Nettoyages mineurs optionnels différés : jeton orphelin `engine-colab` dans `frontend/tailwind.config.js:29` et renommage de `tests/api/test_colab_worker_api.py` -> `tests/api/test_local_worker_api.py`.
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `AGENTS.md`, `.gouvernance/accompanied-agent.md`
-2. **Immediate Action**: Finaliser la PR `chore/allow-agent-git-merge-pull` (vérifier `.githooks/pre-push`, CI et commentaires de revue, sans fusionner un chemin sanctuarisé sans accord explicite du mainteneur).
-3. **Verification Command**: `git status -sb && gh pr list --state open`
+1. **Target**: PR #51 (`chore/governance-100pct-local-policies`).
+2. **Immediate Action**: Attendre l'approbation explicite du mainteneur pour fusionner PR #51, puis archiver `plan_100pct_local_and_model_guide.md` après confirmation écrite.
+3. **Verification Command**: `gh pr checks 51 && diff -u AGENTS.md CLAUDE.md`
