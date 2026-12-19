@@ -37,6 +37,9 @@ logger = logging.getLogger("lipsync_dubber")
 
 _VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9_\-]+)\)", re.IGNORECASE)
 _BRACKET_META_RE = re.compile(r"\[[^\[\]]+\]")
+# Le wrapper LatentSync étire la vidéo jusqu'à x1.55 (setpts) pour coller à l'audio ;
+# on borne à x1.5 pour garder une marge sous cette limite et garantir l'étirement.
+VOCAL_OVER_VIDEO_MAX_RATIO = 1.5
 
 
 def _resolve_ffmpeg() -> str:
@@ -172,12 +175,17 @@ async def _prepare_vocal_track(
 ) -> tuple[Path, str, list[dict[str, str]]]:
     """Prépare la piste vocale (fichier fourni par l'utilisateur ou synthèse vocale du prompt).
 
-    ``vocal_cap_sec`` borne la piste vocale (défaut : ``duration_sec``). Passer ``0.0``
-    quand la durée vidéo n'a pas pu être réellement mesurée (probe en échec) : mieux vaut
-    ne pas borner qu'écraser la voix sur une durée inventée.
+    ``vocal_cap_sec`` est la base de la borne vocale (défaut : ``duration_sec``), multipliée
+    par ``VOCAL_OVER_VIDEO_MAX_RATIO``. Passer ``0.0`` quand la durée vidéo n'a pas pu être
+    réellement mesurée (probe en échec) : mieux vaut ne pas borner qu'écraser la voix sur une
+    durée inventée.
     """
     dialogues = extract_lipsync_dialogues(prompt_text, talking_style=talking_style)
-    cap_sec = duration_sec if vocal_cap_sec is None else vocal_cap_sec
+    # Le wrapper LatentSync étire la vidéo (setpts) jusqu'à x1.55 pour coller à l'audio :
+    # borner la voix à 1,5x la durée vidéo garde une marge sous cette limite et préserve
+    # les répliques jusqu'à 1,5x (au-delà, la troncature demeure).
+    base_cap = duration_sec if vocal_cap_sec is None else vocal_cap_sec
+    cap_sec = base_cap * VOCAL_OVER_VIDEO_MAX_RATIO
     if audio_source and await asyncio.to_thread(audio_source.is_file):
         capped = await _trim_vocal_to_video_duration(
             audio_source, tmp_dir, cap_sec, cancel_event=cancel_event
@@ -289,14 +297,19 @@ async def _try_latentsync_video(
             "--guidance",
             str(guidance_scale),
         ]
+        vocal_info = await probe_video_info(vocal_path, timeout_sec=10.0)
+        vocal_dur = float(vocal_info.get("duration") or 0.0)
+        # Coût mesuré terrain : ~51 s de diffusion par seconde d'audio (5 s -> 254 s).
+        # Garde 60 s/s, plancher 900 s, plafond sous le timeout orchestrateur (1200 s).
+        timeout_sec = min(1150.0, max(900.0, vocal_dur * 60.0))
         try:
             rc, stdout_b, stderr_b, reason = await run_subprocess_cancellable(
-                cmd, timeout_sec=900.0, cancel_event=cancel_event, cwd=repo_dir
+                cmd, timeout_sec=timeout_sec, cancel_event=cancel_event, cwd=repo_dir
             )
         except asyncio.CancelledError as exc:
             raise asyncio.CancelledError("Tâche Lip Sync annulée par l'utilisateur") from exc
         if reason == "timeout":
-            raise RuntimeError("Timeout LatentSync 1.6 après 900s")
+            raise RuntimeError(f"Timeout LatentSync 1.6 après {timeout_sec:.0f}s")
 
         out_ok = await asyncio.to_thread(
             lambda: tmp_out.is_file() and tmp_out.stat().st_size > 1000

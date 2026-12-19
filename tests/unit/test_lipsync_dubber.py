@@ -103,7 +103,11 @@ async def test_dub_video_with_prompt_speech(tmp_path: Path) -> None:
 async def test_prepare_vocal_track_caps_uploaded_audio_to_video_duration(
     tmp_path: Path,
 ) -> None:
-    from app.services.lipsync_dubber import _prepare_vocal_track, _trim_vocal_to_video_duration
+    from app.services.lipsync_dubber import (
+        VOCAL_OVER_VIDEO_MAX_RATIO,
+        _prepare_vocal_track,
+        _trim_vocal_to_video_duration,
+    )
 
     long_wav = tmp_path / "long.wav"
     synthesize_ambient_and_voice_wav(long_wav, duration_sec=4.0, dialogues=[])
@@ -132,6 +136,32 @@ async def test_prepare_vocal_track_caps_uploaded_audio_to_video_duration(
     assert origin == "uploaded"
     assert vocal != long_wav
     assert vocal.name.startswith("vocal_capped")
+
+    proc = await asyncio.create_subprocess_exec(
+        ffprobe, "-v", "error", "-show_entries", "format=duration",
+        "-of", "default=noprint_wrappers=1:nokey=1", str(vocal),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+    )
+    out, _ = await proc.communicate()
+    dur_capped = float(out.decode().strip() or 0)
+    assert dur_capped == pytest.approx(1.5 * VOCAL_OVER_VIDEO_MAX_RATIO, abs=0.1)
+
+
+async def test_prepare_vocal_track_no_cap_when_duration_unknown(tmp_path: Path) -> None:
+    from app.services.lipsync_dubber import _prepare_vocal_track
+
+    wav = tmp_path / "voice.wav"
+    synthesize_ambient_and_voice_wav(wav, duration_sec=4.0, dialogues=[])
+    vocal, origin, _ = await _prepare_vocal_track(
+        tmp_dir=tmp_path,
+        prompt_text="Synchronisation",
+        audio_source=wav,
+        talking_style="Stable",
+        duration_sec=1.5,
+        vocal_cap_sec=0.0,
+    )
+    assert origin == "uploaded"
+    assert vocal == wav
 
 
 async def test_trim_vocal_noop_when_cap_disabled_or_audio_shorter(tmp_path: Path) -> None:
