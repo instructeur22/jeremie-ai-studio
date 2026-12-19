@@ -396,8 +396,19 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
         ),
         store=store,
     )
-    assert vsr_est["estimatedSecondsGpu"] == 30
+    assert vsr_est["estimatedSecondsGpu"] == 370
     assert vsr_est["estimatedVramGb"] == 8.5
+
+    vsr_4k_est = await estimate_workload(
+        WorkloadEstimateRequest(
+            prompt="Upscale 4K",
+            modelId="flashvsr-upscale",
+            type="upscale",
+            resolution="4K",
+        ),
+        store=store,
+    )
+    assert vsr_4k_est["estimatedSecondsGpu"] == 740
 
     ace_est = await estimate_workload(
         WorkloadEstimateRequest(
@@ -410,6 +421,31 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
     )
     assert ace_est["totalDurationSec"] == 30.0
     assert ace_est["estimatedSecondsGpu"] >= 6
+    assert ace_est["estimatedVramGb"] == 12.1
+
+
+@pytest.mark.asyncio
+async def test_estimate_klein_uses_cold_load_calibration(tmp_path: Path) -> None:
+    from app.api.routes_generation import WorkloadEstimateRequest, estimate_workload
+    from app.storage.json_store import JSONDocumentStore
+
+    store = JSONDocumentStore(tmp_path)
+    std = await estimate_workload(
+        WorkloadEstimateRequest(prompt="Pomme rouge", modelId="flux-2-klein-9b", type="image"),
+        store=store,
+    )
+    hires = await estimate_workload(
+        WorkloadEstimateRequest(
+            prompt="Pomme rouge",
+            modelId="flux-2-klein-9b",
+            type="image",
+            resolution="1536x1024",
+        ),
+        store=store,
+    )
+    # 19 s mesurés à froid : l'estimation couvre le chargement, indépendamment de la résolution.
+    assert std["estimatedSecondsGpu"] == 20
+    assert hires["estimatedSecondsGpu"] == 20
 
 
 @pytest.mark.asyncio

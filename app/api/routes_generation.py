@@ -259,7 +259,10 @@ async def estimate_workload(
         estimated_seconds_gpu = int(round(sec_per_seg * num_segments * batch))
     elif mtype == "upscale":
         if "flashvsr" in mid:
-            estimated_seconds_gpu = (60 if "4k" in res_lower else 30) * batch
+            # Calibré terrain 2026-12-19 (RTX 5000 Ada) : clip 5 s 1080p = 373 s mesurés.
+            # 4K = extrapolation x2 (non mesurée).
+            is_4k_up = "4k" in res_lower or "2160" in res_lower
+            estimated_seconds_gpu = (740 if is_4k_up else 370) * batch
             vram_gb = 8.5
         elif "seedvr2-7b" in mid or "7b" in mid:
             estimated_seconds_gpu = 240 * batch
@@ -269,7 +272,8 @@ async def estimate_workload(
             vram_gb = 6.5
     elif mtype == "audio":
         estimated_seconds_gpu = max(6, int(round(total_duration_sec * 0.35))) * batch
-        vram_gb = 6.2
+        # Calibré terrain 2026-12-19 : pic 12 392 MiB mesuré sur 30 s (acestep-1.5).
+        vram_gb = 12.1
     elif mtype in {"lip_sync", "lipsync"}:
         if "s2v" in mid or "wan" in mid:
             estimated_seconds_gpu = 180 * batch
@@ -283,7 +287,9 @@ async def estimate_workload(
             estimated_seconds_gpu = 10 * batch
             vram_gb = 10.5
         elif "klein" in mid:
-            estimated_seconds_gpu = (25 if is_hi_res_img else 17) * batch
+            # Mesuré 2026-12-19 : 19 s à froid (chargement des poids inclus), ~2 s à chaud,
+            # sans différence mesurable entre 1024x1024 et 1536x1024 (granularité 1 s).
+            estimated_seconds_gpu = 20 * batch
             vram_gb = 13.2
         elif "noctq" in mid:
             estimated_seconds_gpu = (25 if is_hi_res_img else 17) * batch
