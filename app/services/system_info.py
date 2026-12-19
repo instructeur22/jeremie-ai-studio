@@ -81,14 +81,27 @@ def _probe_gpu_metrics(bypass_cache: bool = False) -> dict[str, Any] | None:
         return _GPU_CACHE
 
     try:
+        wsl_local_smi = "/home/instructeur/.local/lib/wsl/nvidia-smi"
+        system_wsl_smi = "/usr/lib/wsl/lib/nvidia-smi"
+        smi_bin = (
+            wsl_local_smi
+            if os.path.exists(wsl_local_smi)
+            else (system_wsl_smi if os.path.exists(system_wsl_smi) else "nvidia-smi")
+        )
+        env = os.environ.copy()
+        if os.path.isdir("/home/instructeur/.local/lib/wsl"):
+            env["LD_LIBRARY_PATH"] = (
+                f"/home/instructeur/.local/lib/wsl:{env.get('LD_LIBRARY_PATH', '')}"
+            )
         out = subprocess.check_output(
             [
-                "nvidia-smi",
+                smi_bin,
                 "--query-gpu=name,memory.total,memory.used,memory.free,temperature.gpu,utilization.gpu",
                 "--format=csv,noheader,nounits",
             ],
-            timeout=1.0,
+            timeout=1.5,
             stderr=subprocess.DEVNULL,
+            env=env,
         ).decode("utf-8", errors="ignore").strip()
 
         lines = [line.strip() for line in out.splitlines() if line.strip()]
@@ -98,11 +111,11 @@ def _probe_gpu_metrics(bypass_cache: bool = False) -> dict[str, Any] | None:
         parts = [p.strip() for p in lines[0].split(",")]
         if len(parts) >= 6:
             name = parts[0]
-            total_mb = int(parts[1])
-            used_mb = int(parts[2])
-            free_mb = int(parts[3])
-            temp_c = int(parts[4])
-            util_pct = int(parts[5])
+            total_mb = int(round(float(parts[1])))
+            used_mb = int(round(float(parts[2])))
+            free_mb = int(round(float(parts[3])))
+            temp_c = int(round(float(parts[4])))
+            util_pct = int(round(float(parts[5])))
 
             short_name = (
                 name.replace("NVIDIA ", "")

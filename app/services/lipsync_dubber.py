@@ -221,12 +221,12 @@ async def _try_latentsync_video(
         ]
         try:
             rc, stdout_b, stderr_b, reason = await run_subprocess_cancellable(
-                cmd, timeout_sec=600.0, cancel_event=cancel_event, cwd=repo_dir
+                cmd, timeout_sec=900.0, cancel_event=cancel_event, cwd=repo_dir
             )
         except asyncio.CancelledError as exc:
             raise asyncio.CancelledError("Tâche Lip Sync annulée par l'utilisateur") from exc
         if reason == "timeout":
-            raise RuntimeError("Timeout LatentSync 1.6 après 600s")
+            raise RuntimeError("Timeout LatentSync 1.6 après 900s")
 
         out_ok = await asyncio.to_thread(
             lambda: tmp_out.is_file() and tmp_out.stat().st_size > 1000
@@ -279,12 +279,17 @@ async def dub_video_with_audio_or_speech(
             not os.environ.get("PYTEST_CURRENT_TEST")
             and await asyncio.to_thread(lambda: _resolve_latentsync_paths()[2].is_file())
         ):
+            is_expressive = talking_style.strip().lower() == "expressive"
+            ls_steps = 22 if is_expressive else 20
+            ls_guidance = 1.8 if is_expressive else 1.6
             ls_ok = await _try_latentsync_video(
                 source_video=source_video,
                 vocal_path=vocal_path,
                 output_video=output_video,
                 require_neural=require_neural,
                 cancel_event=cancel_event,
+                steps=ls_steps,
+                guidance_scale=ls_guidance,
             )
             if ls_ok:
                 out_dur = await probe_video_duration(output_video, default_sec=vid_dur)
@@ -826,12 +831,17 @@ async def render_portrait_lipsync_video(
                 cancel_event=cancel_event,
             )
             if base_ok:
+                is_expressive = talking_style.strip().lower() == "expressive"
+                ls_steps = 22 if is_expressive else 20
+                ls_guidance = 1.8 if is_expressive else 1.6
                 ls_ok = await _try_latentsync_video(
                     source_video=base_mp4,
                     vocal_path=vocal_path,
                     output_video=output_video,
                     require_neural=require_neural,
                     cancel_event=cancel_event,
+                    steps=ls_steps,
+                    guidance_scale=ls_guidance,
                 )
                 if ls_ok:
                     out_dur = await probe_video_duration(output_video, default_sec=dur)
