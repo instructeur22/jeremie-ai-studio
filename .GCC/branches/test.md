@@ -728,3 +728,37 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
     - semgrep scan --no-git-ignore --config p/default --metrics=off --disable-version-check --error -> Ran 452 rules on 206 files: 0 findings
   - Branche PR #36 (`test/sota-2026-upgrades-and-docs`) : pytest -q tests/unit/test_sota_2026_upgrades.py && ruff check tests/unit/test_sota_2026_upgrades.py -> 13 passed in 3.08s, All checks passed!
   ```
+
+### Run: 2026-12-19 (Validation terrain des estimations GPU — RTX 5000 Ada)
+- **Date**: 2026-12-19
+- **Target**: `.GCC/branches/plan_gpu_estimate_validation.md` — 5 scénarios exécutables du catalogue live (klein, flashvsr, ltx-2.5, audio acestep, latentsync), mesurés via `POST /api/generate/media` + poll `GET /api/generations` + échantillonnage `nvidia-smi --query-gpu=memory.used`.
+- **Status**: PARTIAL (T7 latentsync FAILED ×2)
+- **Output / Evidence**:
+  ```text
+  klein 1024x1024     : est.  17 s | mesuré  19 s froid / 2 s chaud | VRAM pic 11 346 MiB (est. 13,2 Go)
+  klein 1536x1024     : est.  25 s | mesuré   3 s froid / 2 s chaud | VRAM pic 10 202 MiB
+  flashvsr 1080p 5 s  : est.  30 s | mesuré 373 s (12,4x)           | VRAM pic 10 202 MiB (est. 8,5 Go)
+  ltx-2.5 5 s 720p    : est. 180 s | mesuré 124 s (0,69x)            | VRAM pic 14 636 MiB (est. 14,2 Go)
+  audio acestep 30 s  : est.  10 s | mesuré  13 s (1,3x)             | VRAM pic 12 392 MiB (est. 6,2 Go)
+  latentsync 720p     : est.  90 s | ÉCHEC ×2 : Timeout LatentSync 1.6 après 900 s | VRAM pic 9 960 / 6 635 MiB (est. 10,2 Go)
+  ```
+- **Bugs / Blocks found**:
+  - `latentsync` : dépasse systématiquement le timeout de 900 s sur la station (2 essais : clip abstrait puis portrait), VRAM en plateau à 6,6 Go sans progression. Non fonctionnel dans cette limite.
+  - Environnement : la VM WSL s'arrête à chaque inactivité (`vmIdleTimeout=-1` non honoré par WSL 3.0.5), ce qui relance les 4 services et orpheline les tâches en cours (`gen_61115054d1`, `gen_1cad7b0bc5`, `gen_a2ffa9a4fd` annulées via `POST /api/tasks/{id}/cancel`). Contournement utilisé : session de maintien `wsl -d Ubuntu -e sleep 3600`.
+
+### Run: 2026-12-19 (Correctifs estimations GPU + borne vocale LatentSync)
+- **Date**: 2026-12-19
+- **Target**: PR #62 (`fix/gpu-estimates-and-latentsync-audio-cap`, fusionnée `bfbd0f8`)
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  pytest tests/ -q -> 308 passed, 1 warning in 64.82s
+  vitest --run -> 156 passed (20 fichiers) [pre-push]
+  ruff check . -> All checks passed!
+  pre-push complet -> vert (gitleaks historique, tests, Quality Gate full)
+  LatentSync hors app (audio 5 s, 20 steps, guidance 1.6) -> 127 frames, 11 fenetres, 254 s, EXIT=0
+  CI PR #62 -> 12 checks verts ; ecc-tools 2 pass / 2 neutral / 0 failed ; governance pass (212 LoC)
+  ```
+- **Bugs / Blocks found**:
+  - RCA LatentSync : frames de diffusion indexées sur la durée de l'audio (30 s ≈ 62 fenêtres × 20 steps > 1500 s → timeout 900 s). Corrigé par borne de la piste vocale à la durée vidéo.
+  - VM WSL arrêtée à chaque inactivité (`vmIdleTimeout=-1` non honoré) → runs longs orphelins ; tâches orphelines annulées via `POST /api/tasks/{id}/cancel`.
