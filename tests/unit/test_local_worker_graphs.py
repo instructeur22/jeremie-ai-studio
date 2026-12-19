@@ -51,7 +51,15 @@ def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -
     be_smi = model_swapper.DefaultCudaBackend()
     telem = model_swapper.ModelSwapper(cuda_backend=be_smi).get_telemetry()
     assert telem["gpu"] == "NVIDIA RTX 5000 Ada" and telem["vramFreeMb"] == 16384.0
+    assert telem["vramTotalMb"] == 16384.0
     assert calls["n"] == 1 and be_smi.is_available()
+    monkeypatch.setattr(
+        model_swapper.subprocess,
+        "check_output",
+        lambda *_, **__: "NVIDIA RTX 5000 Ada, 15352, 14590\n",
+    )
+    telem_real = model_swapper.ModelSwapper(cuda_backend=be_smi).get_telemetry()
+    assert telem_real["vramTotalMb"] == 15352.0 and telem_real["vramFreeMb"] == 14590.0
     assert be_smi.get_device_name() == "NVIDIA RTX 5000 Ada"
     assert be_smi.memory_allocated() == 0 and be_smi.empty_cache() is None
     monkeypatch.setattr(

@@ -230,55 +230,66 @@ async def estimate_workload(
         is_chained = False
 
     # 4. Estimation Temps GPU (RTX 5000 Ada 16 Go) & VRAM
+    res_lower = (payload.resolution or "").strip().lower()
+    if "4k" in res_lower or "2160" in res_lower:
+        video_res_factor = 2.0
+    elif "1080" in res_lower:
+        video_res_factor = 1.45
+    else:
+        video_res_factor = 1.0
+
     if mtype == "video":
         if "ltx" in mid:
-            sec_per_seg = 55.0 if (total_duration_sec >= 10.0 and num_segments == 1) else 35.0
+            base_sec = 320.0 if (total_duration_sec >= 10.0 and num_segments == 1) else 180.0
+            sec_per_seg = base_sec * video_res_factor
             vram_gb = 14.2
         elif "minimax" in mid:
-            sec_per_seg = 165.0 if total_duration_sec >= 10.0 or num_segments > 1 else 95.0
+            base_sec = 360.0 if total_duration_sec >= 10.0 or num_segments > 1 else 210.0
+            sec_per_seg = base_sec * video_res_factor
             vram_gb = 15.2
         elif "noctq" in mid:
-            sec_per_seg = 75.0
+            sec_per_seg = 180.0 * video_res_factor
             vram_gb = 13.8
         elif "wan" in mid:
-            sec_per_seg = 55.0
+            sec_per_seg = 180.0 * video_res_factor
             vram_gb = 14.5
         else:
-            sec_per_seg = 70.0
+            sec_per_seg = 180.0 * video_res_factor
             vram_gb = 14.0
         estimated_seconds_gpu = int(round(sec_per_seg * num_segments * batch))
     elif mtype == "upscale":
         if "flashvsr" in mid:
-            estimated_seconds_gpu = 8 * batch
+            estimated_seconds_gpu = (60 if "4k" in res_lower else 30) * batch
             vram_gb = 8.5
         elif "seedvr2-7b" in mid or "7b" in mid:
-            estimated_seconds_gpu = 22 * batch
+            estimated_seconds_gpu = 240 * batch
             vram_gb = 13.5
         else:
-            estimated_seconds_gpu = 12 * batch
+            estimated_seconds_gpu = 20 * batch
             vram_gb = 6.5
     elif mtype == "audio":
         estimated_seconds_gpu = max(6, int(round(total_duration_sec * 0.35))) * batch
         vram_gb = 6.2
     elif mtype in {"lip_sync", "lipsync"}:
         if "s2v" in mid or "wan" in mid:
-            estimated_seconds_gpu = 45 * batch
+            estimated_seconds_gpu = 180 * batch
             vram_gb = 13.8
         else:
-            estimated_seconds_gpu = 35 * batch
+            estimated_seconds_gpu = 90 * batch
             vram_gb = 10.2
     else:
+        is_hi_res_img = any(x in res_lower for x in ("1536", "2048", "4k"))
         if "z-image" in mid or "z_image" in mid:
             estimated_seconds_gpu = 10 * batch
             vram_gb = 10.5
         elif "klein" in mid:
-            estimated_seconds_gpu = 12 * batch
+            estimated_seconds_gpu = (25 if is_hi_res_img else 17) * batch
             vram_gb = 13.2
         elif "noctq" in mid:
-            estimated_seconds_gpu = 14 * batch
+            estimated_seconds_gpu = (25 if is_hi_res_img else 17) * batch
             vram_gb = 11.2
         else:
-            estimated_seconds_gpu = 18 * batch
+            estimated_seconds_gpu = 22 * batch
             vram_gb = 12.4
 
     return {

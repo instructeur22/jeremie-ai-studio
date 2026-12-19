@@ -475,7 +475,17 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
             <span className="text-border-strong">•</span>
             <span className="font-mono inline-flex items-center gap-1">
               <Cpu className="w-3 h-3 text-content-muted" />
-              <span>~{Math.max(1, Math.round(estimate.estimatedSecondsGpu / 60))} min (RTX 5000 Ada)</span>
+              <span>
+                {(() => {
+                  const sec = Math.max(1, Math.round(estimate.estimatedSecondsGpu));
+                  if (sec < 60) return `~${sec}s (RTX 5000 Ada)`;
+                  const mins = Math.floor(sec / 60);
+                  const rem = Math.round((sec % 60) / 15) * 15;
+                  if (rem >= 60) return `~${mins + 1} min (RTX 5000 Ada)`;
+                  if (rem === 0) return `~${mins} min (RTX 5000 Ada)`;
+                  return `~${mins} min ${rem}s (RTX 5000 Ada)`;
+                })()}
+              </span>
             </span>
             <span className="text-border-strong">•</span>
             <span className="inline-flex items-center gap-1">

@@ -63,6 +63,21 @@ def test_probe_gpu_metrics_with_mocked_nvidia_smi():
         assert "13.0 Go" in gpu["label"]
 
 
+def test_probe_gpu_metrics_accepts_float_temperature_from_wsl_nvidia_smi():
+    mock_csv = (
+        b"NVIDIA RTX 5000 Ada Generation Laptop GPU, 15352, 478, 14590, 51.70, 0\n"
+    )
+    with patch("subprocess.check_output", return_value=mock_csv):
+        gpu = _probe_gpu_metrics(bypass_cache=True)
+
+        assert gpu is not None
+        assert gpu["vramTotalMb"] == 15352
+        assert gpu["vramUsedMb"] == 478
+        assert gpu["vramFreeMb"] == 14590
+        assert gpu["temperatureC"] == 52
+        assert gpu["utilizationPct"] == 0
+
+
 def test_probe_gpu_metrics_fallback_on_error():
     err = subprocess.SubprocessError("nvidia-smi not found")
     with patch("subprocess.check_output", side_effect=err):

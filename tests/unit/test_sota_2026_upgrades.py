@@ -363,7 +363,19 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
     )
     assert ltx_est["vramTotalGb"] == 16.0
     assert ltx_est["estimatedVramGb"] <= 16.0
-    assert ltx_est["estimatedSecondsGpu"] == 70
+    assert ltx_est["estimatedSecondsGpu"] == 522
+
+    ltx_720_est = await estimate_workload(
+        WorkloadEstimateRequest(
+            prompt="Plan sur une rue pluvieuse la nuit.",
+            modelId="ltx-2.5",
+            type="video",
+            duration="5s",
+            resolution="720p",
+        ),
+        store=store,
+    )
+    assert ltx_720_est["estimatedSecondsGpu"] == 180
 
     zimg_est = await estimate_workload(
         WorkloadEstimateRequest(
@@ -384,7 +396,7 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
         ),
         store=store,
     )
-    assert vsr_est["estimatedSecondsGpu"] == 8
+    assert vsr_est["estimatedSecondsGpu"] == 30
     assert vsr_est["estimatedVramGb"] == 8.5
 
     ace_est = await estimate_workload(

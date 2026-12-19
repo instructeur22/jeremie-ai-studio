@@ -57,8 +57,8 @@ class ModelSwapperState(str, Enum):
 class DefaultCudaBackend:
     """Interface d'interaction réelle avec torch.cuda ou repli propre sans crash."""
 
-    def _query_nvidia_smi(self) -> tuple[str, float] | None:
-        """Tente de détecter le GPU et la VRAM via nvidia-smi si torch.cuda n'est pas dispo."""
+    def _query_nvidia_smi(self) -> tuple[str, float, float | None] | None:
+        """Tente de détecter le GPU et la VRAM réelle (totale/libre) via nvidia-smi."""
         wsl_local_smi = "/home/instructeur/.local/lib/wsl/nvidia-smi"
         system_wsl_smi = "/usr/lib/wsl/lib/nvidia-smi"
         smi_bin = (
@@ -72,7 +72,11 @@ class DefaultCudaBackend:
                 f"/home/instructeur/.local/lib/wsl:{env.get('LD_LIBRARY_PATH', '')}"
             )
             out = subprocess.check_output(
-                [smi_bin, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                [
+                    smi_bin,
+                    "--query-gpu=name,memory.total,memory.free",
+                    "--format=csv,noheader,nounits",
+                ],
                 text=True,
                 timeout=2,
                 env=env,
@@ -81,7 +85,8 @@ class DefaultCudaBackend:
                 parts = [p.strip() for p in out.split(",")]
                 name = parts[0]
                 total_mb = float(parts[1]) if len(parts) > 1 else 16384.0
-                return name, total_mb
+                free_mb = float(parts[2]) if len(parts) > 2 else None
+                return name, total_mb, free_mb
         return None
 
     def is_available(self) -> bool:
@@ -253,7 +258,12 @@ class ModelSwapper:
             else None
         )
         total_mb = smi[1] if smi else 16384.0
-        free_mb = total_mb - (self.vram_allocated_gb * 1024.0)
+        smi_free_mb = smi[2] if smi and len(smi) > 2 else None
+        free_mb = (
+            smi_free_mb
+            if smi_free_mb is not None
+            else (total_mb - (self.vram_allocated_gb * 1024.0))
+        )
         has_cuda = bool(TORCH_AVAILABLE and torch and torch.cuda.is_available())
         gpu_name = (
             smi[0]
@@ -265,6 +275,7 @@ class ModelSwapper:
             "activeModel": self.active_model,
             "pipelineReady": self.pipeline_ready,
             "vramAllocatedGb": self.vram_allocated_gb,
+            "vramTotalMb": max(0.0, total_mb),
             "vramFreeMb": max(0.0, free_mb),
             "gpu": gpu_name,
         }
