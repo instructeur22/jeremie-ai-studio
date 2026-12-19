@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import os
 import re
 import shutil
@@ -102,6 +103,60 @@ async def probe_video_duration(video_path: Path, default_sec: float = 5.0) -> fl
     return dur if dur > 0.1 else default_sec
 
 
+async def _trim_vocal_to_video_duration(
+    audio_path: Path,
+    tmp_dir: Path,
+    max_sec: float,
+    cancel_event: asyncio.Event | None = None,
+) -> Path:
+    """Borne la piste vocale à la durée de la vidéo source.
+
+    LatentSync diffuse une frame par frame d'audio : un audio plus long que la vidéo
+    (ex. 30 s sur un plan de 5 s) démultiplie les fenêtres MultiDiffusion et dépasse
+    le timeout de 900 s (mesuré terrain 2026-12-19 : ~750 frames pour 30 s d'audio).
+    Un audio déjà plus court que la borne est retourné tel quel (aucun ré-encodage).
+    ``max_sec <= 0`` (durée vidéo inconnue) désactive la borne.
+    """
+    if not math.isfinite(max_sec) or max_sec <= 0:
+        return audio_path
+    info = await probe_video_info(audio_path, timeout_sec=10.0)
+    audio_dur = float(info.get("duration") or 0.0)
+    if 0.0 < audio_dur <= max_sec:
+        return audio_path
+    ffmpeg_bin = await asyncio.to_thread(_resolve_ffmpeg)
+    out_path = tmp_dir / f"vocal_capped_{int(round(max_sec * 1000))}ms.wav"
+    cmd = [
+        ffmpeg_bin,
+        "-nostdin",
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(audio_path),
+        "-t",
+        f"{max_sec:.3f}",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        str(out_path),
+    ]
+    rc, _stdout_b, stderr_b, reason = await run_subprocess_cancellable(
+        cmd, timeout_sec=120.0, cancel_event=cancel_event
+    )
+    if reason == "bin_missing":
+        raise RuntimeError(f"ffmpeg introuvable pour le raccourcissement Lip Sync : {ffmpeg_bin}")
+    if reason == "timeout":
+        raise RuntimeError("Timeout du raccourcissement de la piste vocale Lip Sync (120 s)")
+    out_ok = await asyncio.to_thread(lambda: out_path.is_file() and out_path.stat().st_size > 1000)
+    if rc != 0 or not out_ok:
+        tail = stderr_b.decode("utf-8", errors="replace")[-300:]
+        raise RuntimeError(f"Échec du raccourcissement de la piste vocale Lip Sync : {tail}")
+    return out_path
+
+
 async def _prepare_vocal_track(
     tmp_dir: Path,
     prompt_text: str,
@@ -113,11 +168,21 @@ async def _prepare_vocal_track(
     voice_style_override: str | None = None,
     voice_sample_path: Path | None = None,
     cancel_event: asyncio.Event | None = None,
+    vocal_cap_sec: float | None = None,
 ) -> tuple[Path, str, list[dict[str, str]]]:
-    """Prépare la piste vocale (fichier fourni par l'utilisateur ou synthèse vocale du prompt)."""
+    """Prépare la piste vocale (fichier fourni par l'utilisateur ou synthèse vocale du prompt).
+
+    ``vocal_cap_sec`` borne la piste vocale (défaut : ``duration_sec``). Passer ``0.0``
+    quand la durée vidéo n'a pas pu être réellement mesurée (probe en échec) : mieux vaut
+    ne pas borner qu'écraser la voix sur une durée inventée.
+    """
     dialogues = extract_lipsync_dialogues(prompt_text, talking_style=talking_style)
+    cap_sec = duration_sec if vocal_cap_sec is None else vocal_cap_sec
     if audio_source and await asyncio.to_thread(audio_source.is_file):
-        return audio_source, "uploaded", dialogues
+        capped = await _trim_vocal_to_video_duration(
+            audio_source, tmp_dir, cap_sec, cancel_event=cancel_event
+        )
+        return capped, "uploaded", dialogues
 
     wav_path = tmp_dir / "lipsync_voice.wav"
     tts_ok = False
@@ -149,7 +214,12 @@ async def _prepare_vocal_track(
             duration_sec,
             dialogues,
         )
-    return wav_path, "synthesized", dialogues
+    # Le TTS neural peut produire un audio plus long que la vidéo : même borne que
+    # pour un audio fourni, sinon LatentSync dépasse son timeout (frames indexées sur l'audio).
+    capped_tts = await _trim_vocal_to_video_duration(
+        wav_path, tmp_dir, cap_sec, cancel_event=cancel_event
+    )
+    return capped_tts, "synthesized", dialogues
 
 
 def _resolve_latentsync_paths() -> tuple[Path, Path, Path]:
@@ -257,7 +327,11 @@ async def dub_video_with_audio_or_speech(
         raise FileNotFoundError(f"Vidéo source introuvable pour Lip Sync : {source_video}")
 
     ffmpeg_bin = await asyncio.to_thread(_resolve_ffmpeg)
-    vid_dur = duration_sec or await probe_video_duration(source_video, default_sec=5.0)
+    measured_dur = duration_sec or await probe_video_duration(source_video, default_sec=0.0)
+    # Probe en échec (0.0) : garder 5 s pour la synthèse/mux, mais ne PAS borner la voix
+    # sur une durée inventée (sinon troncature silencieuse de la piste vocale).
+    vid_dur = measured_dur if measured_dur > 0.1 else 5.0
+    vocal_cap_sec = measured_dur if measured_dur > 0.1 else 0.0
     await asyncio.to_thread(output_video.parent.mkdir, parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="lipsync_dub_") as tmp_str:
@@ -272,6 +346,7 @@ async def dub_video_with_audio_or_speech(
             voice_style_override=voice_style_override,
             voice_sample_path=voice_sample_path,
             cancel_event=cancel_event,
+            vocal_cap_sec=vocal_cap_sec,
         )
 
         # Synchronisation labiale neuronale réelle via LatentSync 1.6
