@@ -40,6 +40,34 @@ _BRACKET_META_RE = re.compile(r"\[[^\[\]]+\]")
 # Le wrapper LatentSync étire la vidéo jusqu'à x1.55 (setpts) pour coller à l'audio ;
 # on borne à x1.5 pour garder une marge sous cette limite et garantir l'étirement.
 VOCAL_OVER_VIDEO_MAX_RATIO = 1.5
+# Paramètres Wan 2.2 S2V (multiple de 4 + 1 frames @ 16 fps, plafond VRAM 10,06 s).
+WAN22_S2V_FPS = 16.0
+WAN22_S2V_MAX_FRAMES = 161
+WAN22_S2V_TAIL_MARGIN_SEC = 0.25
+WAN22_S2V_SAFE_VOCAL_SEC = (WAN22_S2V_MAX_FRAMES / WAN22_S2V_FPS) - WAN22_S2V_TAIL_MARGIN_SEC
+
+
+def compute_s2v_frame_count(
+    duration_sec: float,
+    vocal_duration_sec: float = 0.0,
+    *,
+    fps: float = WAN22_S2V_FPS,
+    max_frames: int = WAN22_S2V_MAX_FRAMES,
+) -> int:
+    """Calcule le nombre de frames Wan 2.2 S2V (4k + 1) couvrant toute la piste vocale."""
+    safe_fps = float(fps) if math.isfinite(fps) and fps > 0 else WAN22_S2V_FPS
+    max_grid = ((max(1, int(max_frames)) - 1) // 4) * 4 + 1
+    min_grid = min(41, max_grid)
+    base_dur = float(duration_sec) if math.isfinite(duration_sec) and duration_sec > 0 else 5.0
+    if math.isfinite(vocal_duration_sec) and vocal_duration_sec > 0:
+        effective_sec = max(base_dur, vocal_duration_sec + WAN22_S2V_TAIL_MARGIN_SEC)
+    else:
+        effective_sec = base_dur
+    # Clamp before ceil to avoid float overflow on extreme inputs, then snap to 4k + 1.
+    max_sec = max_grid / safe_fps
+    clamped_sec = min(effective_sec, max_sec)
+    raw_frames = math.ceil(clamped_sec * safe_fps)
+    return ((max(min_grid, raw_frames) - 1 + 3) // 4) * 4 + 1
 
 
 def _resolve_ffmpeg() -> str:
@@ -172,20 +200,21 @@ async def _prepare_vocal_track(
     voice_sample_path: Path | None = None,
     cancel_event: asyncio.Event | None = None,
     vocal_cap_sec: float | None = None,
+    max_vocal_sec: float | None = None,
 ) -> tuple[Path, str, list[dict[str, str]]]:
     """Prépare la piste vocale (fichier fourni par l'utilisateur ou synthèse vocale du prompt).
 
     ``vocal_cap_sec`` est la base de la borne vocale (défaut : ``duration_sec``), multipliée
-    par ``VOCAL_OVER_VIDEO_MAX_RATIO``. Passer ``0.0`` quand la durée vidéo n'a pas pu être
-    réellement mesurée (probe en échec) : mieux vaut ne pas borner qu'écraser la voix sur une
-    durée inventée.
+    par ``VOCAL_OVER_VIDEO_MAX_RATIO``. ``max_vocal_sec`` impose une borne absolue directe
+    (prioritaire sur ``vocal_cap_sec``, ex. pour Wan 2.2 S2V). Passer ``0.0`` quand la durée
+    vidéo n'a pas pu être réellement mesurée (probe en échec).
     """
     dialogues = extract_lipsync_dialogues(prompt_text, talking_style=talking_style)
-    # Le wrapper LatentSync étire la vidéo (setpts) jusqu'à x1.55 pour coller à l'audio :
-    # borner la voix à 1,5x la durée vidéo garde une marge sous cette limite et préserve
-    # les répliques jusqu'à 1,5x (au-delà, la troncature demeure).
-    base_cap = duration_sec if vocal_cap_sec is None else vocal_cap_sec
-    cap_sec = base_cap * VOCAL_OVER_VIDEO_MAX_RATIO
+    if max_vocal_sec is not None:
+        cap_sec = max_vocal_sec
+    else:
+        base_cap = duration_sec if vocal_cap_sec is None else vocal_cap_sec
+        cap_sec = base_cap * VOCAL_OVER_VIDEO_MAX_RATIO
     if audio_source and await asyncio.to_thread(audio_source.is_file):
         capped = await _trim_vocal_to_video_duration(
             audio_source, tmp_dir, cap_sec, cancel_event=cancel_event
@@ -585,7 +614,7 @@ async def _try_comfyui_wan22_s2v(
     except Exception:
         return False
 
-    src_info = await probe_video_info(source_image)
+    src_info = await probe_video_info(source_image, cancel_event=cancel_event)
     iw = int(src_info.get("width") or 0)
     ih = int(src_info.get("height") or 0)
     if ih > iw * 1.15:
@@ -623,8 +652,19 @@ async def _try_comfyui_wan22_s2v(
             graph["8"]["inputs"]["audio"] = staged_aud
         if "10" in graph and prompt_text.strip():
             graph["10"]["inputs"]["text"] = sanitize_diffusion_prompt(prompt_text)
+        frames = 81
         if "12" in graph:
-            frames = max(41, min(121, int(round(duration_sec * 16.0 / 4.0)) * 4 + 1))
+            vocal_info = await probe_video_info(
+                vocal_path, timeout_sec=10.0, cancel_event=cancel_event
+            )
+            vocal_dur = float(vocal_info.get("duration") or 0.0)
+            if vocal_dur <= 0.0:
+                logger.warning(
+                    "Durée vocale illisible pour Wan 2.2 S2V (%s) : repli sur %.2fs",
+                    vocal_path,
+                    duration_sec,
+                )
+            frames = compute_s2v_frame_count(duration_sec, vocal_dur)
             graph["12"]["inputs"]["width"] = target_w
             graph["12"]["inputs"]["height"] = target_h
             graph["12"]["inputs"]["length"] = frames
@@ -648,7 +688,8 @@ async def _try_comfyui_wan22_s2v(
                 return False
             pid = sub.json()["prompt_id"]
 
-        for _ in range(280):
+        max_polls = max(280, int(frames * 3.5))
+        for _ in range(max_polls):
             if cancel_event is not None and cancel_event.is_set():
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     with contextlib.suppress(Exception):
@@ -663,6 +704,10 @@ async def _try_comfyui_wan22_s2v(
                         return False
                     break
         else:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                with contextlib.suppress(Exception):
+                    await client.post(f"{comfy_base}/interrupt")
+            logger.warning("Timeout Wan 2.2 S2V (%d frames) après %.0fs", frames, max_polls * 1.5)
             return False
 
         def _collect_output() -> Path | None:
@@ -736,7 +781,7 @@ async def _generate_silent_portrait_base_video(
     with contextlib.suppress(Exception):
         from app.services.video_postprocess import probe_video_info
 
-        src_info = await probe_video_info(source_image)
+        src_info = await probe_video_info(source_image, cancel_event=cancel_event)
         w = int(src_info.get("width") or 0)
         h = int(src_info.get("height") or 0)
         if w > 0 and h > 0:
@@ -866,6 +911,7 @@ async def render_portrait_lipsync_video(
             voice_style_override=voice_style_override,
             voice_sample_path=voice_sample_path,
             cancel_event=cancel_event,
+            max_vocal_sec=WAN22_S2V_SAFE_VOCAL_SEC if prefer_wan_s2v else None,
         )
 
         if prefer_wan_s2v:
@@ -919,12 +965,19 @@ async def render_portrait_lipsync_video(
                 cancel_event=cancel_event,
             )
             if base_ok:
+                base_dur = await probe_video_duration(base_mp4, default_sec=min(5.0, max(2.0, dur)))
+                ls_vocal = await _trim_vocal_to_video_duration(
+                    vocal_path,
+                    tmp_dir,
+                    base_dur * VOCAL_OVER_VIDEO_MAX_RATIO,
+                    cancel_event=cancel_event,
+                )
                 is_expressive = talking_style.strip().lower() == "expressive"
                 ls_steps = 22 if is_expressive else 20
                 ls_guidance = 1.8 if is_expressive else 1.6
                 ls_ok = await _try_latentsync_video(
                     source_video=base_mp4,
-                    vocal_path=vocal_path,
+                    vocal_path=ls_vocal,
                     output_video=output_video,
                     require_neural=require_neural,
                     cancel_event=cancel_event,
@@ -941,9 +994,15 @@ async def render_portrait_lipsync_video(
                         "dialoguesCount": len(dialogues),
                     }
             if not prefer_wan_s2v:
+                s2v_vocal = await _trim_vocal_to_video_duration(
+                    vocal_path,
+                    tmp_dir,
+                    WAN22_S2V_SAFE_VOCAL_SEC,
+                    cancel_event=cancel_event,
+                )
                 s2v_ok = await _try_comfyui_wan22_s2v(
                     source_image=source_image,
-                    vocal_path=vocal_path,
+                    vocal_path=s2v_vocal,
                     output_video=output_video,
                     prompt_text=prompt_text,
                     duration_sec=dur,
@@ -964,20 +1023,27 @@ async def render_portrait_lipsync_video(
                 )
 
         if not prefer_wan_s2v and not require_neural and not os.environ.get("PYTEST_CURRENT_TEST"):
+            s2v_vocal = await _trim_vocal_to_video_duration(
+                vocal_path,
+                tmp_dir,
+                WAN22_S2V_SAFE_VOCAL_SEC,
+                cancel_event=cancel_event,
+            )
             s2v_ok = await _try_comfyui_wan22_s2v(
                 source_image=source_image,
-                vocal_path=vocal_path,
+                vocal_path=s2v_vocal,
                 output_video=output_video,
                 prompt_text=prompt_text,
                 duration_sec=dur,
                 cancel_event=cancel_event,
             )
             if s2v_ok:
+                out_dur = await probe_video_duration(output_video, default_sec=dur)
                 return {
                     "dubbed": True,
                     "engine": "wan2.2-s2v",
                     "audioSource": audio_origin,
-                    "durationSec": dur,
+                    "durationSec": out_dur,
                     "dialoguesCount": len(dialogues),
                 }
 
