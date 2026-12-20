@@ -35,7 +35,7 @@ from app.services.video_postprocess import (
 
 logger = logging.getLogger("lipsync_dubber")
 
-_VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9_\-]+)\)", re.IGNORECASE)
+_VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9][a-zA-Z0-9_\-]*)\)", re.IGNORECASE)
 _BRACKET_META_RE = re.compile(r"\[[^\[\]]+\]")
 # Le wrapper LatentSync étire la vidéo jusqu'à x1.55 (setpts) pour coller à l'audio ;
 # on borne à x1.5 pour garder une marge sous cette limite et garantir l'étirement.

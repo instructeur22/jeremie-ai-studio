@@ -99,7 +99,13 @@ export const CHARACTER_ARCHETYPES: ArchetypeDescriptor[] = [
 
 export const VOICE_STYLE_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'feminine_soft', label: 'Voix Douce (Féminine)' },
+  { value: 'feminine_dramatic', label: 'Voix Expressive (Féminine)' },
+  { value: 'feminine_mature', label: 'Voix Posée (Féminine)' },
+  { value: 'whisper_intimate', label: 'Chuchotée / Intime' },
   { value: 'masculine_deep', label: 'Voix Grave (Masculine)' },
+  { value: 'masculine_scholar', label: 'Voix Analytique / Docteur (Masculine)' },
+  { value: 'masculine_charismatic', label: 'Voix Charismatique (Masculine)' },
+  { value: 'masculine_aristocrat', label: 'Voix Aristocrate / Posée (Masculine)' },
   { value: 'warm_narrator', label: 'Narrateur Chaleureux' },
   { value: 'energetic_youth', label: 'Dynamique / Jeune' },
   { value: 'robotic_fx', label: 'Synthétique / IA' },

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CharactersModal } from '../components/characters/CharactersModal';
 import { apiClient } from '../services/apiClient';
+import { VOICE_STYLE_OPTIONS } from '../components/characters/characterArchetypes';
 import type { Character } from '../types/studio';
 
 const mockCharacters: Character[] = [
@@ -171,5 +172,29 @@ describe('CharactersModal - Google Flow Pro Alignment', () => {
 
     const sheetBtn = screen.getByRole('button', { name: /Regénérer|Planche Réf/i });
     expect(sheetBtn.className).toContain('whitespace-nowrap');
+  });
+
+  it('exposes unique distinct voice styles with clean French labels', () => {
+    const values = VOICE_STYLE_OPTIONS.map((v) => v.value);
+    expect(new Set(values).size).toBe(values.length);
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'feminine_soft',
+        'feminine_dramatic',
+        'feminine_mature',
+        'whisper_intimate',
+        'masculine_deep',
+        'masculine_scholar',
+        'masculine_charismatic',
+        'masculine_aristocrat',
+        'warm_narrator',
+        'energetic_youth',
+        'robotic_fx',
+      ]),
+    );
+    for (const option of VOICE_STYLE_OPTIONS) {
+      expect(option.label.trim().length).toBeGreaterThan(0);
+      expect(/\p{Extended_Pictographic}/u.test(option.label)).toBe(false);
+    }
   });
 });
