@@ -638,12 +638,67 @@ def _are_segments_stream_compatible(infos: list[dict[str, Any]]) -> bool:
     return True
 
 
+async def _measure_loudnorm_filter(
+    ffmpeg_bin: str,
+    seg_path: Path,
+    *,
+    target_i: float = -16.0,
+    target_tp: float = -1.5,
+    target_lra: float = 11.0,
+    silence_floor_lufs: float = -55.0,
+    timeout_sec: float = 60.0,
+    cancel_event: asyncio.Event | None = None,
+) -> str | None:
+    """Mesure EBU R128 pour loudnorm linéaire 2 passes ; ignore les silences / quasi-silences."""
+    cmd = [
+        ffmpeg_bin,
+        "-nostdin",
+        "-i",
+        str(seg_path),
+        "-vn",
+        "-af",
+        f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:print_format=json",
+        "-f",
+        "null",
+        "-",
+    ]
+    rc, _, stderr_b, reason = await run_subprocess_cancellable(
+        cmd, timeout_sec=timeout_sec, cancel_event=cancel_event
+    )
+    if reason is not None or rc != 0:
+        return None
+    text = stderr_b.decode("utf-8", errors="ignore")
+    start = text.rfind("{")
+    end = text.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        stats = json.loads(text[start : end + 1])
+        ii = float(stats["input_i"])
+        itp = float(stats["input_tp"])
+        ilra = float(stats["input_lra"])
+        ith = float(stats["input_thresh"])
+        offset = float(stats["target_offset"])
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+    if not all(math.isfinite(v) for v in (ii, itp, ilra, ith, offset)):
+        return None
+    if ii < silence_floor_lufs:
+        return None
+    return (
+        f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:"
+        f"measured_I={ii:.2f}:measured_TP={itp:.2f}:measured_LRA={ilra:.2f}:"
+        f"measured_thresh={ith:.2f}:offset={offset:.2f}:linear=true,"
+    )
+
+
 async def concat_video_segments_ffmpeg(
     segment_paths: list[Path],
     output_path: Path,
     *,
     timeout_sec: float = 180.0,
     cancel_event: asyncio.Event | None = None,
+    normalize_audio: bool = True,
 ) -> bool:
     """Assemble bout à bout plusieurs segments MP4 (copy si homogènes, sinon filter_complex)."""
     valid_segments = await asyncio.to_thread(
@@ -665,7 +720,7 @@ async def concat_video_segments_ffmpeg(
         tmp_path = Path(tmp_dir)
         out_mp4 = tmp_path / "concat_output.mp4"
 
-        if is_homogeneous:
+        if is_homogeneous and not normalize_audio:
             list_file = tmp_path / "concat_list.txt"
             lines = [
                 f"file '{str(seg).replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'"
@@ -750,10 +805,24 @@ async def concat_video_segments_ffmpeg(
             concat_inputs.append(f"[v{idx}]")
             if any_audio:
                 if inf.get("has_audio"):
-                    filter_parts.append(
-                        f"[{idx}:a]aresample=48000,aformat=sample_rates=48000:"
-                        f"channel_layouts=stereo,asetpts=PTS-STARTPTS[a{idx}]"
+                    norm_chain = (
+                        await _measure_loudnorm_filter(
+                            ffmpeg_bin, seg, cancel_event=cancel_event
+                        )
+                        if normalize_audio
+                        else None
                     )
+                    if norm_chain:
+                        filter_parts.append(
+                            f"[{idx}:a]aformat=channel_layouts=stereo,{norm_chain}"
+                            f"aresample=48000,aformat=sample_rates=48000:"
+                            f"channel_layouts=stereo,asetpts=PTS-STARTPTS[a{idx}]"
+                        )
+                    else:
+                        filter_parts.append(
+                            f"[{idx}:a]aresample=48000,aformat=sample_rates=48000:"
+                            f"channel_layouts=stereo,asetpts=PTS-STARTPTS[a{idx}]"
+                        )
                 else:
                     dur_s = max(0.2, float(inf.get("duration") or 5.0))
                     filter_parts.append(
@@ -768,7 +837,7 @@ async def concat_video_segments_ffmpeg(
         )
         fc_cmd.extend(["-filter_complex", ";".join(filter_parts), "-map", "[vout]"])
         if any_audio:
-            fc_cmd.extend(["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"])
+            fc_cmd.extend(["-map", "[aout]", "-ar", "48000", "-c:a", "aac", "-b:a", "192k"])
         fc_cmd.extend(
             [
                 "-r",
@@ -796,8 +865,6 @@ async def concat_video_segments_ffmpeg(
         if reason is None and rc == 0 and ok:
             await atomic_copy_replace(out_mp4, output_path)
             return True
-        logger.warning(
-            "Échec concat filter_complex : %s",
-            stderr.decode("utf-8", errors="ignore")[:240],
-        )
+        detail = stderr.decode("utf-8", errors="ignore")[:240].strip() or str(reason)
+        logger.warning("Échec concat filter_complex : %s", detail)
     return False
