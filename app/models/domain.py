@@ -108,7 +108,7 @@ class GenerationParameters(DomainBase):
         clean = v.strip()
         if not clean:
             return None
-        if len(clean) > 64 or not re.match(r"^[a-zA-Z0-9_-]+$", clean):
+        if len(clean) > 64 or not re.match(r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$", clean):
             raise ValueError(f"Style vocal personnage invalide : '{v}'")
         return clean
 

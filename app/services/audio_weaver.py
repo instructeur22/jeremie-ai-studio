@@ -8,7 +8,6 @@ et la mixe sans perte dans le conteneur MP4 du plan via FFmpeg.
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import logging
 import math
 import os
@@ -37,6 +36,87 @@ from app.services.video_postprocess import (
 logger = logging.getLogger("audio_weaver")
 
 
+EDGE_VOICE_MAP: dict[str, dict[str, tuple[str, str, str]]] = {
+    "fr": {
+        "masculine_deep": ("fr-FR-HenriNeural", "-2%", "-4Hz"),
+        "masculine_scholar": ("fr-FR-YvesNeural", "-3%", "-2Hz"),
+        "masculine_calm": ("fr-FR-YvesNeural", "-2%", "-2Hz"),
+        "masculine_charismatic": ("fr-FR-RemyMultilingualNeural", "+3%", "+1Hz"),
+        "masculine_young": ("fr-FR-RemyMultilingualNeural", "+4%", "+1Hz"),
+        "masculine_aristocrat": ("fr-BE-GerardNeural", "-7%", "-5Hz"),
+        "masculine_quirky": ("fr-BE-GerardNeural", "+2%", "+3Hz"),
+        "masculine": ("fr-FR-RemyMultilingualNeural", "+2%", "+0Hz"),
+        "warm_narrator": ("fr-CH-FabriceNeural", "-4%", "-2Hz"),
+        "energetic_youth": ("fr-FR-RemyMultilingualNeural", "+6%", "+3Hz"),
+        "energetic": ("fr-FR-VivienneMultilingualNeural", "+4%", "+3Hz"),
+        "robotic_fx": ("fr-FR-HenriNeural", "-4%", "-12Hz"),
+        "feminine_soft": ("fr-FR-DeniseNeural", "-2%", "+0Hz"),
+        "feminine_dramatic": ("fr-FR-VivienneMultilingualNeural", "+2%", "+2Hz"),
+        "feminine_mature": ("fr-FR-YvetteNeural", "-4%", "-2Hz"),
+        "feminine": ("fr-FR-DeniseNeural", "+0%", "+0Hz"),
+        "whisper_intimate": ("fr-FR-EloiseNeural", "-10%", "-2Hz"),
+        "neutral": ("fr-FR-VivienneMultilingualNeural", "+0%", "+0Hz"),
+    },
+    "en": {
+        "masculine_deep": ("en-US-AndrewMultilingualNeural", "-2%", "-4Hz"),
+        "masculine_scholar": ("en-US-ChristopherNeural", "-3%", "-2Hz"),
+        "masculine_calm": ("en-US-ChristopherNeural", "-2%", "-2Hz"),
+        "masculine_charismatic": ("en-US-BrianMultilingualNeural", "+3%", "+1Hz"),
+        "masculine_young": ("en-US-BrianMultilingualNeural", "+4%", "+1Hz"),
+        "masculine_aristocrat": ("en-GB-RyanNeural", "-6%", "-4Hz"),
+        "masculine_quirky": ("en-GB-ThomasNeural", "+2%", "+3Hz"),
+        "masculine": ("en-US-GuyNeural", "+0%", "+0Hz"),
+        "warm_narrator": ("en-US-RogerNeural", "-4%", "-2Hz"),
+        "energetic_youth": ("en-US-BrianMultilingualNeural", "+6%", "+3Hz"),
+        "energetic": ("en-US-BrianMultilingualNeural", "+6%", "+2Hz"),
+        "robotic_fx": ("en-US-AndrewMultilingualNeural", "-4%", "-12Hz"),
+        "feminine_soft": ("en-US-AvaMultilingualNeural", "-2%", "+0Hz"),
+        "feminine_dramatic": ("en-US-EmmaMultilingualNeural", "+2%", "+2Hz"),
+        "feminine_mature": ("en-GB-SoniaNeural", "-4%", "-2Hz"),
+        "feminine": ("en-US-JennyNeural", "+0%", "+0Hz"),
+        "whisper_intimate": ("en-US-AriaNeural", "-10%", "-2Hz"),
+        "neutral": ("en-US-AvaMultilingualNeural", "+0%", "+0Hz"),
+    },
+}
+
+
+def _is_male_style(style_low: str) -> bool:
+    """Détecte un style masculin sans faux positif sur « female »."""
+    return "fem" not in style_low and bool(
+        re.search(r"(?<![a-z])(?:masculine|male)(?![a-z])", style_low)
+    )
+
+
+def resolve_edge_voice(lang: str, voice_style: str) -> tuple[str, str, str]:
+    """Résout le triplet (voice, rate, pitch) edge-tts depuis la langue et le style vocal."""
+    lang_key = "fr" if (lang or "fr").lower().startswith("fr") else "en"
+    table = EDGE_VOICE_MAP[lang_key]
+    style_low = (voice_style or "feminine_soft").strip().lower()
+    if style_low in table:
+        return table[style_low]
+    if "whisper" in style_low or "murmur" in style_low:
+        return table["whisper_intimate"]
+    if "robot" in style_low or "synth" in style_low:
+        return table["robotic_fx"]
+    if "scholar" in style_low or "calm" in style_low or "doctor" in style_low:
+        return table["feminine_mature" if "fem" in style_low else "masculine_scholar"]
+    if "aristocrat" in style_low or "mature" in style_low:
+        return table["feminine_mature" if "fem" in style_low else "masculine_aristocrat"]
+    if "narrator" in style_low or "warm" in style_low:
+        return table["feminine_soft" if "fem" in style_low else "warm_narrator"]
+    if "charism" in style_low or "young" in style_low or "youth" in style_low:
+        return table["feminine_dramatic" if "fem" in style_low else "masculine_charismatic"]
+    if "quirk" in style_low:
+        return table["feminine_dramatic" if "fem" in style_low else "masculine_quirky"]
+    if "masculine_deep" in style_low or ("deep" in style_low and "fem" not in style_low):
+        return table["masculine_deep"]
+    if _is_male_style(style_low):
+        return table["masculine"]
+    if "energetic" in style_low or "dramatic" in style_low or "express" in style_low:
+        return table["feminine_dramatic" if "fem" in style_low else "energetic"]
+    return table["feminine_soft"]
+
+
 def _resolve_comfy_dir() -> Path:
     return Path(os.environ.get("COMFYUI_DIR") or (Path.home() / "ComfyUI"))
 
@@ -44,7 +124,7 @@ DIALOGUE_RE = re.compile(
     r'(?:"(?P<quote_en>[^"\n]{1,240})"|«[ \t]*(?P<quote_fr>[^»\n]{1,240})»)',
     re.IGNORECASE,
 )
-_VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9_\-]+)\)", re.IGNORECASE)
+_VOICE_TAG_RE = re.compile(r"@Voice\((?P<style>[a-zA-Z0-9][a-zA-Z0-9_\-]*)\)", re.IGNORECASE)
 
 
 def extract_dialogues(prompt_text: str) -> list[dict[str, str]]:
@@ -85,6 +165,7 @@ def synthesize_ambient_and_voice_wav(
     duration_sec: float = 10.0,
     dialogues: list[dict[str, str]] | None = None,
     sample_rate: int = 24000,
+    voice_style: str | None = None,
 ) -> Path:
     """Génère un fichier WAV stéréo/mono contenant une ambiance cinématographique douce
     et une enveloppe vocale synthétique si aucun binaire TTS externe n'est requis.
@@ -96,14 +177,25 @@ def synthesize_ambient_and_voice_wav(
     # Fréquence fondamentale selon le style vocal détecté
     base_freq = 215.0  # Féminin doux par défaut
     is_whisper = False
-    if dialogues:
-        style = dialogues[0].get("voiceStyle", "feminine_soft")
-        if style == "masculine_deep":
-            base_freq = 115.0
-        elif style == "whisper_intimate":
+    raw_style = voice_style or (
+        dialogues[0].get("voiceStyle", "feminine_soft") if dialogues else ""
+    )
+    style = (raw_style or "feminine_soft").strip().lower()
+    if style:
+        if "whisper" in style or "murmur" in style:
             base_freq = 230.0
             is_whisper = True
-        elif style == "energetic":
+        elif "masculine_aristocrat" in style:
+            base_freq = 100.0
+        elif "masculine_deep" in style or "robot" in style or "synth" in style:
+            base_freq = 115.0
+        elif "fem" not in style and ("warm_narrator" in style or "narrator" in style):
+            base_freq = 122.0
+        elif "masculine_scholar" in style or "masculine_calm" in style:
+            base_freq = 128.0
+        elif _is_male_style(style) or ("fem" not in style and "energetic_youth" in style):
+            base_freq = 140.0
+        elif "energetic" in style or "dramatic" in style:
             base_freq = 245.0
 
     # Fenêtre temporelle de parole (ex: de 1.2s à min(dur-0.8, 1.2 + nb_mots*0.35))
@@ -213,6 +305,51 @@ def _detect_voice_lang(text: str) -> str:
     return "en"
 
 
+async def _run_cancellable_awaitable(
+    coro: Any,
+    timeout_sec: float,
+    cancel_event: asyncio.Event | None = None,
+) -> None:
+    """Exécute une coroutine avec timeout et interruption immédiate via cancel_event."""
+    if cancel_event is not None and cancel_event.is_set():
+        if hasattr(coro, "close"):
+            coro.close()
+        raise asyncio.CancelledError("Tâche TTS annulée avant démarrage")
+
+    work_task = asyncio.create_task(coro)
+    if cancel_event is None:
+        try:
+            await asyncio.wait_for(work_task, timeout=timeout_sec)
+        except BaseException:
+            if not work_task.done():
+                work_task.cancel()
+            await asyncio.gather(work_task, return_exceptions=True)
+            raise
+        return
+
+    cancel_task = asyncio.create_task(cancel_event.wait())
+    try:
+        done, pending = await asyncio.wait(
+            {work_task, cancel_task},
+            timeout=timeout_sec,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        if not done:
+            raise TimeoutError(f"Timeout edge_tts ({timeout_sec:.0f}s)")
+        if cancel_task in done and cancel_event.is_set():
+            raise asyncio.CancelledError("Tâche TTS annulée pendant la synthèse")
+        work_task.result()
+    finally:
+        for task in (work_task, cancel_task):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(work_task, cancel_task, return_exceptions=True)
+
+
 async def _try_inline_edge_tts(
     text: str,
     lang: str,
@@ -221,40 +358,28 @@ async def _try_inline_edge_tts(
     cancel_event: asyncio.Event | None = None,
 ) -> bool:
     """Synthèse directe via `edge_tts` du virtualenv courant puis décodage WAV 24kHz."""
-    if importlib.util.find_spec("edge_tts") is None:
-        return False
+    if cancel_event is not None and cancel_event.is_set():
+        raise asyncio.CancelledError("Tâche TTS annulée")
+    voice, rate, pitch = resolve_edge_voice(lang, voice_style)
     try:
         import edge_tts
-
-        style_low = (voice_style or "feminine_soft").lower()
-        if lang == "fr":
-            if "masculine_deep" in style_low or ("deep" in style_low and "fem" not in style_low):
-                voice, rate, pitch = "fr-FR-HenriNeural", "-2%", "-4Hz"
-            elif "masculine" in style_low or "male" in style_low:
-                voice, rate, pitch = "fr-FR-RemyMultilingualNeural", "+4%", "+0Hz"
-            elif "whisper" in style_low or "murmur" in style_low:
-                voice, rate, pitch = "fr-FR-EloiseNeural", "-10%", "-2Hz"
-            elif "energetic" in style_low or "dramatic" in style_low:
-                voice, rate, pitch = "fr-FR-VivienneMultilingualNeural", "+2%", "+2Hz"
-            else:
-                voice, rate, pitch = "fr-FR-DeniseNeural", "-2%", "+0Hz"
-        else:
-            if "masculine" in style_low or "male" in style_low:
-                voice, rate, pitch = "en-US-AndrewMultilingualNeural", "+0%", "-2Hz"
-            else:
-                voice, rate, pitch = "en-US-AvaMultilingualNeural", "+0%", "+0Hz"
 
         ffmpeg_bin = await asyncio.to_thread(_resolve_ffmpeg_bin)
         with tempfile.TemporaryDirectory(prefix="edge_inline_") as tmp_dir:
             mp3_tmp = Path(tmp_dir) / "edge_speech.mp3"
             comm = edge_tts.Communicate(text.strip(), voice=voice, rate=rate, pitch=pitch)
-            await asyncio.wait_for(comm.save(str(mp3_tmp)), timeout=20.0)
+            await _run_cancellable_awaitable(
+                comm.save(str(mp3_tmp)),
+                timeout_sec=20.0,
+                cancel_event=cancel_event,
+            )
             mp3_ok = await asyncio.to_thread(
                 lambda: mp3_tmp.is_file() and mp3_tmp.stat().st_size > 200
             )
             if not mp3_ok:
+                logger.warning("edge_tts inline audio vide (voice=%s, lang=%s)", voice, lang)
                 return False
-            rc, _, _, reason = await _run_subprocess_cancellable(
+            rc, _, stderr_b, reason = await _run_subprocess_cancellable(
                 [
                     ffmpeg_bin,
                     "-nostdin",
@@ -277,10 +402,56 @@ async def _try_inline_edge_tts(
             out_ok = await asyncio.to_thread(
                 lambda: out_wav.is_file() and out_wav.stat().st_size > 400
             )
-            return reason is None and rc == 0 and out_ok
-    except Exception as exc:
-        logger.debug("Repli inline edge_tts échoué : %s", exc)
+            if reason is None and rc == 0 and out_ok:
+                return True
+            stderr_tail = stderr_b.decode("utf-8", errors="replace")[-240:]
+            logger.warning(
+                "Décodage ffmpeg edge_tts échoué (rc=%s, reason=%s, voice=%s): %s",
+                rc,
+                reason,
+                voice,
+                stderr_tail,
+            )
+            await asyncio.to_thread(lambda: out_wav.unlink(missing_ok=True))
+            return False
+    except ImportError:
         return False
+    except asyncio.CancelledError:
+        await asyncio.to_thread(lambda: out_wav.unlink(missing_ok=True))
+        raise
+    except Exception as exc:
+        logger.warning(
+            "Synthèse inline edge_tts échouée (voice=%s, lang=%s) : %s",
+            voice,
+            lang,
+            exc,
+        )
+        await asyncio.to_thread(lambda: out_wav.unlink(missing_ok=True))
+        return False
+
+
+def _has_inline_edge_tts() -> bool:
+    try:
+        import edge_tts
+
+        return edge_tts is not None
+    except ImportError:
+        return False
+
+
+def _log_tts_subprocess_failure(
+    label: str, rc: int, stderr_b: bytes, reason: str | None
+) -> None:
+    if reason == "cancelled":
+        return
+    tail = stderr_b.decode("utf-8", errors="replace").strip()[-240:]
+    logger.warning(
+        "Sous-processus TTS %s échoué (rc=%s, reason=%s)%s",
+        label,
+        rc,
+        reason,
+        f" : {tail}" if tail else "",
+    )
 
 
 async def _try_external_tts(
@@ -328,19 +499,14 @@ async def _try_external_tts(
         cmd_qwen_clone = [
             sys.executable,
             str(tts_script),
-            "--engine",
-            "qwen3tts",
+            "--engine=qwen3tts",
             f"--text={text.strip()}",
-            "--lang",
-            lang,
-            "--style",
-            voice_style,
-            "--out",
-            str(out_wav),
-            "--ref-audio",
-            str(voice_sample_path),
+            f"--lang={lang}",
+            f"--style={voice_style}",
+            f"--out={out_wav}",
+            f"--ref-audio={voice_sample_path}",
         ]
-        rc, _, _, reason = await _run_subprocess_cancellable(
+        rc, _, stderr_b, reason = await _run_subprocess_cancellable(
             cmd_qwen_clone, timeout_sec=45.0, cancel_event=cancel_event
         )
         if (
@@ -349,25 +515,21 @@ async def _try_external_tts(
             and await asyncio.to_thread(lambda: out_wav.is_file() and out_wav.stat().st_size > 400)
         ):
             return True
+        _log_tts_subprocess_failure("qwen3tts-clone", rc, stderr_b, reason)
 
     # 1b. Repli clonage vocal Chatterbox si présent
     if has_ref_audio and has_comfy_neural and await asyncio.to_thread(chatterbox_weights.is_file):
         cmd_clone = [
             str(comfy_py),
             str(tts_script),
-            "--engine",
-            "chatterbox",
+            "--engine=chatterbox",
             f"--text={text.strip()}",
-            "--lang",
-            lang,
-            "--style",
-            voice_style,
-            "--out",
-            str(out_wav),
-            "--ref-audio",
-            str(voice_sample_path),
+            f"--lang={lang}",
+            f"--style={voice_style}",
+            f"--out={out_wav}",
+            f"--ref-audio={voice_sample_path}",
         ]
-        rc, _, _, reason = await _run_subprocess_cancellable(
+        rc, _, stderr_b, reason = await _run_subprocess_cancellable(
             cmd_clone, timeout_sec=35.0, cancel_event=cancel_event
         )
         if (
@@ -376,25 +538,27 @@ async def _try_external_tts(
             and await asyncio.to_thread(lambda: out_wav.is_file() and out_wav.stat().st_size > 400)
         ):
             return True
+        _log_tts_subprocess_failure("chatterbox-clone", rc, stderr_b, reason)
 
-    # 2. Synthèse neurale rapide Edge-TTS (fr-FR / en-US, voix expressives sans consommer la VRAM)
-    if await asyncio.to_thread(
+    # 2. Synthèse neurale rapide Edge-TTS inline (source unique dans le dépôt, sans VRAM)
+    if await _try_inline_edge_tts(text, lang, voice_style, out_wav, cancel_event=cancel_event):
+        return True
+
+    # 2a. Repli via tts_infer.py uniquement si edge_tts n'est pas installé dans ce venv
+    has_inline_edge = await asyncio.to_thread(_has_inline_edge_tts)
+    if not has_inline_edge and await asyncio.to_thread(
         lambda: tts_script.is_file() and Path(sys.executable).is_file()
     ):
         cmd_edge = [
             sys.executable,
             str(tts_script),
-            "--engine",
-            "edge",
+            "--engine=edge",
             f"--text={text.strip()}",
-            "--lang",
-            lang,
-            "--style",
-            voice_style,
-            "--out",
-            str(out_wav),
+            f"--lang={lang}",
+            f"--style={voice_style}",
+            f"--out={out_wav}",
         ]
-        rc, _, _, reason = await _run_subprocess_cancellable(
+        rc, _, stderr_b, reason = await _run_subprocess_cancellable(
             cmd_edge, timeout_sec=25.0, cancel_event=cancel_event
         )
         if (
@@ -403,9 +567,7 @@ async def _try_external_tts(
             and await asyncio.to_thread(lambda: out_wav.is_file() and out_wav.stat().st_size > 400)
         ):
             return True
-
-    if await _try_inline_edge_tts(text, lang, voice_style, out_wav, cancel_event=cancel_event):
-        return True
+        _log_tts_subprocess_failure("edge", rc, stderr_b, reason)
 
     # 2b. Repli hors-ligne Qwen3-TTS CustomVoice si téléchargé localement
     if await asyncio.to_thread(
@@ -416,17 +578,13 @@ async def _try_external_tts(
         cmd_qwen_custom = [
             sys.executable,
             str(tts_script),
-            "--engine",
-            "qwen3tts",
+            "--engine=qwen3tts",
             f"--text={text.strip()}",
-            "--lang",
-            lang,
-            "--style",
-            voice_style,
-            "--out",
-            str(out_wav),
+            f"--lang={lang}",
+            f"--style={voice_style}",
+            f"--out={out_wav}",
         ]
-        rc, _, _, reason = await _run_subprocess_cancellable(
+        rc, _, stderr_b, reason = await _run_subprocess_cancellable(
             cmd_qwen_custom, timeout_sec=45.0, cancel_event=cancel_event
         )
         if (
@@ -435,23 +593,24 @@ async def _try_external_tts(
             and await asyncio.to_thread(lambda: out_wav.is_file() and out_wav.stat().st_size > 400)
         ):
             return True
+        _log_tts_subprocess_failure("qwen3tts-custom", rc, stderr_b, reason)
 
-    # 3. Repli local hors-ligne Kokoro / Chatterbox dans ComfyUI/.venv
+    # 3. Repli local hors-ligne Kokoro / Chatterbox explicite (évite de retenter edge_tts)
     if has_comfy_neural:
+        has_kokoro = await asyncio.to_thread(kokoro_weights.is_file)
+        offline_engine = "kokoro" if has_kokoro else "chatterbox"
         cmd_neural = [
             str(comfy_py),
             str(tts_script),
+            f"--engine={offline_engine}",
             f"--text={text.strip()}",
-            "--lang",
-            lang,
-            "--style",
-            voice_style,
-            "--out",
-            str(out_wav),
+            f"--lang={lang}",
+            f"--style={voice_style}",
+            f"--out={out_wav}",
         ]
         if has_ref_audio and voice_sample_path is not None:
-            cmd_neural.extend(["--ref-audio", str(voice_sample_path)])
-        rc, _, _, reason = await _run_subprocess_cancellable(
+            cmd_neural.append(f"--ref-audio={voice_sample_path}")
+        rc, _, stderr_b, reason = await _run_subprocess_cancellable(
             cmd_neural, timeout_sec=25.0, cancel_event=cancel_event
         )
         if reason is None:
@@ -460,13 +619,16 @@ async def _try_external_tts(
             )
             if rc == 0 and out_ok:
                 return True
+        _log_tts_subprocess_failure(offline_engine, rc, stderr_b, reason)
 
     espeak_bin = shutil.which("espeak-ng") or shutil.which("espeak")
     if not espeak_bin:
         return False
 
-    pitch = "65" if "feminine" in voice_style or "whisper" in voice_style else "35"
-    speed = "135" if "whisper" in voice_style else "155"
+    style_low = (voice_style or "").lower()
+    is_high_pitch = "feminine" in style_low or "female" in style_low or "whisper" in style_low
+    pitch = "65" if is_high_pitch else "35"
+    speed = "135" if "whisper" in style_low else "155"
     voice_arg = "fr" if lang == "fr" else "en-us"
     cmd = [
         espeak_bin,
@@ -481,13 +643,16 @@ async def _try_external_tts(
         "--",
         text.strip(),
     ]
-    rc, _, _, reason = await _run_subprocess_cancellable(cmd, timeout_sec=8.0)
+    rc, _, stderr_b, reason = await _run_subprocess_cancellable(
+        cmd, timeout_sec=8.0, cancel_event=cancel_event
+    )
     if reason is None:
         out_wav_ok = await asyncio.to_thread(
             lambda: out_wav.is_file() and out_wav.stat().st_size > 200
         )
         if rc == 0 and out_wav_ok:
             return True
+    _log_tts_subprocess_failure("espeak", rc, stderr_b, reason)
     return False
 
 
@@ -513,11 +678,12 @@ async def weave_audio_into_video_segment(
         wav_path = tmp_path / "segment_audio.wav"
 
         tts_ok = False
+        effective_style = voice_style_override or "feminine_soft"
         if dialogues:
             full_line = " ... ".join(d["text"] for d in dialogues)
             voice_tag = _VOICE_TAG_RE.search(prompt_text or "")
             explicit_voice = voice_tag.group("style").strip() if voice_tag else None
-            style = (
+            effective_style = (
                 explicit_voice
                 or voice_style_override
                 or dialogues[0].get("voiceStyle", "feminine_soft")
@@ -527,7 +693,7 @@ async def weave_audio_into_video_segment(
                 tts_kwargs["voice_sample_path"] = voice_sample_path
             if cancel_event is not None:
                 tts_kwargs["cancel_event"] = cancel_event
-            tts_ok = await _try_external_tts(full_line, style, wav_path, **tts_kwargs)
+            tts_ok = await _try_external_tts(full_line, effective_style, wav_path, **tts_kwargs)
 
         if has_native_audio and not tts_ok:
             return {
@@ -543,6 +709,8 @@ async def weave_audio_into_video_segment(
                 wav_path,
                 effective_dur,
                 dialogues,
+                24000,
+                effective_style,
             )
 
         target_audio_dur = max(effective_dur, actual_dur + 0.05)
