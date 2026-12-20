@@ -4,7 +4,7 @@
  */
 export type TaskStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
 export type ExecutionMode = 'local';
-export type MediaType = 'image' | 'video' | 'audio' | 'upscale' | 'lip_sync' | 'text';
+export type MediaType = 'image' | 'video' | 'audio' | 'upscale' | 'lip_sync' | 'lipsync' | 'text';
 
 export interface CanvasAssetLayer {
   id: string;

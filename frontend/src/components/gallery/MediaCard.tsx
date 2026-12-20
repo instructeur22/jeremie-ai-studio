@@ -15,7 +15,7 @@ import {
   Repeat2,
 } from 'lucide-react';
 import { apiClient, getMediaFileUrl, getMediaThumbnailUrl } from '../../services/apiClient';
-import { isVideoGeneration } from '../../services/mediaUtils';
+import { isLipSyncMediaType, isVideoFilePath, isVideoGeneration } from '../../services/mediaUtils';
 import type { Generation } from '../../types/studio';
 
 export interface MediaCardProps {
@@ -75,14 +75,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
     } catch (err) { console.error('Failed to delete generation:', err); }
   };
 
-  const _videoExtRe = /\.(?:mp4|mov|webm|mkv|avi)(?:$|[?#])/i;
-  const isVideoMedia =
-    generation.mediaType === 'video' ||
-    generation.mediaType === 'lip_sync' ||
-    (generation.mediaType === 'upscale' && (
-      Boolean(generation.filePath && _videoExtRe.test(generation.filePath)) ||
-      generation.references?.upscaleSourceType === 'video'
-    ));
+  const isVideoMedia = isVideoGeneration(generation);
 
   const handleMouseEnter = () => { if (isVideoMedia && videoRef.current) videoRef.current.play().catch(() => {}); };
   const handleMouseLeave = () => { if (isVideoMedia && videoRef.current) { videoRef.current.pause(); videoRef.current.currentTime = 0; } };
@@ -91,7 +84,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
   const thumbUrl = getMediaThumbnailUrl(generation);
   const hasImagePoster = Boolean(
     thumbUrl &&
-      !_videoExtRe.test(thumbUrl) &&
+      !isVideoFilePath(thumbUrl) &&
       (Boolean(generation.thumbnailPath) || thumbUrl !== fileUrl),
   );
 
@@ -151,7 +144,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                   playsInline
                   className="w-full h-full object-cover"
                 />
-                {generation.mediaType === 'lip_sync' && (
+                {isLipSyncMediaType(generation.mediaType) && (
                   <div className="absolute top-2 left-2 bg-purple-600/90 text-white text-[10px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm"><Mic className="w-3 h-3" /><span>Lip Sync</span></div>
                 )}
               </div>

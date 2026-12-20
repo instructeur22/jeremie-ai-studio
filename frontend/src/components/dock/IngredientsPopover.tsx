@@ -3,6 +3,7 @@ import {
   Search, X, User, Image as ImageIcon, Video, Mic, Upload, Sparkles,
 } from 'lucide-react';
 import { apiClient, getMediaThumbnailUrl } from '../../services/apiClient';
+import { isVideoGeneration } from '../../services/mediaUtils';
 import type { Character, Generation, BrandKit } from '../../types/studio';
 
 export type IngredientTab = 'characters' | 'images' | 'videos' | 'voices' | 'uploads';
@@ -74,7 +75,7 @@ export const IngredientsPopover: React.FC<IngredientsPopoverProps> = ({
   }, [generations, searchQuery]);
 
   const filteredVideos = useMemo(() => {
-    const videos = generations.filter((g) => g.mediaType === 'video' && g.status === 'completed');
+    const videos = generations.filter((g) => isVideoGeneration(g) && g.status === 'completed');
     const q = searchQuery.toLowerCase().trim();
     if (!q) return videos;
     return videos.filter((g) => g.prompt.toLowerCase().includes(q));
