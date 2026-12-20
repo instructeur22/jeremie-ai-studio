@@ -583,7 +583,7 @@ async def concat_generation_segments(
             raise HTTPException(status_code=404, detail=f"Génération vidéo '{gid}' introuvable")
         mtype_entry = str(entry.get("mediaType") or "").lower()
         fpath_str = str(entry["filePath"])
-        is_video_entry = mtype_entry in {"video", "lip_sync"} or (
+        is_video_entry = mtype_entry in {"video", "lip_sync", "lipsync"} or (
             mtype_entry == "upscale" and fpath_str.lower().endswith(video_exts)
         )
         if not is_video_entry:

@@ -53,8 +53,10 @@ async def test_concat_endpoint_merges_and_persists_generation(tmp_path: Path) ->
 
     clip1 = tmp_path / "outputs" / "plan1.mp4"
     clip2 = tmp_path / "outputs" / "plan2.mp4"
+    clip3 = tmp_path / "outputs" / "plan3_lipsync.mp4"
     await _make_dummy_mp4(clip1, with_audio=False, color="green")
     await _make_dummy_mp4(clip2, with_audio=True, color="red")
+    await _make_dummy_mp4(clip3, with_audio=True, color="blue")
 
     await store.write_list(
         PROJECTS_FILE.name,
@@ -85,6 +87,17 @@ async def test_concat_endpoint_merges_and_persists_generation(tmp_path: Path) ->
                 "parameters": {"aspectRatio": "9:16", "resolution": "1080p", "duration": "1s"},
                 "projectId": "proj_ep1",
             },
+            {
+                "id": "gen_plan3_lipsync",
+                "status": "completed",
+                "mediaType": "lipsync",
+                "prompt": "Plan 3 Broccoli lip sync",
+                "filePath": str(clip3),
+                "modelId": "latentsync",
+                "modelName": "LatentSync 1.6",
+                "parameters": {"aspectRatio": "9:16", "resolution": "720p", "duration": "1s"},
+                "projectId": "proj_ep1",
+            },
         ],
     )
 
@@ -95,7 +108,10 @@ async def test_concat_endpoint_merges_and_persists_generation(tmp_path: Path) ->
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             res = await client.post(
                 "/api/generate/concat",
-                json={"generationIds": ["gen_plan1", "gen_plan2"], "aspectRatio": "9:16"},
+                json={
+                    "generationIds": ["gen_plan1", "gen_plan2", "gen_plan3_lipsync"],
+                    "aspectRatio": "9:16",
+                },
             )
             assert res.status_code == 200, res.text
             body = res.json()
