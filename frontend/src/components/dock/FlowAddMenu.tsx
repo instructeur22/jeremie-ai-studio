@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { BrandKit, Character, Generation } from '../../types/studio';
 import { getMediaFileUrl, getMediaThumbnailUrl } from '../../services/apiClient';
+import { isVideoGeneration } from '../../services/mediaUtils';
 import { resolveCharacterSheetSrc } from '../characters/characterArchetypes';
 import type { DockMode } from './dockMediaHelpers';
 
@@ -142,7 +143,7 @@ export const FlowAddMenu: React.FC<FlowAddMenuProps> = ({
       if (gen.status !== 'completed') continue;
       const mediaUrl = getMediaFileUrl(gen);
       if (!mediaUrl) continue;
-      const isVideo = gen.mediaType === 'video' || gen.mediaType === 'lip_sync';
+      const isVideo = isVideoGeneration(gen);
       list.push({
         key: `gen-${gen.id}`,
         kind: 'media',

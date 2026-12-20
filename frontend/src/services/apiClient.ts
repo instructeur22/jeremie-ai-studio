@@ -6,7 +6,7 @@ import type {
   GenerationSubmitResponse, HealthResponse, ModelDefinition,
   Project, StoryBreakdownRequest, StoryBreakdownResponse, StudioConfig, TaskStatusEvent, WorkloadEstimate,
 } from '../types/studio';
-import { isVideoFilePath } from './mediaUtils';
+import { isLipSyncMediaType, isVideoFilePath } from './mediaUtils';
 
 class ApiError extends Error {
   status: number;
@@ -62,8 +62,7 @@ export function getMediaThumbnailUrl(generation: {
   const isVideoFile = isVideoFilePath(generation.filePath);
   if (
     mType === 'video' ||
-    mType === 'lip_sync' ||
-    mType === 'lipsync' ||
+    isLipSyncMediaType(mType) ||
     (mType === 'upscale' && isVideoFile)
   ) {
     return `/api/generations/${generation.id}/thumbnail`;
