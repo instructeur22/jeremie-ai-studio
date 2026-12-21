@@ -1,34 +1,29 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: Validation terrain des estimations GPU (PR #59) puis recalibration des constantes et investigation du timeout LatentSync.
-- **Functional Status**: SUCCESS pour le code (PR #62 fusionnée) ; la revalidation `latentsync` via l'application reste à faire.
+- **Requested Task**: Finaliser et clôturer l'Épisode 01 « Le Sang de la Salade (Le Test ADN) » (`proj_d149a07e`) : (1) sauvegarder les réglages gagnants dans `Wan22_S2V_api.json`, (2) archiver `plan_episode01_production.md` et livrer la PR docs-only `.GCC/`, (3) inscrire `episode01_v5_master.mp4` dans la galerie UI, (4) supprimer toutes les vidéos intermédiaires.
+- **Functional Status**: COMPLETE & ARCHIVED (prêt pour la production de l'Épisode 02).
 - **Behavioral Proof**:
-  - Mesures : klein 19 s froid / 2 s chaud (est. 17–25 s), flashvsr 1080p 373 s (est. 30 s), ltx-2.5 720p 124 s (est. 180 s), audio 30 s 13 s (est. 10 s), latentsync échec ×2 (timeout 900 s).
-  - RCA LatentSync : la diffusion MultiDiffusion est indexée sur les frames d'audio (audio 2 s → 52 frames ; audio 5 s → 127 frames, 11 fenêtres). Preuve après borne : audio 5 s, 20 steps, guidance 1,6 → **254 s**, `EXIT=0`, `out5s_20steps.mp4` produit.
-  - PR [#62](https://github.com/instructeur22/jeremie-ai-studio/pull/62) fusionnée : `main` = `bfbd0f8` (merge commit), 12 checks CI verts.
+  - **Workflow `Wan22_S2V_api.json` mis à jour** : `strength_model: 0.75`, `shift: 4.0`, `steps: 8`, `cfg: 1.0`, `sampler_name: "euler"`, négatif anti-ghosting (`motion blur, ghosting, double hands, ...`) — JSON validé.
+  - **Master v5 inscrit dans la galerie UI (`data/generations.json` via `JSONDocumentStore`)** : `gen_4d8a8fd105` → `outputs/projects/proj_d149a07e/episode01_v5_master.mp4` (`27 984 357 B`, `127.128 s`, `704×1280 @ 48 fps`, `aac 48 kHz 2ch`), miniature `episode01_v5_master.mp4.thumb.jpg` (`81 591 B`), HTTP `200` miniature / `206` vidéo vérifiés en direct.
+  - **Purge vidéos intermédiaires (`771.2 MiB` / `808 698 691 B` récupérés)** : `119` `.mp4` sous `outputs/`, `107` `.mp4.thumb.jpg` orphelines, `153` `.mp4` sous `ComfyUI/output/video/`, `27` `.mp4` sous `scratch/` ; `107` entrées `.mp4` retirées de `data/generations.json` (`50` entrées restantes : `1` master vidéo + `38` PNG + `11` historiques sans fichier). Seul `projects/proj_d149a07e/episode01_v5_master.mp4` subsiste sous `outputs/`.
+  - **Durcissement hors dépôt actif** : `/home/instructeur/tools/LatentSync/run_lipsync.py` (`det_thresh=0.50`, `--lock-track`, 6/6 tests CPU passés).
 
 ## ⚡ Technical Diffs / Atomic Modifications
-- **File**: `app/api/routes_generation.py`
-- **Scope**: `estimate_workload` (branches upscale, audio, image klein)
-- **Exact Technical Change**: flashvsr 30 → 370 s (740 s 4K, détection `4k`/`2160`) ; VRAM audio 6,2 → 12,1 Go ; klein unifié à 20 s (hi-res 25 → 20) avec commentaire froid/chaud.
-- **File**: `app/services/lipsync_dubber.py`
-- **Scope**: `_trim_vocal_to_video_duration` (nouveau), `_prepare_vocal_track`, `dub_video_with_audio_or_speech`
-- **Exact Technical Change**: borne de la piste vocale (audio fourni **et** TTS) à la durée vidéo, probe ffprobe d'abord (no-op si audio plus court), `run_subprocess_cancellable` 120 s + `cancel_event`, erreur explicite si ffmpeg absent, cap désactivé (`0.0`) si la durée vidéo n'a pas pu être mesurée.
-- **File**: `tests/unit/test_sota_2026_upgrades.py`, `tests/unit/test_lipsync_dubber.py`
-- **Exact Technical Change**: assertions 370/740 s, VRAM audio 12,1, klein 20/20 ; tests cap uploadé + TTS, no-op (durée 0/NaN/audio court), ffmpeg manquant, durée réelle via ffprobe.
+- **PR docs-only `.GCC/` (`docs/archive-episode01-production`)** : `.GCC/main.md`, `.GCC/resume.md`, `.GCC/branches/plan_episode01_production.md`.
+- **Fichiers hors dépôt modifiés** : `/home/instructeur/ComfyUI/_setup/Wan22_S2V_api.json` (`LoRA=0.75 / steps=8 / shift=4.0 / euler` + négatif), `/home/instructeur/tools/LatentSync/run_lipsync.py`.
+- **Données runtime** : `data/generations.json` (`50` entrées, `gen_4d8a8fd105` en tête).
+- **Code applicatif** : inchangé depuis `main` `0d3e637` (PRs #67 `5a58ea9`, #68 `4ca8237`, #69 `0d3e637`).
 
 ## 🛠️ Static Codebase Health
-- **Verification Command Run**: `pytest tests/ -q && npm --prefix frontend test -- --run && ruff check .` + pre-push complet.
-- **Linter/Compiler Status**: `308 passed` (pytest), `156 passed` (Vitest, 20 fichiers), `All checks passed!` (ruff), tsc/eslint/depcruise/Semgrep/`npm audit` (0 vuln) verts en pre-push.
+- **Verification Command Run**: JSON check `Wan22_S2V_api.json`, probes live `/api/health`, `/api/generations`, `/api/generations/gen_4d8a8fd105/thumbnail` (`200`, `81 591 B`), `/api/generations/gen_4d8a8fd105/file` (`206`, `bytes 0-1023/27984357`).
+- **Repo Health** : `main` `0d3e637` (PR #69 : `345` pytest, `21/21` Vitest / `163` tests, CI 11/11 verte, `gitleaks` 0 leak).
 
 ## 🚧 Unfinished Work & Technical Failures
-- **Blocker / Failure Explanation**:
-  - `latentsync` via l'application pas encore revalidé : les services en mémoire tournent sur le code d'avant la PR #62 ; redémarrer `jeremie-backend` et `jeremie-worker` avant le prochain essai UI.
-  - Variantes non mesurées : T4 en 1080p (facteur 1,45) et T3 en 4K (740 s = extrapolation ×2).
-  - Environnement : la VM WSL s'arrête à chaque inactivité (`vmIdleTimeout=-1` non honoré par WSL 3.0.5) → runs longs orphelins ; contourner avec `wsl -d Ubuntu -e sleep 3600` pendant les runs.
+- Aucun chantier bloquant ouvert pour l'Épisode 01.
+- Suivis mineurs optionnels (hors périmètre) : `SILENT_LIPS_POSITIVE_TOKENS` (`app/local_worker/graphs.py:78-81`), 5 notes `LOW` PR #69, `task_orchestrator.py:1020`, `dist-electron/` non reconstruit depuis PR #68, plan `plan_gpu_estimate_validation.md` toujours actif.
 
 ## 👉 Handover Directives for the Next Agent
-1. **Target File**: `.GCC/branches/plan_gpu_estimate_validation.md`
-2. **Immediate Action**: redémarrer les services (`systemctl --user restart jeremie-backend jeremie-worker`), rejouer un `latentsync` court via l'UI (portrait + audio ≤ durée vidéo) pour valider la correction de bout en bout, puis demander au mainteneur l'archivage du plan.
-3. **Verification Command**: `pytest tests/ -q && npm --prefix frontend test -- --run` et `curl -s http://127.0.0.1:8190/health`.
+1. **Target Files**: `.GCC/main.md`, `.GCC/resume.md` ; prêt pour l'Épisode 02 (`proj_d149a07e` conserve les 5 fiches personnages et keyframes PNG intactes).
+2. **Immediate Action**: attendre la prochaine demande du mainteneur (ex. production Épisode 02 en utilisant directement `Wan 2.2 S2V 14B` avec le nouveau `Wan22_S2V_api.json`, ou suivi estimations GPU).
+3. **Verification Command**: `systemctl --user is-active comfyui jeremie-worker jeremie-backend jeremie-frontend && curl -sS http://127.0.0.1:8000/api/health`.
