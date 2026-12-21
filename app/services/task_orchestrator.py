@@ -1017,7 +1017,8 @@ class TaskOrchestrator:
                         ext = "mp3"
                     else:
                         is_v = (
-                            gen.mediaType in {"video", "lipsync"}
+                            (gen.mediaType or "").strip().lower()
+                            in {"video", "lipsync", "lip_sync"}
                             or gen.references.upscaleSourceType == "video"
                         )
                         ext = "mp4" if is_v else "png"

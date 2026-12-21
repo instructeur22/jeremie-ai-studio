@@ -97,6 +97,33 @@ async def test_submit_generation_compiles_brand_kit_and_persists(stores, sample_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("req_type", ["lip_sync", "lipsync", "LIP_SYNC"])
+async def test_submit_generation_lipsync_extensionless_uri_saves_mp4(stores, req_type):
+    js, ms = stores
+    await js.write_list("generations.json", [])
+
+    worker = MockWorkerGateway()
+    worker.default_status = {
+        "status": "completed",
+        "progress": 100,
+        "artifactUri": "result_blob",
+    }
+    orch = TaskOrchestrator(js, ms, worker, BrandContextCompiler(), poll_interval=0.01)
+
+    req = GenerationCreateRequest(
+        prompt='@Marcus "Test extension"',
+        modelId="wan2.2-s2v",
+        type=req_type,
+    )
+    gen = await orch.submit_generation(req)
+    await orch.wait_task(gen.id, timeout=2.0)
+
+    saved = next(g for g in await js.read_list("generations.json") if g["id"] == gen.id)
+    assert saved["status"] == TaskStatus.COMPLETED.value
+    assert saved["filePath"] is not None and saved["filePath"].endswith(".mp4")
+
+
+@pytest.mark.asyncio
 async def test_cancel_running_task_is_idempotent(stores):
     js, ms = stores
     await js.write_list("generations.json", [])

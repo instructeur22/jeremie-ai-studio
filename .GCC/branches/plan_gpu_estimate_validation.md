@@ -1,4 +1,4 @@
-# Execution Plan: Validation terrain des estimations GPU (PR #59)
+# Execution Plan: Validation terrain des estimations GPU (PR #59) *(ARCHIVÉ — 2026-12-21)*
 
 ## 📋 Target Invariant & Pre-requisites
 - **Target Invariant**: `main` reste propre et fusionnable ; aucune modification de code pendant la validation pure — les constantes d'estimation ne sont recalibrées que via une micro-PR distincte, revue par reviewer sub-agent indépendant (Greptile cloud en pause : credits org épuisés, non payés).
@@ -84,3 +84,6 @@ Note station avant Phase 0 : `14358 MiB` occupés / `15352` (LLM LM Studio rési
 - **Tests** : `pytest tests/ -q` → **`305 passed`** ; `ruff check .` → `All checks passed!`.
 - **Revue indépendante** : sub-agent `code-reviewer` (Greptile cloud en pause, crédits org épuisés).
 - **Livraison** : PR [#62](https://github.com/instructeur22/jeremie-ai-studio/pull/62) fusionnée sur `main` (`bfbd0f8`) le 2026-12-19, 12 checks CI verts, ecc-tools 2 pass / 2 neutral / 0 failed, governance pass (212 LoC).
+- **Recalibration complémentaire pré-Épisode 02 (`fix/pre-episode02-cleanup`, 2026-12-21)** :
+  - `latentsync` : `90 s` → **`300 s`** (MultiDiffusion mesurée `254–404 s` sur Épisode 01).
+  - `wan2.2-s2v` : `180 s` (`120–163 s` pré-v5 `LoRA=1.0, 4 steps`) → **`290 s`** (v5 `LoRA=0.75, 8 steps` : 6 plans en `29m10s` ≈ `292 s/plan`).

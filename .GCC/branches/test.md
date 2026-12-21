@@ -762,3 +762,31 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
 - **Bugs / Blocks found**:
   - RCA LatentSync : frames de diffusion indexées sur la durée de l'audio (30 s ≈ 62 fenêtres × 20 steps > 1500 s → timeout 900 s). Corrigé par borne de la piste vocale à la durée vidéo.
   - VM WSL arrêtée à chaque inactivité (`vmIdleTimeout=-1` non honoré) → runs longs orphelins ; tâches orphelines annulées via `POST /api/tasks/{id}/cancel`.
+
+### Run: 2026-12-21 (Correctifs pré-Épisode 02 — `fix/pre-episode02-cleanup`)
+- **Date**: 2026-12-21
+- **Target**: `app/api/routes_generation.py`, `app/local_worker/graphs.py`, `app/services/task_orchestrator.py`, `tests/unit/test_production_pipeline_fixes.py`, `tests/unit/test_sota_2026_upgrades.py`, `tests/unit/test_task_orchestrator.py`, `.GCC/main.md`, `.GCC/resume.md`, `.GCC/branches/plan_gpu_estimate_validation.md`
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  $ ruff check app/api/routes_generation.py app/local_worker/graphs.py app/services/task_orchestrator.py tests/unit/test_production_pipeline_fixes.py tests/unit/test_sota_2026_upgrades.py tests/unit/test_task_orchestrator.py
+  All checks passed!
+
+  $ /home/instructeur/.venvs/jeremie-ai-studio/bin/pytest tests/unit/test_production_pipeline_fixes.py tests/unit/test_sota_2026_upgrades.py tests/unit/test_task_orchestrator.py tests/unit/test_local_worker_graphs.py tests/unit/test_s2v_and_concat_loudnorm.py -q
+  ...........................................                              [100%]
+  43 passed in 5.76s
+
+  $ systemctl --user restart jeremie-backend && systemctl --user is-active jeremie-backend
+  active
+
+  POST /api/generate/estimate {"type":"lip_sync","modelId":"latentsync","duration":"5s"}
+  {"mediaType":"lip_sync","modelId":"latentsync","numSegments":1,"totalDurationSec":1.0,"isChained":false,"estimatedSecondsGpu":300,"estimatedVramGb":10.2,"vramTotalGb":16.0,"detectedCharacters":[],"detectedDialoguesCount":0}
+  POST /api/generate/estimate {"type":"lipsync","modelId":"latentsync","duration":"5s"}
+  {"mediaType":"lipsync","modelId":"latentsync","numSegments":1,"totalDurationSec":1.0,"isChained":false,"estimatedSecondsGpu":300,"estimatedVramGb":10.2,"vramTotalGb":16.0,"detectedCharacters":[],"detectedDialoguesCount":0}
+  POST /api/generate/estimate {"type":"lip_sync","modelId":"wan2.2-s2v","duration":"5s"}
+  {"mediaType":"lip_sync","modelId":"wan2.2-s2v","numSegments":1,"totalDurationSec":1.0,"isChained":false,"estimatedSecondsGpu":290,"estimatedVramGb":13.8,"vramTotalGb":16.0,"detectedCharacters":[],"detectedDialoguesCount":0}
+  POST /api/generate/estimate {"type":"lipsync","modelId":"wan2.2-s2v","duration":"5s"}
+  {"mediaType":"lipsync","modelId":"wan2.2-s2v","numSegments":1,"totalDurationSec":1.0,"isChained":false,"estimatedSecondsGpu":290,"estimatedVramGb":13.8,"vramTotalGb":16.0,"detectedCharacters":[],"detectedDialoguesCount":0}
+  ```
+- **Bugs / Blocks found**:
+  - `app/api/routes_generation.py:279` dépassait 100 caractères (`E501`, 113 > 100) ; commentaire replié sur 2 lignes avant revalidation `ruff` verte.
