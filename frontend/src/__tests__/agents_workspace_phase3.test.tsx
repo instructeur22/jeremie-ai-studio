@@ -178,14 +178,14 @@ describe('AgentsWorkspaceView Phase 3 Integration', () => {
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          modelId: 'noctq-v4',
+          modelId: 'flux-2-klein-9b',
           prompt: 'Génère une image cinématique de métropole cyberpunk',
           type: 'image',
         })
       );
       const card = screen.getByTestId('gpu-task-card-task-noctq-12345');
       expect(card).toBeInTheDocument();
-      expect(within(card).getByText(/NoctQ V4/i)).toBeInTheDocument();
+      expect(within(card).getByText(/FLUX\.2 \[klein 9B\]/i)).toBeInTheDocument();
     });
 
     // Simule la progression SSE puis la complétion
@@ -276,7 +276,7 @@ describe('AgentsWorkspaceView Phase 3 Integration', () => {
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          modelId: 'noctq-v4',
+          modelId: 'flux-2-klein-9b',
           type: 'image',
         })
       );

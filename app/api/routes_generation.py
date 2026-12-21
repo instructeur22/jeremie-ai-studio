@@ -668,7 +668,7 @@ async def concat_generation_segments(
             seed=0,
         ),
         references=GenerationReferences(videoRefs=[str(p) for p in source_paths]),
-        tags=["episode-concat", "chained"],
+        tags=["episode-concat", "chained-series"],
         projectId=effective_project_id,
     )
     gen_dict = gen.model_dump(mode="json")

@@ -275,7 +275,7 @@ async def generate_character_sheet(
     orchestrator: TaskOrchestrator = Depends(_get_task_orchestrator),
     store: JSONDocumentStore = Depends(get_json_store),
 ) -> dict[str, Any]:
-    """Génère une planche de référence (turnaround) NoctQ V4 pour ancrer l'identité visuelle."""
+    """Génère une planche de référence (turnaround) FLUX.2 [klein 9B]."""
     chars = await store.read_list(CHARACTERS_FILE.name)
     char_dict = next((c for c in chars if c.get("id") == character_id), None)
     if not char_dict:
@@ -301,7 +301,7 @@ async def generate_character_sheet(
     )
 
     gen_req = GenerationCreateRequest(
-        modelId="noctq-v4",
+        modelId="flux-2-klein-9b",
         prompt=sheet_prompt,
         type="image",
         parameters=GenerationParameters(
