@@ -423,6 +423,29 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
     assert ace_est["estimatedSecondsGpu"] >= 6
     assert ace_est["estimatedVramGb"] == 12.1
 
+    for ls_type in ("lip_sync", "lipsync"):
+        ls_est = await estimate_workload(
+            WorkloadEstimateRequest(
+                prompt='@Marcus "Test"',
+                modelId="latentsync",
+                type=ls_type,
+            ),
+            store=store,
+        )
+        assert ls_est["estimatedSecondsGpu"] == 300
+        assert ls_est["estimatedVramGb"] == 10.2
+
+        s2v_est = await estimate_workload(
+            WorkloadEstimateRequest(
+                prompt='@Marcus "Test"',
+                modelId="wan2.2-s2v",
+                type=ls_type,
+            ),
+            store=store,
+        )
+        assert s2v_est["estimatedSecondsGpu"] == 290
+        assert s2v_est["estimatedVramGb"] == 13.8
+
 
 @pytest.mark.asyncio
 async def test_estimate_klein_uses_cold_load_calibration(tmp_path: Path) -> None:

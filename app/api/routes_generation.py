@@ -276,10 +276,13 @@ async def estimate_workload(
         vram_gb = 12.1
     elif mtype in {"lip_sync", "lipsync"}:
         if "s2v" in mid or "wan" in mid:
-            estimated_seconds_gpu = 180 * batch
+            # Pré-v5 (LoRA=1.0, 4 steps) : 120-163 s ;
+            # v5 (LoRA=0.75, 8 steps) : 6 plans en 29m10s (~292 s/plan).
+            estimated_seconds_gpu = 290 * batch
             vram_gb = 13.8
         else:
-            estimated_seconds_gpu = 90 * batch
+            # Calibré terrain MultiDiffusion (2026-12-19/20) : 254 s (5 s) à 404 s (~8 s).
+            estimated_seconds_gpu = 300 * batch
             vram_gb = 10.2
     else:
         is_hi_res_img = any(x in res_lower for x in ("1536", "2048", "4k"))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -146,6 +147,9 @@ def test_silent_lips_guards_injected_only_when_requested() -> None:
     neg_text = g_silent["10"]["inputs"]["text"]
     assert SILENT_LIPS_POSITIVE_TOKENS in pos_text
     assert SILENT_LIPS_NEGATIVE_TOKENS in neg_text
+    forbidden_re = re.compile(r"\b(?:talking|speaking|singing|speech|voice|zero|no|non)\b", re.I)
+    assert not forbidden_re.search(SILENT_LIPS_POSITIVE_TOKENS)
+    assert not forbidden_re.search(SILENT_LIPS_AUDIO_LINE)
 
     g_mm = _load_or_synthetic_wf(
         "/home/instructeur/ComfyUI/_setup/MiniMax_H3_I2V_Heretic_api.json",

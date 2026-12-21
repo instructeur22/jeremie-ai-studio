@@ -76,14 +76,13 @@ def _set_node_input(graph: dict[str, Any], node_id: str, key: str, value: Any) -
 
 
 SILENT_LIPS_POSITIVE_TOKENS = (
-    "mouth gently closed, calm non-speaking facial expression, silent closed lips, "
-    "zero talking, zero singing"
+    "mouth gently closed, calm composed facial expression, lips resting softly together"
 )
 SILENT_LIPS_NEGATIVE_TOKENS = (
     "talking, speaking, singing, open mouth, moving lips, babbling, teeth showing"
 )
 SILENT_LIPS_AUDIO_LINE = (
-    "Audio: Subtle silent ambient room acoustics only, zero human voice, zero singing, zero speech."
+    "Audio: Subtle quiet ambient room acoustics only, calm soft silence."
 )
 
 _SINGING_HINT_RE = re.compile(
