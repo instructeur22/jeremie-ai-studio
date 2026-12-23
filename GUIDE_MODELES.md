@@ -26,6 +26,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | **Image (T2I & édition multi-refs)** | `flux-2-klein-9b` | **FLUX.2 [klein 9B] Q8_0** | ComfyUI (`:8188`) | Génération d'images haute fidélité et édition jusqu'à 4 références (`4 steps`). |
 | **Vidéo (T2V, I2V & Storyboard)** | `ltx-2.5` | **LTX-2.5 22B Distilled (UD-Q4_K_XL)** | ComfyUI (`:8188`) | Génération vidéo `5s`/`10s` + audio natif stéréo + upscaler latent spatial x2. |
 | **Vidéo dramatique (non adoucie)** | `ltx-2.5-heretic` | **LTX-2.5 22B Heretic (Gemma4 INT8 ConvRot)** | ComfyUI (`:8188`) | Variante `diverofdark` (22 tenseurs refus patchés) : respect accru des scènes intenses/dramatiques. |
+| **Vidéo cinéma (scènes dynamiques)** | `minimax-h3` | **MiniMax H3 Video (FL2V Turbo 8-step)** | ComfyUI (`:8188`) | Chorégraphie/action dramatique multi-plans fidèle, zéro étirement (`114_crop`), `8 steps` turbo (20–25 qualité max), `720p` → `0,9 MP`. |
 | **Fluidité vidéo (48 / 60 fps)** | Post-traitement vidéo | **RIFE 4.26 (`rife426.pth`)** | ComfyUI Frame Interpolation | Interpolation optique de la cadence vidéo sans dégradation de mouvement. |
 | **Lip-Sync (doublage vidéo existante)** | `latentsync` | **ByteDance LatentSync v1.6** | Worker Python (`~/tools/LatentSync`) | Synchronisation labiale précise sur une vidéo source + piste vocale. |
 | **Lip-Sync (1–2 orateurs, 1 plan)** | `longcat-avatar-1.5` | **LongCat-Avatar-1.5 (Q4_K_M + Whisper-v3)** | ComfyUI (`:8188`) | Dialogue 1 ou 2 personnages dans un seul plan (`maxAudioRefs=2`, masques gauche/droite automatiques). |
@@ -54,7 +55,7 @@ Modèle unique retenu pour la génération et l'édition d'images.
 
 - **Capacités déclarées** : `1:1`, `16:9`, `9:16`, `4:3`, `3:4` · `1024x1024`, `1536x1024`, `1024x1536` · jusqu'à `4` images de référence · `seed` supporté.
 
-### 3.2. Vidéo & interpolation (`ltx-2.5`, `ltx-2.5-heretic` + `RIFE 4.26`)
+### 3.2. Vidéo & interpolation (`ltx-2.5`, `ltx-2.5-heretic`, `minimax-h3` + `RIFE 4.26`)
 
 | Composant | Fichier | Taille |
 | :--- | :--- | :--- |
@@ -68,6 +69,19 @@ Modèle unique retenu pour la génération et l'édition d'images.
 
 - **Capacités déclarées** : `16:9`, `9:16`, `1:1`, `4:3`, `3:4` · `720p`, `1080p` · `5s`, `10s`, `auto` · `fps` (`Same as source`, `24fps`, `48fps`, `60fps`) · jusqu'à `2` images de référence · audio natif stéréo.
 - **Benchmark GPU (`704×1280 @ 24 fps`, `5,04s`)** : `ltx-2.5` standard `152,6s` (froid) / `14 644 MiB` ; `ltx-2.5-heretic` `94,5s` (chaud) / `14 648 MiB` (respect net des scènes dramatiques intenses).
+
+**MiniMax H3 Video (`minimax-h3`)** :
+
+| Composant | Fichier | Taille |
+| :--- | :--- | :--- |
+| Diffusion | `ComfyUI/models/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors` | `21,0 Go` |
+| LoRA turbo 8-step | `ComfyUI/models/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors` | `1,9 Go` |
+| Encodeur texte/vision | `ComfyUI/models/text_encoders/H3/qwen3vl_32b_h3_ultra_uncensored_heretic_int8_convrot.safetensors` | `24,55 GiB` |
+| VAE vidéo | `ComfyUI/models/vae/minimax_h3_video_vae_int8_convrot.safetensors` | `2,7 Go` |
+| VAE audio | `ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors` | `578 Mo` |
+
+- **Résolution & steps (calibré 2026-12-23)** : la résolution passe par le nœud `115 ResolutionSelector` (`megapixels`, multiple 32) : `720p`/`1080p`/`4K` → `0,9 MP` (ex. `736×1280` en 9:16), sinon `0,4 MP` (`480×864`, option rapide). `8 steps` = LoRA turbo (défaut) ; `20–25` = qualité maximale. Le `114_crop` (ImageScale center/lanczos) recadre le first-frame au ratio cible.
+- **Benchmark GPU (9:16, seed `777123`, même image/prompt que LTX)** : `0,4 MP` turbo 8 steps → `103,7s` / pic `14 286 MiB` ; `0,9 MP` turbo 8 steps → `213,3s` / pic `14 926 MiB`. Chorégraphie fidèle (poussée bras tendu, recul genoux fléchis, zéro collision de membres) là où LTX-2.5 standard transformait la dispute en câlin.
 
 ### 3.3. Lip-Sync (`latentsync`, `longcat-avatar-1.5` & `wan2.2-s2v`)
 

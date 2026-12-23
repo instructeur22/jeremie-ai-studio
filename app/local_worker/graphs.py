@@ -166,6 +166,20 @@ def compute_upscale_dimensions(
     return target_w, target_h
 
 
+# MiniMax H3 (RTX 5000 Ada, 15 352 MiB) : 0,9 MP = 736x1280 en 9:16, pic VRAM mesuré
+# 14 926 MiB en 213 s (2026-12-23). Au-delà, risque d'OOM ; 0,4 MP = option rapide.
+MINIMAX_H3_MAX_MEGAPIXELS = 0.9
+MINIMAX_H3_FAST_MEGAPIXELS = 0.4
+
+
+def resolve_minimax_megapixels(resolution: str | None) -> float:
+    """0,9 MP pour 720p/1080p/4K (plafonné par la VRAM), 0,4 MP sinon (option rapide)."""
+    res = (resolution or "").strip().lower()
+    if any(tag in res for tag in ("720", "1080", "4k", "2160")):
+        return MINIMAX_H3_MAX_MEGAPIXELS
+    return MINIMAX_H3_FAST_MEGAPIXELS
+
+
 def configure_minimax_h3_graph(
     graph: dict[str, Any],
     *,
@@ -178,6 +192,7 @@ def configure_minimax_h3_graph(
     image_filename: str | None = None,
     silent_lips: bool = False,
     weights: tuple[str, str, bool] | None = None,
+    megapixels: float | None = None,
 ) -> None:
     """Paramètre un graphe ComfyUI MiniMax H3 (T2V ou I2V, INT4 ou INT8) et le switch Turbo."""
     spec = _MINIMAX_GRAPH_NODES["i2v" if image_filename else "t2v"]
@@ -224,6 +239,11 @@ def configure_minimax_h3_graph(
         _set_node_input(graph, spec["base_steps_node"], "value", max(9, min(50, clamped_steps)))
 
     _set_node_input(graph, "115", "aspect_ratio", ratio_str)
+    if megapixels is not None:
+        # La résolution réelle dépend de ce nœud ResolutionSelector : sans lui, le
+        # choix 720p de l'UI retombait silencieusement sur 0,4 MP (480x864).
+        mp_clamped = max(0.2, min(MINIMAX_H3_MAX_MEGAPIXELS, float(megapixels)))
+        _set_node_input(graph, "115", "megapixels", mp_clamped)
     _set_node_input(graph, "92", "filename_prefix", prefix)
 
 
