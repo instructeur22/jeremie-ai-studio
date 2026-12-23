@@ -11,7 +11,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | **GPU** | `NVIDIA RTX 5000 Ada Generation Laptop GPU` (`15 352 MiB` VRAM) | Un seul modèle de diffusion lourd actif à la fois ; éviction séquentielle obligatoire avant tout basculement. |
 | **RAM système** | `52 Gi` total | Marge large pour le déchargement temporaire des encodeurs texte, le streaming de génération et l'orchestration FastAPI (< 80 Mo). |
 | **Swap** | `16 Gi` | Filet de sécurité lors du chargement des shards GGUF volumineux. |
-| **Stockage ComfyUI** | `93 Gi` (`/home/instructeur/ComfyUI/models/`) | Héberge diffusion, encodeurs texte, VAEs, LoRAs, TTS, LatentSync, FlashVSR et Upscale image. |
+| **Stockage ComfyUI** | `123 Gi` (`/home/instructeur/ComfyUI/models/`) | Héberge diffusion (dont `LTX-2.5 Heretic` et `LongCat-Avatar-1.5`), encodeurs texte, VAEs, LoRAs, Whisper-large-v3, TTS, LatentSync, FlashVSR et Upscale image (`758 Gi` libres sur `/`). |
 | **Stockage LM Studio / Bionic** | `~34,2 Gi` (`/mnt/c/Users/HP/.lmstudio/models/`) | Héberge le LLM principal `Qwen4-35B-A3B` (2 shards + vision `mmproj`) et `sensevoice-small` (`whisper`). |
 | **Cache Hugging Face** | `~320 Mo` (`~/.cache/huggingface/hub/`) | Dépendances auxiliaires (`sd-vae-ft-mse` pour LatentSync et métadonnées FlashVSR / LatentSync). |
 
@@ -25,8 +25,10 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | :--- | :--- | :--- | :--- | :--- |
 | **Image (T2I & édition multi-refs)** | `flux-2-klein-9b` | **FLUX.2 [klein 9B] Q8_0** | ComfyUI (`:8188`) | Génération d'images haute fidélité et édition jusqu'à 4 références (`4 steps`). |
 | **Vidéo (T2V, I2V & Storyboard)** | `ltx-2.5` | **LTX-2.5 22B Distilled (UD-Q4_K_XL)** | ComfyUI (`:8188`) | Génération vidéo `5s`/`10s` + audio natif stéréo + upscaler latent spatial x2. |
+| **Vidéo dramatique (non adoucie)** | `ltx-2.5-heretic` | **LTX-2.5 22B Heretic (Gemma4 INT8 ConvRot)** | ComfyUI (`:8188`) | Variante `diverofdark` (22 tenseurs refus patchés) : respect accru des scènes intenses/dramatiques. |
 | **Fluidité vidéo (48 / 60 fps)** | Post-traitement vidéo | **RIFE 4.26 (`rife426.pth`)** | ComfyUI Frame Interpolation | Interpolation optique de la cadence vidéo sans dégradation de mouvement. |
 | **Lip-Sync (doublage vidéo existante)** | `latentsync` | **ByteDance LatentSync v1.6** | Worker Python (`~/tools/LatentSync`) | Synchronisation labiale précise sur une vidéo source + piste vocale. |
+| **Lip-Sync (1–2 orateurs, 1 plan)** | `longcat-avatar-1.5` | **LongCat-Avatar-1.5 (Q4_K_M + Whisper-v3)** | ComfyUI (`:8188`) | Dialogue 1 ou 2 personnages dans un seul plan (`maxAudioRefs=2`, masques gauche/droite automatiques). |
 | **Lip-Sync (avatar parlant complet)** | `wan2.2-s2v` | **Wan 2.2 S2V 14B (Q4_K_M)** | ComfyUI (`:8188`) | Animation expressive tête/corps/regard à partir d'un portrait et d'une voix. |
 | **Upscale vidéo 4K** | `flashvsr-upscale` | **FlashVSR 1.1 Streaming** | ComfyUI (`:8188`) | Super-résolution vidéo 1-pass rapide avec cohérence temporelle (`1080p`/`4K`). |
 | **Upscale image 4K / 8K** | `ultrasharp-v2` | **4x-UltraSharpV2** | ComfyUI (`:8188`) | Agrandissement net d'images (et mise à l'échelle vidéo FFmpeg de secours). |
@@ -52,27 +54,32 @@ Modèle unique retenu pour la génération et l'édition d'images.
 
 - **Capacités déclarées** : `1:1`, `16:9`, `9:16`, `4:3`, `3:4` · `1024x1024`, `1536x1024`, `1024x1536` · jusqu'à `4` images de référence · `seed` supporté.
 
-### 3.2. Vidéo & interpolation (`ltx-2.5` + `RIFE 4.26`)
+### 3.2. Vidéo & interpolation (`ltx-2.5`, `ltx-2.5-heretic` + `RIFE 4.26`)
 
 | Composant | Fichier | Taille |
 | :--- | :--- | :--- |
 | Diffusion | `ComfyUI/models/diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf` | `14 Go` |
-| Encodeur texte | `ComfyUI/models/text_encoders/gemma4_12b_ltx25-int8.safetensors` | `13 Go` |
+| Encodeur texte (standard) | `ComfyUI/models/text_encoders/gemma4_12b_ltx25-int8.safetensors` | `13 Go` |
+| Encodeur texte (Heretic) | `ComfyUI/models/text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors` | `15 Go` (`14,32 GiB`) |
 | VAE vidéo | `ComfyUI/models/vae/ltx-2.5-video-vae-bf16.safetensors` | `1,4 Go` |
 | VAE audio | `ComfyUI/models/vae/ltx-2.5-audio-vae-bf16.safetensors` | `348 Mo` |
 | Upscaler latent x2 | `ComfyUI/models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `950 Mo` |
 | Interpolation optique | `ComfyUI/custom_nodes/ComfyUI-Frame-Interpolation/ckpts/rife/rife426.pth` | `24 Mo` |
 
 - **Capacités déclarées** : `16:9`, `9:16`, `1:1`, `4:3`, `3:4` · `720p`, `1080p` · `5s`, `10s`, `auto` · `fps` (`Same as source`, `24fps`, `48fps`, `60fps`) · jusqu'à `2` images de référence · audio natif stéréo.
+- **Benchmark GPU (`704×1280 @ 24 fps`, `5,04s`)** : `ltx-2.5` standard `152,6s` (froid) / `14 644 MiB` ; `ltx-2.5-heretic` `94,5s` (chaud) / `14 648 MiB` (respect net des scènes dramatiques intenses).
 
-### 3.3. Lip-Sync (`latentsync` & `wan2.2-s2v`)
+### 3.3. Lip-Sync (`latentsync`, `longcat-avatar-1.5` & `wan2.2-s2v`)
 
-Les deux moteurs couvrent des besoins complémentaires non redondants :
+Les trois moteurs couvrent des besoins complémentaires :
 
 | Moteur | Cas d'usage idéal | Composants clés | Taille |
 | :--- | :--- | :--- | :--- |
 | **LatentSync v1.6** | Doublage d'une vidéo existante (re-synchro labiale sans refaire le cadrage ni la scène) | `ComfyUI/models/latentsync/latentsync_unet.pt` + `auxiliary/` + `whisper/` (`symlink` depuis `~/tools/LatentSync/checkpoints`) + cache `sd-vae-ft-mse` | `5,4 Go` + `320 Mo` |
+| **LongCat-Avatar-1.5** | Dialogue 1 ou 2 personnages dans un seul plan depuis 1 image fixe + 2 audios (`Voix 1 / Voix 2`) ou 2 répliques TTS `@Perso "..."` | `diffusion_models/LongCat-Avatar-15_comfy-Q4_K_M.gguf` (`12 Go`) + `audio_encoders/whisper-large-v3.safetensors` (`2,9 Go`) + `loras/longcat-avatar-1.5-dmd_lora_comfy.safetensors` (`1,2 Go`) + `umt5_xxl` + `wan_2.1_vae` (partagés) | `~16,1 Go` dédiés |
 | **Wan 2.2 S2V 14B** | Génération d'avatar parlant à partir d'une image fixe et d'un audio (mouvements de tête et du haut du corps) | `diffusion_models/Wan2.2-S2V-14B-Q4_K_M.gguf` (`13 Go`) + `text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors` (`6,3 Go`) + `audio_encoders/wav2vec2_large_english_fp16.safetensors` (`602 Mo`) + `vae/wan_2.1_vae.safetensors` (`243 Mo`) + `loras/wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors` (`1,2 Go`) | `~21,3 Go` |
+
+- **Benchmark `LongCat-Avatar-1.5` (`480×832 @ 25 fps`, `3,88s`, `97` f, `8 steps`)** : **`blocks_to_swap=30` retenu** (`499,0s`, `max_reserved=10,281 GB`, `peak_vram=10 842 MiB`) face à `bs=16` (`504,2s`, `max_reserved=13,625 GB`). Requiert une image fixe (`supportsVideoRef=false`) et les 4 correctifs appliqués dans `ComfyUI/custom_nodes/ComfyUI-WanVideoWrapper/`.
 
 ### 3.4. Upscale (`flashvsr-upscale` & `ultrasharp-v2`)
 
@@ -103,13 +110,13 @@ Les deux moteurs couvrent des besoins complémentaires non redondants :
 
 ## 4. Règles d'orchestration VRAM et bonnes pratiques
 
-1. **Un seul moteur lourd actif en VRAM** : `LTX-2.5 22B` (`14 Go`), `FLUX.2 [klein 9B]` (`9,6 Go`), `Wan 2.2 S2V 14B` (`13 Go`), `FlashVSR 1.1` (`5,3 Go`) et `Qwen4 35B-A3B` (`~12,5 GiB`) ne peuvent pas résider simultanément sur les `15 352 MiB` de la RTX 5000 Ada.
+1. **Un seul moteur lourd actif en VRAM** : `LTX-2.5 22B` / `Heretic` (`14–14,6 Go`), `FLUX.2 [klein 9B]` (`9,6 Go`), `LongCat-Avatar-1.5` (`10,8 Go` avec `bs=30`), `Wan 2.2 S2V 14B` (`13 Go`), `FlashVSR 1.1` (`5,3 Go`) et `Qwen4 35B-A3B` (`~12,5 GiB`) ne peuvent pas résider simultanément sur les `15 352 MiB` de la RTX 5000 Ada.
 2. **Séquence recommandée pour un film court complet** :
    - **Étape 1 (Texte / Storyboard)** : `Qwen4 35B-A3B` découpe le script en plans et enrichit les prompts (Brand Kit + personnages `@Nom`).
    - **Étape 2 (Images clés / Ancres)** : `FLUX.2 [klein 9B]` génère les visuels clés et références d'identité (`4 steps`).
-   - **Étape 3 (Vidéo + audio)** : `LTX-2.5 22B` anime les plans (`5s` ou `10s`) avec interpolation optique `RIFE 4.26` (`48fps`).
-   - **Étape 4 (Voix & Lip-Sync)** : `Qwen3-TTS` / `Kokoro` / `Phonon` produit les dialogues, puis `LatentSync v1.6` (doublage) ou `Wan 2.2 S2V` (avatar parlant) synchronise le visage.
+   - **Étape 3 (Vidéo + audio)** : `LTX-2.5 22B` (ou `LTX-2.5 22B Heretic` pour scènes dramatiques intenses) anime les plans (`5s` ou `10s`) avec interpolation optique `RIFE 4.26` (`48fps`).
+   - **Étape 4 (Voix & Lip-Sync)** : `Qwen3-TTS` / `Kokoro` / `Phonon` / `edge-tts` produit les dialogues, puis `LatentSync v1.6` (doublage vidéo), `LongCat-Avatar-1.5` (dialogue 2 orateurs dans un seul plan depuis image fixe) ou `Wan 2.2 S2V` (avatar parlant solo) synchronise les visages.
    - **Étape 5 (Musique)** : `ACE-Step 1.5 Turbo` génère l'habillage musical stéréo.
    - **Étape 6 (Finition 4K)** : `FlashVSR 1.1` met à l'échelle les vidéos finales, `4x-UltraSharpV2` traite les images fixes.
-3. **Un seul modèle actif par rôle** : La station conserve uniquement les `8` modèles locaux complémentaires actifs dans `/api/models` (plus les modèles auxiliaires TTS/STT/RIFE/Embeddings) afin de préserver l'espace disque et simplifier le sélecteur de modèles.
+3. **Catalogue actif ciblé** : La station expose **`10` modèles locaux** dans `/api/models` (`ltx-2.5`, `ltx-2.5-heretic`, `flux-2-klein-9b`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `longcat-avatar-1.5`, `wan2.2-s2v`, `acestep-1.5`), plus les modèles auxiliaires TTS/STT/RIFE/Embeddings.
 4. **Détection dynamique** : La source de vérité exécutée au démarrage du worker local reste [`app/local_worker/catalog.py`](app/local_worker/catalog.py) ; un modèle n'apparaît comme `Local` dans `/api/models` que si l'ensemble de ses poids et gabarits de workflow requis est présent sur disque.
