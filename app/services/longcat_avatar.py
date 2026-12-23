@@ -7,7 +7,9 @@ import contextlib
 import json
 import logging
 import shutil
+import struct
 import uuid
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,30 @@ def resolve_longcat_dimensions(width: int, height: int) -> tuple[int, int]:
     return 640, 640
 
 
+def _write_split_mask_png(
+    path: Path, width: int, height: int, split_x: int, *, fill_left: bool
+) -> None:
+    """Écrit un PNG RGB 8-bit (filtre 0) pure stdlib sans dépendance Pillow."""
+
+    def _chunk(chunk_type: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
+
+    left_rgb = b"\xff\xff\xff" if fill_left else b"\x00\x00\x00"
+    right_rgb = b"\x00\x00\x00" if fill_left else b"\xff\xff\xff"
+    row = b"\x00" + (left_rgb * split_x) + (right_rgb * (width - split_x))
+    raw = row * height
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(raw, level=6))
+        + _chunk(b"IEND", b"")
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png_bytes)
+
+
 def create_speaker_split_masks(
     width: int,
     height: int,
@@ -44,22 +70,13 @@ def create_speaker_split_masks(
     split_ratio: float = 0.5,
 ) -> tuple[Path, Path]:
     """Génère deux masques binaires RGB (gauche/droite) pour la séparation 2 orateurs."""
-    from PIL import Image, ImageDraw
-
     w = max(16, int(width))
     h = max(16, int(height))
     ratio = max(0.2, min(0.8, float(split_ratio)))
     split_x = max(1, min(w - 1, int(round(w * ratio))))
 
-    left_img = Image.new("RGB", (w, h), (0, 0, 0))
-    ImageDraw.Draw(left_img).rectangle([0, 0, split_x - 1, h - 1], fill=(255, 255, 255))
-    left_mask_path.parent.mkdir(parents=True, exist_ok=True)
-    left_img.save(left_mask_path)
-
-    right_img = Image.new("RGB", (w, h), (0, 0, 0))
-    ImageDraw.Draw(right_img).rectangle([split_x, 0, w - 1, h - 1], fill=(255, 255, 255))
-    right_mask_path.parent.mkdir(parents=True, exist_ok=True)
-    right_img.save(right_mask_path)
+    _write_split_mask_png(left_mask_path, w, h, split_x, fill_left=True)
+    _write_split_mask_png(right_mask_path, w, h, split_x, fill_left=False)
     return left_mask_path, right_mask_path
 
 

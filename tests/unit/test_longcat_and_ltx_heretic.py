@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import struct
+import zlib
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from PIL import Image
 from pydantic import ValidationError
 
 import app.local_worker.catalog as catalog
@@ -113,12 +114,34 @@ def test_resolve_longcat_dimensions_caps_and_masks(tmp_path: Path) -> None:
     left_p = tmp_path / "m/l.png"
     right_p = tmp_path / "m2/r.png"
     longcat_avatar.create_speaker_split_masks(100, 60, left_p, right_p, split_ratio=0.4)
-    im_l = Image.open(left_p).convert("RGB")
-    im_r = Image.open(right_p).convert("RGB")
-    assert im_l.getpixel((10, 30)) == (255, 255, 255)
-    assert im_l.getpixel((50, 30)) == (0, 0, 0)
-    assert im_r.getpixel((10, 30)) == (0, 0, 0)
-    assert im_r.getpixel((50, 30)) == (255, 255, 255)
+
+    def _read_rgb_png_row(path: Path) -> tuple[int, int, bytes]:
+        raw = path.read_bytes()
+        assert raw.startswith(b"\x89PNG\r\n\x1a\n")
+        pos = 8
+        width = height = 0
+        idat = bytearray()
+        while pos < len(raw):
+            length = struct.unpack(">I", raw[pos : pos + 4])[0]
+            ctype = raw[pos + 4 : pos + 8]
+            data = raw[pos + 8 : pos + 8 + length]
+            if ctype == b"IHDR":
+                width, height = struct.unpack(">II", data[:8])
+            elif ctype == b"IDAT":
+                idat.extend(data)
+            pos += 12 + length
+        decompressed = zlib.decompress(bytes(idat))
+        stride = 1 + width * 3
+        row30 = decompressed[30 * stride + 1 : 31 * stride]
+        return width, height, row30
+
+    wl, hl, row_l = _read_rgb_png_row(left_p)
+    wr, hr, row_r = _read_rgb_png_row(right_p)
+    assert (wl, hl) == (100, 60) and (wr, hr) == (100, 60)
+    assert row_l[10 * 3 : 11 * 3] == b"\xff\xff\xff"
+    assert row_l[50 * 3 : 51 * 3] == b"\x00\x00\x00"
+    assert row_r[10 * 3 : 11 * 3] == b"\x00\x00\x00"
+    assert row_r[50 * 3 : 51 * 3] == b"\xff\xff\xff"
 
 
 @pytest.mark.anyio
