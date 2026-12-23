@@ -18,6 +18,7 @@ from app.local_worker import media_io
 from app.local_worker.catalog import (
     AVAILABLE_MODELS,
     _current_comfyui_dir,
+    _is_ltx25_heretic_ready,
     _is_ltx25_ready,
     _is_wan22_ready,
     _resolve_minimax_h3_weights,
@@ -74,12 +75,40 @@ def _mark_cancelled(
         tasks[task_id]["errorMessage"] = "Annulée par l'utilisateur"
 
 
+_LTX25_HERETIC_TE = "gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors"
+
+
+def _ltx25_text_encoder_for_model(mid: str) -> str | None:
+    """Retourne le fichier Gemma4 Heretic lorsque la variante heretic est demandée."""
+    low = (mid or "").lower()
+    return _LTX25_HERETIC_TE if "heretic" in low and "ltx" in low else None
+
+
+def _resolve_ltx25_i2v_path(comfy_dir: Path, mid: str) -> Path:
+    """Choisit LTX25_I2V_Heretic_api.json pour Heretic s'il existe, sinon LTX25_I2V_api.json."""
+    low = (mid or "").lower()
+    default_i2v = comfy_dir / "_setup/LTX25_I2V_api.json"
+    if "heretic" in low and "ltx" in low:
+        heretic_i2v = comfy_dir / "_setup/LTX25_I2V_Heretic_api.json"
+        if heretic_i2v.is_file():
+            return heretic_i2v
+    return default_i2v
+
+
 async def _resolve_video_backend(
     mid: str, *, route_label: str
 ) -> tuple[bool, bool, tuple[str, str, bool] | None]:
     """Détermine le backend vidéo actif (Wan 2.2, LTX-2.5 ou MiniMax H3)."""
     wan22_ready = "wan" in mid and await asyncio.to_thread(_is_wan22_ready)
-    ltx25_avail = await asyncio.to_thread(_is_ltx25_ready)
+    wants_ltx_heretic = "ltx" in mid and "heretic" in mid
+    if wants_ltx_heretic:
+        ltx25_avail = await asyncio.to_thread(_is_ltx25_heretic_ready)
+        if not ltx25_avail:
+            raise RuntimeError(
+                "L'encodeur Gemma4-12B Heretic ou les poids LTX-2.5 22B sont introuvables."
+            )
+    else:
+        ltx25_avail = await asyncio.to_thread(_is_ltx25_ready)
     h3_weights = await asyncio.to_thread(_resolve_minimax_h3_weights)
     h3_avail = h3_weights is not None
     if "wan" in mid and not wan22_ready and not ltx25_avail:
@@ -206,7 +235,7 @@ async def _run_story_segments(
     t2v_path = comfy_dir / "_setup/MiniMax_H3_T2V_Heretic_api.json"
     i2v_path = comfy_dir / "_setup/MiniMax_H3_I2V_Heretic_api.json"
     ltx_t2v_path = comfy_dir / "_setup/LTX25_T2V_api.json"
-    ltx_i2v_path = comfy_dir / "_setup/LTX25_I2V_api.json"
+    ltx_i2v_path = _resolve_ltx25_i2v_path(comfy_dir, mid)
     wan22_wf_path = comfy_dir / "_setup/Wan22_I2V_LightX2V_api.json"
 
     wan22_ready, ltx25_ready, h3_weights = await _resolve_video_backend(
@@ -321,6 +350,7 @@ async def _run_story_segments(
                 image_filename=prev_frame_filename if use_ltx_i2v else None,
                 negative_prompt=payload.negativePrompt,
                 silent_lips=wants_silent_lips,
+                text_encoder_name=_ltx25_text_encoder_for_model(mid),
             )
         elif seg_idx == 1 or not prev_frame_filename:
             graph = await asyncio.to_thread(load_workflow_graph, t2v_path)
@@ -465,7 +495,7 @@ async def _prepare_single_video(
     comfy_input_dir = comfy_dir / "input"
     if use_ltx25_single:
         ltx_t2v_path = comfy_dir / "_setup/LTX25_T2V_api.json"
-        ltx_i2v_path = comfy_dir / "_setup/LTX25_I2V_api.json"
+        ltx_i2v_path = _resolve_ltx25_i2v_path(comfy_dir, mid)
         ltx_chunks = split_wan_durations(dur_val)
         await asyncio.to_thread(comfy_input_dir.mkdir, parents=True, exist_ok=True)
         if len(ltx_chunks) == 1:
@@ -474,10 +504,12 @@ async def _prepare_single_video(
                 load_workflow_graph, ltx_i2v_path if use_i2v else ltx_t2v_path
             )
             prefix = f"video/task_{task_id}"
+            ltx_te = _ltx25_text_encoder_for_model(mid)
             configure_ltx25_graph(
                 graph, prompt=payload.prompt, seed=base_seed, duration_sec=ltx_chunks[0],
                 ratio=ratio, prefix=prefix, image_filename=staged_i2v_img if use_i2v else None,
                 negative_prompt=payload.negativePrompt, silent_lips=wants_silent_lips,
+                text_encoder_name=ltx_te,
             )
             return graph, prefix, dur_val, False, False
 
@@ -492,6 +524,7 @@ async def _prepare_single_video(
                 cg, prompt=payload.prompt, seed=base_seed + c_idx - 1, duration_sec=c_dur,
                 ratio=ratio, prefix=c_pref, image_filename=frame if use_i2v else None,
                 negative_prompt=payload.negativePrompt, silent_lips=wants_silent_lips,
+                text_encoder_name=_ltx25_text_encoder_for_model(mid),
             )
             return cg
 

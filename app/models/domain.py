@@ -76,6 +76,8 @@ class GenerationParameters(DomainBase):
     activeInstructionIds: list[str] | None = None
     characterVoiceStyle: str | None = None
     characterVoiceSamplePath: str | None = None
+    characterVoiceStyles: list[str] | None = None
+    characterVoiceSamplePaths: list[str] | None = None
 
     @field_validator("aspectRatio")
     @classmethod
@@ -111,6 +113,40 @@ class GenerationParameters(DomainBase):
         if len(clean) > 64 or not re.match(r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$", clean):
             raise ValueError(f"Style vocal personnage invalide : '{v}'")
         return clean
+
+    @field_validator("characterVoiceStyles")
+    @classmethod
+    def validate_character_voice_styles(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        cleaned: list[str] = []
+        for item in v[:4]:
+            tok = (item or "").strip()
+            if tok and (len(tok) > 64 or not re.match(r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$", tok)):
+                raise ValueError(f"Style vocal personnage invalide : '{item}'")
+            cleaned.append(tok)
+        return cleaned or None
+
+    @field_validator("characterVoiceSamplePaths")
+    @classmethod
+    def validate_character_voice_sample_paths(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        allowed_ext = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
+        cleaned: list[str] = []
+        for item in v[:4]:
+            raw = (item or "").strip()
+            if not raw:
+                cleaned.append("")
+                continue
+            norm = raw.replace("\\", "/")
+            if "\x00" in norm or ".." in norm.split("/"):
+                raise ValueError(f"Chemin d'échantillon vocal invalide : '{item}'")
+            ext = os.path.splitext(norm)[1].lower()
+            if ext and ext not in allowed_ext:
+                raise ValueError(f"Extension d'échantillon vocal non autorisée : '{item}'")
+            cleaned.append(raw)
+        return cleaned or None
 
     def validate(self) -> bool:
         return True

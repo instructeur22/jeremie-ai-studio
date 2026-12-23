@@ -24,7 +24,7 @@ def test_local_worker_exports_available() -> None:
         for name in dir(graphs)
         if name.startswith(prefixes) or name == "DEFAULT_NEGATIVE_PROMPT"
     ]
-    assert len(graph_exports) == 19
+    assert len(graph_exports) == 21
 
 
 def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,3 +130,37 @@ def test_graphs_branches_and_malformed_nodes() -> None:
     ace_g = _g("5", "7", "8", "10")
     graphs.configure_acestep_graph(ace_g, tags="piano", duration_sec=float("nan"), language="xx")
     assert ace_g["5"]["inputs"]["language"] == "en" and ace_g["7"]["inputs"]["seconds"] == 30.0
+
+    ltx_g = _g("2", "6", "7", "8", "9", "10", "12", "20", "28", "29", "30", "31")
+    graphs.configure_ltx25_graph(
+        ltx_g, prompt="dramatic", seed=7, duration_sec=5.0, ratio="9:16",
+        prefix="video/heretic", image_filename="s.png",
+        text_encoder_name="gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors",
+    )
+    assert ltx_g["2"]["inputs"]["clip_name"] == (
+        "gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors"
+    )
+    assert ltx_g["31"]["inputs"]["width"] == 704 and ltx_g["31"]["inputs"]["height"] == 1280
+
+    assert graphs.compute_longcat_frame_count(5.0, 3.86) == 101
+    assert graphs.compute_longcat_frame_count(5.0, 0.0) == 125
+    assert graphs.compute_longcat_frame_count(10.0, 12.0) == 201
+    lc_g = _g("1", "7", "8", "10", "11", "12", "14", "16", "20", "21", "22", "31")
+    graphs.configure_longcat_avatar_graph(
+        lc_g, image_filename="two.png", audio_filenames=["a1.wav", "a2.wav"],
+        prompt="dialog", num_frames=101, width=480, height=832,
+        seed=99, prefix="lc", mask_filenames=("ml.png", "mr.png"), blocks_to_swap=16,
+    )
+    assert lc_g["1"]["inputs"]["blocks_to_swap"] == 16
+    assert lc_g["11"]["inputs"]["multi_audio_type"] == "add"
+    assert lc_g["20"]["inputs"]["audio"] == "a2.wav"
+    assert lc_g["21"]["inputs"]["image"] == "ml.png"
+    assert lc_g["22"]["inputs"]["image"] == "mr.png"
+    with pytest.raises(ValueError, match="image source"):
+        graphs.configure_longcat_avatar_graph(
+            _g("1"), image_filename="", audio_filenames=["a.wav"], prompt="x", num_frames=97,
+        )
+    with pytest.raises(ValueError, match="piste audio"):
+        graphs.configure_longcat_avatar_graph(
+            _g("1"), image_filename="i.png", audio_filenames=[], prompt="x", num_frames=97,
+        )

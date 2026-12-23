@@ -25,7 +25,9 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
   const supportsLastFrame = mode === 'video' ? (caps?.supportsLastFrame ?? true) : false;
   const supportsVideoRef = caps?.supportsVideoRef ?? true;
   const maxImageRefs = mode === 'lip_sync' ? Math.max(1, caps?.maxImageRefs ?? 1) : (caps?.maxImageRefs ?? 9);
-  const maxVideoRefs = mode === 'lip_sync' ? Math.max(1, caps?.maxVideoRefs ?? 1) : (caps?.maxVideoRefs ?? 1);
+  const maxVideoRefs = mode === 'lip_sync' ? (caps?.maxVideoRefs ?? 1) : (caps?.maxVideoRefs ?? 1);
+  const maxAudioRefs = mode === 'lip_sync' ? Math.max(1, caps?.maxAudioRefs ?? 1) : 0;
+  const isMultiAudioLipSync = mode === 'lip_sync' && maxAudioRefs >= 2;
 
   const imageRefs = references.imageRefs ?? [];
   const videoRefs = references.videoRefs ?? [];
@@ -44,6 +46,7 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
   const slotSeqRef = useRef<Record<string, number>>({});
   const latestRefsRef = useRef(references);
   latestRefsRef.current = references;
+  const [slotWarning, setSlotWarning] = React.useState<string | null>(null);
 
   const bumpSlotSeq = (slotKey: string): number => {
     const next = (slotSeqRef.current[slotKey] || 0) + 1;
@@ -112,9 +115,25 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
     }
   });
 
+  const setAudioRefAt = (list: string[] | undefined, idx: number, value: string | null): string[] => {
+    const next = [...(list || [])];
+    if (value === null) {
+      if (idx === 0 && next.length > 1) {
+        next[0] = '';
+      } else {
+        next.splice(idx, 1);
+      }
+      return next.every((v) => !v) ? [] : next;
+    }
+    while (next.length <= idx) next.push('');
+    next[idx] = value;
+    return next;
+  };
+
   const handleFileSelect = (
     slotType: 'startFrame' | 'endFrame' | 'upscaleSource' | 'lipSyncImage' | 'lipSyncAudio' | 'ingredient',
-    file: File
+    file: File,
+    audioIdx = 0
   ) => {
     const blobUrl = URL.createObjectURL(file);
     createdUrlsRef.current.add(blobUrl);
@@ -163,8 +182,14 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
         console.warn('Erreur téléversement média source:', e);
       });
     } else if (slotType === 'lipSyncImage') {
-      const seq = bumpSlotSeq('lipSyncImage');
       const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv|avi)$/i.test(file.name);
+      if (isVideo && !supportsVideoRef) {
+        revokeBlobUrl(blobUrl);
+        setSlotWarning('Ce modèle requiert une image fixe (2 personnages ou portrait), pas une vidéo.');
+        return;
+      }
+      setSlotWarning(null);
+      const seq = bumpSlotSeq('lipSyncImage');
       if (isVideo) {
         updateReferences({ ...latestRefsRef.current, videoRefs: [blobUrl], imageRefs: [] });
         apiClient.uploadFile(file).then((res) => {
@@ -185,14 +210,21 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
         }).catch((e) => console.warn('Erreur téléversement lipSyncImage:', e));
       }
     } else if (slotType === 'lipSyncAudio') {
-      const seq = bumpSlotSeq('lipSyncAudio');
-      updateReferences({ ...latestRefsRef.current, audioRefs: [blobUrl] });
+      const slotKey = `lipSyncAudio_${audioIdx}`;
+      const seq = bumpSlotSeq(slotKey);
+      updateReferences({
+        ...latestRefsRef.current,
+        audioRefs: setAudioRefAt(latestRefsRef.current.audioRefs, audioIdx, blobUrl),
+      });
       apiClient.uploadFile(file).then((res) => {
-        if (!isMountedRef.current || slotSeqRef.current.lipSyncAudio !== seq) {
+        if (!isMountedRef.current || slotSeqRef.current[slotKey] !== seq) {
           revokeBlobUrl(blobUrl);
           return;
         }
-        updateReferences({ ...latestRefsRef.current, audioRefs: [res.filePath] });
+        updateReferences({
+          ...latestRefsRef.current,
+          audioRefs: setAudioRefAt(latestRefsRef.current.audioRefs, audioIdx, res.filePath),
+        });
       }).catch((e) => console.warn('Erreur téléversement lipSyncAudio:', e));
     } else if (slotType === 'ingredient') {
       const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv)$/i.test(file.name);
@@ -269,6 +301,12 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
 
   return (
     <div className="w-full flex flex-col gap-2 pt-1 pb-2">
+      {slotWarning && (
+        <div role="alert" className="flex items-center gap-1.5 text-xs text-status-error bg-status-error/10 px-3 py-1 rounded-lg border border-status-error/30">
+          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+          <span>{slotWarning}</span>
+        </div>
+      )}
       {isOverLimit && (
         <div className="flex items-center gap-1.5 text-xs text-status-error bg-status-error/10 px-3 py-1 rounded-lg border border-status-error/30">
           <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
@@ -346,10 +384,10 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
         {mode === 'lip_sync' && (
           <>
             <ReferenceSlot
-              label="Vidéo / Portrait source"
+              label={isMultiAudioLipSync ? 'Image 2 personnages' : 'Vidéo / Portrait source'}
               fileUrl={videoRefs[0] || imageRefs[0] || null}
               mediaType={videoRefs[0] ? 'video' : 'image'}
-              accept="video/*,image/*"
+              accept={isMultiAudioLipSync && !supportsVideoRef ? 'image/*' : 'video/*,image/*'}
               badge={videoRefs[0] ? 'Vidéo' : undefined}
               onFileSelected={(f: File) => handleFileSelect('lipSyncImage', f)}
               onClear={() => {
@@ -357,14 +395,47 @@ export const ConditioningTray: React.FC<ConditioningTrayProps> = ({
                 updateReferences({ ...latestRefsRef.current, videoRefs: [], imageRefs: [] });
               }}
             />
-            <ReferenceSlot
-              label="Voix / Audio vocal" mediaType="audio" fileUrl={references.audioRefs?.[0] || null} accept="audio/*"
-              onFileSelected={(f: File) => handleFileSelect('lipSyncAudio', f)}
-              onClear={() => {
-                bumpSlotSeq('lipSyncAudio');
-                updateReferences({ ...latestRefsRef.current, audioRefs: [] });
-              }}
-            />
+            {isMultiAudioLipSync ? (
+              <>
+                <ReferenceSlot
+                  label="Voix 1 (Gauche)"
+                  mediaType="audio"
+                  fileUrl={references.audioRefs?.[0] || null}
+                  accept="audio/*"
+                  onFileSelected={(f: File) => handleFileSelect('lipSyncAudio', f, 0)}
+                  onClear={() => {
+                    bumpSlotSeq('lipSyncAudio_0');
+                    updateReferences({
+                      ...latestRefsRef.current,
+                      audioRefs: setAudioRefAt(latestRefsRef.current.audioRefs, 0, null),
+                    });
+                  }}
+                />
+                <ReferenceSlot
+                  label="Voix 2 (Droite)"
+                  mediaType="audio"
+                  fileUrl={references.audioRefs?.[1] || null}
+                  accept="audio/*"
+                  onFileSelected={(f: File) => handleFileSelect('lipSyncAudio', f, 1)}
+                  onClear={() => {
+                    bumpSlotSeq('lipSyncAudio_1');
+                    updateReferences({
+                      ...latestRefsRef.current,
+                      audioRefs: setAudioRefAt(latestRefsRef.current.audioRefs, 1, null),
+                    });
+                  }}
+                />
+              </>
+            ) : (
+              <ReferenceSlot
+                label="Voix / Audio vocal" mediaType="audio" fileUrl={references.audioRefs?.[0] || null} accept="audio/*"
+                onFileSelected={(f: File) => handleFileSelect('lipSyncAudio', f, 0)}
+                onClear={() => {
+                  bumpSlotSeq('lipSyncAudio_0');
+                  updateReferences({ ...latestRefsRef.current, audioRefs: [] });
+                }}
+              />
+            )}
           </>
         )}
 

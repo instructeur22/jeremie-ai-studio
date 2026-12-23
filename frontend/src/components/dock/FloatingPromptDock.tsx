@@ -326,7 +326,7 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
       activeMode === 'lip_sync' &&
       Boolean(
         (current.references.videoRefs?.length || current.references.imageRefs?.length) &&
-          current.references.audioRefs?.length
+          current.references.audioRefs?.some(Boolean)
       );
     if (activeMode !== 'upscale' && !hasLipSyncMediaOnly && !current.prompt.trim()) return;
     if (isSubmittingMedia) return;
@@ -410,7 +410,7 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
       current.references.upscaleSource ||
       current.references.imageRefs?.length ||
       current.references.videoRefs?.length ||
-      current.references.audioRefs?.length
+      current.references.audioRefs?.some(Boolean)
   );
 
   if (isMinimized) {
@@ -779,6 +779,11 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
                 model={current.model}
                 models={models}
                 onModelChange={(model) => {
+                  const nextRefs =
+                    model.capabilities?.supportsVideoRef === false &&
+                    (current.references.videoRefs?.length ?? 0) > 0
+                      ? { ...current.references, videoRefs: [] }
+                      : current.references;
                   if (model.type === 'audio' && Array.isArray(model.capabilities?.durations) && model.capabilities.durations.length > 0) {
                     const currentDur = current.parameters.duration;
                     const validDur = model.capabilities.durations.includes(currentDur || '')
@@ -786,11 +791,12 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
                       : model.capabilities.durations[0];
                     updateCurrent({
                       model,
+                      references: nextRefs,
                       parameters: { ...current.parameters, duration: validDur },
                     });
                     return;
                   }
-                  updateCurrent({ model });
+                  updateCurrent({ model, references: nextRefs });
                 }}
                 parameters={current.parameters}
                 onParametersChange={(params) =>
@@ -831,7 +837,7 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
                   !(
                     activeMode === 'lip_sync' &&
                     (current.references.videoRefs?.length || current.references.imageRefs?.length) &&
-                    current.references.audioRefs?.length
+                    current.references.audioRefs?.some(Boolean)
                   )) ||
                 isSubmittingMedia
               }

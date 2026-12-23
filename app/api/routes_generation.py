@@ -242,7 +242,7 @@ async def estimate_workload(
         if "ltx" in mid:
             base_sec = 320.0 if (total_duration_sec >= 10.0 and num_segments == 1) else 180.0
             sec_per_seg = base_sec * video_res_factor
-            vram_gb = 14.2
+            vram_gb = 14.6 if "heretic" in mid else 14.2
         elif "minimax" in mid:
             base_sec = 360.0 if total_duration_sec >= 10.0 or num_segments > 1 else 210.0
             sec_per_seg = base_sec * video_res_factor
@@ -275,7 +275,11 @@ async def estimate_workload(
         # Calibré terrain 2026-12-19 : pic 12 392 MiB mesuré sur 30 s (acestep-1.5).
         vram_gb = 12.1
     elif mtype in {"lip_sync", "lipsync"}:
-        if "s2v" in mid or "wan" in mid:
+        if "longcat" in mid:
+            # Mesuré 2026-12-23 (RTX 5000 Ada) : 499 s (3.88 s, bs=30, 10.8 Go VRAM).
+            estimated_seconds_gpu = 500 * batch
+            vram_gb = 10.8
+        elif "s2v" in mid or "wan" in mid:
             # Pré-v5 (LoRA=1.0, 4 steps) : 120-163 s ;
             # v5 (LoRA=0.75, 8 steps) : 6 plans en 29m10s (~292 s/plan).
             estimated_seconds_gpu = 290 * batch

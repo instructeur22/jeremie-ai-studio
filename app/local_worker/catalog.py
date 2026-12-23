@@ -64,19 +64,29 @@ def _model_spec(
     supports_first_frame: bool = True,
     supports_last_frame: bool = True,
     fps: list[str] | None = None,
+    max_audio_refs: int | None = None,
+    supports_video_ref: bool | None = None,
 ) -> dict[str, Any]:
     """Construit la spécification et les capacités déclaratives d'un modèle."""
+    is_ls = mtype in ("lipsync", "lip_sync")
+    resolved_audio_refs = (
+        max_audio_refs if max_audio_refs is not None else (1 if is_ls else 0)
+    )
+    resolved_video_support = (
+        supports_video_ref if supports_video_ref is not None else is_ls
+    )
     capabilities: dict[str, Any] = {
         "aspectRatios": ratios,
         "resolutions": res,
         "durations": dur,
         "supportsNegativePrompt": neg,
         "supportsSeed": seed,
-        "supportsImageRef": True if mtype in ("lipsync", "lip_sync") else img_ref,
-        "maxImageRefs": 1 if mtype in ("lipsync", "lip_sync") else max_refs,
-        "supportsVideoRef": mtype in ("lipsync", "lip_sync"),
-        "maxVideoRefs": 1 if mtype in ("lipsync", "lip_sync") else 0,
-        "supportsAudio": mtype in ("lipsync", "lip_sync"),
+        "supportsImageRef": True if is_ls else img_ref,
+        "maxImageRefs": 1 if is_ls else max_refs,
+        "supportsVideoRef": resolved_video_support,
+        "maxVideoRefs": 1 if resolved_video_support else 0,
+        "supportsAudio": is_ls,
+        "maxAudioRefs": resolved_audio_refs,
         "supportsFirstFrame": supports_first_frame
         if mtype in ("video", "lipsync", "lip_sync")
         else False,
@@ -277,6 +287,43 @@ def _is_ltx25_ready() -> bool:
     )
 
 
+def _is_ltx25_heretic_ready() -> bool:
+    """Vérifie la présence de LTX-2.5 22B + encodeur texte Gemma4-12B Heretic ConvRot INT8."""
+    comfy_dir = _current_comfyui_dir()
+    m = comfy_dir / "models"
+    return (
+        (comfy_dir / "_setup/LTX25_T2V_api.json").is_file()
+        and (
+            (comfy_dir / "_setup/LTX25_I2V_Heretic_api.json").is_file()
+            or (comfy_dir / "_setup/LTX25_I2V_api.json").is_file()
+        )
+        and (m / "diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").is_file()
+        and (
+            m / "text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors"
+        ).is_file()
+        and (m / "vae/ltx-2.5-video-vae-bf16.safetensors").is_file()
+        and (m / "vae/ltx-2.5-audio-vae-bf16.safetensors").is_file()
+        and (
+            m / "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
+        ).is_file()
+    )
+
+
+def _is_longcat_avatar_ready() -> bool:
+    """Vérifie la présence de LongCat-Avatar-1.5 GGUF + DMD LoRA + Whisper-large-v3."""
+    comfy_dir = _current_comfyui_dir()
+    m = comfy_dir / "models"
+    return (
+        (comfy_dir / "_setup/LongCatAvatar15_Multi_api.json").is_file()
+        and (comfy_dir / "_setup/LongCatAvatar15_Single_api.json").is_file()
+        and (m / "diffusion_models/LongCat-Avatar-15_comfy-Q4_K_M.gguf").is_file()
+        and (m / "loras/longcat-avatar-1.5-dmd_lora_comfy.safetensors").is_file()
+        and (m / "audio_encoders/whisper-large-v3.safetensors").is_file()
+        and (m / "text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors").is_file()
+        and (m / "vae/wan_2.1_vae.safetensors").is_file()
+    )
+
+
 def _is_flashvsr_ready() -> bool:
     """Vérifie la présence des poids FlashVSR 1.1 et du workflow associé."""
     comfy_dir = _current_comfyui_dir()
@@ -363,6 +410,29 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 badge="Local",
                 description=(
                     "LTX-2.5 22B GGUF Q4_K_XL + Gemma4-12B (vidéo & audio natifs + RIFE 48fps)"
+                ),
+                fps=["Same as source", "24fps", "48fps", "60fps"],
+            )
+        )
+
+    # 1a. Vidéo : LTX-2.5 22B Heretic (encodeur texte Gemma4-12B abliterated ConvRot INT8)
+    if _is_ltx25_heretic_ready():
+        local_models.append(
+            _model_spec(
+                "ltx-2.5-heretic",
+                "LTX-2.5 22B Heretic",
+                "video",
+                ["16:9", "9:16", "1:1", "4:3", "3:4"],
+                ["720p", "1080p"],
+                ["5s", "10s", "auto"],
+                neg=True,
+                seed=True,
+                img_ref=True,
+                max_refs=2,
+                badge="Local",
+                description=(
+                    "LTX-2.5 22B + Gemma4-12B Heretic INT8 ConvRot "
+                    "(fidélité dramatique accrue, vidéo & audio natifs)"
                 ),
                 fps=["Same as source", "24fps", "48fps", "60fps"],
             )
@@ -662,6 +732,28 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 max_refs=1,
                 badge="Local",
                 description="Synchronisation labiale ByteDance LatentSync v1.6 (RTX 5000 Ada)",
+            )
+        )
+
+    if _is_longcat_avatar_ready():
+        local_models.append(
+            _model_spec(
+                "longcat-avatar-1.5",
+                "LongCat-Avatar 1.5 (2 Orateurs)",
+                "lipsync",
+                ["9:16", "16:9", "1:1"],
+                ["720p"],
+                ["5s", "8s"],
+                img_ref=True,
+                max_refs=1,
+                badge="Local",
+                description=(
+                    "Dialogue 1 ou 2 personnages dans un seul plan "
+                    "(Whisper-large-v3 FR, masques gauche/droite automatiques)"
+                ),
+                supports_last_frame=False,
+                max_audio_refs=2,
+                supports_video_ref=False,
             )
         )
 

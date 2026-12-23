@@ -167,7 +167,7 @@ export interface HealthResponse {
 
 export interface ModelCapabilities {
   supportsImageRef?: boolean; maxImageRefs?: number; supportsVideoRef?: boolean; maxVideoRefs?: number;
-  supportsAudioRef?: boolean; supportsFirstFrame?: boolean; supportsLastFrame?: boolean;
+  supportsAudioRef?: boolean; maxAudioRefs?: number; supportsFirstFrame?: boolean; supportsLastFrame?: boolean;
   aspectRatios?: string[]; resolutions?: string[];
   durations?: string[] | { min: number; max: number; type: 'range' | 'discrete' };
   fps?: string[]; supportsAudio?: boolean; supportsEnhance?: boolean;

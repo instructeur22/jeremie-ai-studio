@@ -70,9 +70,10 @@ def resolve_media_ref(
         return gen_path
     if uploads_dir and "/api/uploads/" in candidate:
         fn = candidate.split("/api/uploads/")[1].split("?")[0]
-        up_p = uploads_dir / fn
-        if up_p.is_file():
-            return str(up_p.resolve())
+        base_dir = uploads_dir.resolve()
+        up_p = (base_dir / fn).resolve()
+        if up_p.is_relative_to(base_dir) and up_p.is_file():
+            return str(up_p)
     return candidate
 
 

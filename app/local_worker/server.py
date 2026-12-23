@@ -334,6 +334,8 @@ def create_worker_app(
                     "infinitetalk",
                     "wan2.2-s2v",
                     "wan-2.2-s2v",
+                    "longcat-avatar-1.5",
+                    "longcat-avatar",
                 }
 
                 if is_upscale:

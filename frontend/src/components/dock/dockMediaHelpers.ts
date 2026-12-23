@@ -192,7 +192,14 @@ export async function resolveAllBlobReferences(refs: GenerationReferences): Prom
     next.videoRefs = (await Promise.all(next.videoRefs.map(resolveBlobToUploaded))).filter(Boolean) as string[];
   }
   if (next.audioRefs?.length) {
-    next.audioRefs = (await Promise.all(next.audioRefs.map(resolveBlobToUploaded))).filter(Boolean) as string[];
+    const resolvedAudio = await Promise.all(
+      next.audioRefs.map((u) => (u ? resolveBlobToUploaded(u) : Promise.resolve('')))
+    );
+    const positional = resolvedAudio.map((u) => (typeof u === 'string' ? u : ''));
+    while (positional.length > 0 && !positional[positional.length - 1]) {
+      positional.pop();
+    }
+    next.audioRefs = positional;
   }
   return next;
 }
