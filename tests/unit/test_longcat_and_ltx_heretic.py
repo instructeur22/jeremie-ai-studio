@@ -457,3 +457,36 @@ async def test_estimate_workload_new_models(tmp_path: Path) -> None:
     )
     assert est_lc["estimatedSecondsGpu"] == 500
     assert est_lc["estimatedVramGb"] == 10.8
+
+
+def test_resolve_ordered_voice_ids_edge_cases() -> None:
+    from app.services.task_orchestrator import _resolve_ordered_voice_ids
+
+    chars = {
+        "c_alice": {"id": "c_alice", "triggerToken": "@Alice", "name": "Alice"},
+        "c_bob": {"id": "c_bob", "triggerToken": "@Bob", "name": "Bob"},
+        "c_blank": {"id": "c_blank", "triggerToken": "@Ghost", "name": "   "},
+    }
+    # Swapped intro vs speaking order + 1-char quote ignored
+    res = _resolve_ordered_voice_ids(
+        '@Alice and @Bob sit. "?" @Bob says "Hello there" @Alice says "Hi back"',
+        ["c_alice", "c_bob", "c_blank"],
+        chars,
+    )
+    assert res == ["c_bob", "c_alice"]
+
+    # Quote appearing before any @mention keeps positional slot ""
+    res_leading = _resolve_ordered_voice_ids(
+        '"Opening line" then @Bob replies "Second line"',
+        ["c_alice", "c_bob"],
+        chars,
+    )
+    assert res_leading == ["", "c_bob"]
+
+    # Blank character name never matches stray '@' token
+    res_blank = _resolve_ordered_voice_ids(
+        '@stray says "First" then @Alice says "Second"',
+        ["c_blank", "c_alice"],
+        chars,
+    )
+    assert res_blank == ["", "c_alice"]

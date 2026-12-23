@@ -88,6 +88,50 @@ class GenerationCreateRequest(BaseModel):
     loras: list[dict[str, Any]] = Field(default_factory=list)
 
 
+def _resolve_ordered_voice_ids(
+    prompt_src: str,
+    matched_char_ids: list[str],
+    char_by_id: dict[str, dict[str, Any]],
+) -> list[str]:
+    """Associe chaque réplique (>= 2 car.) à la dernière mention @Perso qui la précède."""
+    from app.services.audio_weaver import DIALOGUE_RE
+
+    def _mention_positions(cid: str) -> list[int]:
+        ch = char_by_id.get(cid)
+        if not ch:
+            return []
+        tokens: list[str] = []
+        trig = str(ch.get("triggerToken") or "").strip()
+        if trig:
+            tokens.append(trig)
+        nm = str(ch.get("name") or "").strip()
+        if nm:
+            tokens.append(f"@{nm}")
+        pos_list: list[int] = []
+        for t_clean in tokens:
+            pat = rf"(?<!\w){re.escape(t_clean)}(?!\w)"
+            for m in re.finditer(pat, prompt_src, re.I):
+                pos_list.append(m.start())
+        return pos_list
+
+    all_mentions: list[tuple[int, str]] = [
+        (pos, cid) for cid in matched_char_ids for pos in _mention_positions(cid)
+    ]
+    ordered: list[str] = []
+    for q_match in DIALOGUE_RE.finditer(prompt_src):
+        q_text = (q_match.group("quote_en") or q_match.group("quote_fr") or "").strip()
+        if len(q_text) < 2:
+            continue
+        preceding = [m for m in all_mentions if m[0] < q_match.start()]
+        ordered.append(max(preceding, key=lambda x: x[0])[1] if preceding else "")
+    if any(ordered):
+        return ordered
+    return sorted(
+        matched_char_ids,
+        key=lambda cid: min(_mention_positions(cid) or [len(prompt_src)]),
+    )
+
+
 class TaskOrchestrator:
     """Service d'orchestration asynchrone des générations et diffusion SSE."""
 
@@ -219,8 +263,6 @@ class TaskOrchestrator:
             if char_seed and (params.seed is None or params.seed <= 0):
                 params.seed = char_seed
             if matched_char_ids:
-                from app.services.audio_weaver import DIALOGUE_RE
-
                 voice_uploads_dir = (
                     self._json_store.data_dir / "uploads"
                     if self._json_store.data_dir != DATA_DIR
@@ -228,45 +270,16 @@ class TaskOrchestrator:
                 )
                 prompt_src = cleaned_prompt or req.prompt
                 char_by_id = {str(c.get("id")): c for c in chars_raw if c.get("id")}
-
-                def _mention_positions(cid: str) -> list[int]:
-                    ch = char_by_id.get(cid)
-                    if not ch:
-                        return []
-                    tokens: list[str] = []
-                    trig = str(ch.get("triggerToken") or "").strip()
-                    if trig:
-                        tokens.append(trig)
-                    nm = str(ch.get("name") or "").strip()
-                    if nm:
-                        tokens.append(f"@{nm}")
-                    pos_list: list[int] = []
-                    for t_clean in tokens:
-                        pat = rf"(?<!\w){re.escape(t_clean)}(?!\w)"
-                        for m in re.finditer(pat, prompt_src, re.I):
-                            pos_list.append(m.start())
-                    return pos_list
-
-                all_mentions: list[tuple[int, str]] = [
-                    (pos, cid)
-                    for cid in matched_char_ids
-                    for pos in _mention_positions(cid)
-                ]
-                ordered_voice_ids: list[str] = []
-                for q_match in DIALOGUE_RE.finditer(prompt_src):
-                    preceding = [m for m in all_mentions if m[0] < q_match.start()]
-                    if preceding:
-                        ordered_voice_ids.append(max(preceding, key=lambda x: x[0])[1])
-                if not ordered_voice_ids:
-                    ordered_voice_ids = sorted(
-                        matched_char_ids,
-                        key=lambda cid: min(_mention_positions(cid) or [len(prompt_src)]),
-                    )
+                ordered_voice_ids = _resolve_ordered_voice_ids(
+                    prompt_src, matched_char_ids, char_by_id
+                )
                 multi_styles: list[str] = []
                 multi_samples: list[str] = []
                 for cid in ordered_voice_ids[:2]:
-                    ch = char_by_id.get(cid)
+                    ch = char_by_id.get(cid) if cid else None
                     if not ch:
+                        multi_styles.append("")
+                        multi_samples.append("")
                         continue
                     multi_styles.append(str(ch["voiceStyle"]) if ch.get("voiceStyle") else "")
                     resolved_sample = ""
@@ -281,11 +294,15 @@ class TaskOrchestrator:
                             resolved_sample = resolved_voice
                     multi_samples.append(resolved_sample)
                 if multi_styles:
-                    if not params.characterVoiceStyle and multi_styles[0]:
-                        params.characterVoiceStyle = multi_styles[0]
-                    if not params.characterVoiceSamplePath and multi_samples[0]:
-                        params.characterVoiceSamplePath = multi_samples[0]
-                    if len(multi_styles) >= 2 and not params.characterVoiceStyles:
+                    first_style = next((s for s in multi_styles if s), "")
+                    first_sample = next((s for s in multi_samples if s), "")
+                    if not params.characterVoiceStyle and first_style:
+                        params.characterVoiceStyle = first_style
+                    if not params.characterVoiceSamplePath and first_sample:
+                        params.characterVoiceSamplePath = first_sample
+                    if len(multi_styles) >= 2 and any(multi_styles) and (
+                        not params.characterVoiceStyles
+                    ):
                         params.characterVoiceStyles = multi_styles
                         if any(multi_samples):
                             params.characterVoiceSamplePaths = multi_samples
@@ -769,6 +786,8 @@ class TaskOrchestrator:
             overall_timeout = segment_timeout * max(1, total_segs_planned)
             if gen.mediaType == "upscale" and segment_timeout >= 30.0:
                 overall_timeout = max(overall_timeout, 5400.0)
+            elif "longcat" in (gen.modelId or "").lower() and segment_timeout >= 30.0:
+                overall_timeout = max(overall_timeout, 2500.0)
 
             while True:
                 if cancel_evt.is_set():
