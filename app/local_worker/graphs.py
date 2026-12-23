@@ -528,8 +528,16 @@ def configure_ltx25_graph(
     image_filename: str | None = None,
     negative_prompt: str | None = None,
     silent_lips: bool = False,
+    text_encoder_name: str | None = None,
 ) -> None:
     """Configure `LTX25_T2V_api.json` ou `LTX25_I2V_api.json` (vidéo + audio + upscaler x2)."""
+    if text_encoder_name:
+        te_node = graph.get("2")
+        if not isinstance(te_node, dict) or not isinstance(te_node.get("inputs"), dict):
+            raise ValueError(
+                "Le nœud encodeur texte '2' est introuvable dans le graphe LTX-2.5."
+            )
+        te_node["inputs"]["clip_name"] = text_encoder_name
     full_w, full_h = _LTX25_DIMS.get(ratio, (1280, 704))
     half_w, half_h = full_w // 2, full_h // 2
     frames = compute_ltx25_segment_frames(duration_sec)
@@ -591,6 +599,76 @@ def configure_flashvsr_graph(
             node = graph.get(node_id)
             if isinstance(node, dict) and isinstance(node.get("inputs"), dict):
                 node["inputs"].pop("audio", None)
+
+
+def compute_longcat_frame_count(
+    duration_sec: float,
+    vocal_duration_sec: float = 0.0,
+    *,
+    fps: float = 25.0,
+    max_frames: int = 201,
+) -> int:
+    """Calcule le nombre de frames LongCat-Avatar-1.5 (4k + 1) à 25 fps."""
+    safe_fps = float(fps) if math.isfinite(fps) and fps > 0 else 25.0
+    max_grid = ((max(1, int(max_frames)) - 1) // 4) * 4 + 1
+    min_grid = min(49, max_grid)
+    base_dur = _sanitize_wan_duration(duration_sec, default=5.0)
+    if math.isfinite(vocal_duration_sec) and vocal_duration_sec > 0:
+        # Fit tightly to actual speech (+0.15s tail) when voices are provided.
+        effective_sec = max(1.0, min(max_grid / safe_fps, vocal_duration_sec + 0.15))
+    else:
+        effective_sec = min(max_grid / safe_fps, base_dur)
+    raw_frames = math.ceil(effective_sec * safe_fps)
+    return ((max(min_grid, raw_frames) - 1 + 3) // 4) * 4 + 1
+
+
+def configure_longcat_avatar_graph(
+    graph: dict[str, Any],
+    *,
+    image_filename: str,
+    audio_filenames: list[str],
+    prompt: str,
+    num_frames: int,
+    width: int = 480,
+    height: int = 832,
+    seed: int = 424242,
+    prefix: str = "longcat15",
+    mask_filenames: tuple[str, str] | None = None,
+    blocks_to_swap: int = 30,
+) -> None:
+    """Configure `LongCatAvatar15_Single_api.json` ou `LongCatAvatar15_Multi_api.json`."""
+    if not image_filename:
+        raise ValueError("LongCat-Avatar-1.5 requiert une image source.")
+    if not audio_filenames:
+        raise ValueError("LongCat-Avatar-1.5 requiert au moins une piste audio.")
+
+    if len(audio_filenames) >= 2 and mask_filenames is None:
+        raise ValueError(
+            "LongCat-Avatar-1.5 multi-orateur requiert deux masques gauche/droite."
+        )
+    is_multi = len(audio_filenames) >= 2 and mask_filenames is not None
+    clean_prompt = sanitize_diffusion_prompt(prompt) or (
+        "Two characters conversing naturally with crisp lip synchronization."
+        if is_multi
+        else "A character speaking naturally with crisp lip synchronization."
+    )
+    _set_node_input(graph, "1", "blocks_to_swap", max(0, min(36, int(blocks_to_swap))))
+    _set_node_input(graph, "7", "image", image_filename)
+    _set_node_input(graph, "8", "width", int(width))
+    _set_node_input(graph, "8", "height", int(height))
+    _set_node_input(graph, "10", "audio", audio_filenames[0])
+    _set_node_input(graph, "11", "num_frames", int(num_frames))
+    _set_node_input(graph, "11", "fps", 25.0)
+    _set_node_input(graph, "11", "multi_audio_type", "add" if is_multi else "para")
+    _set_node_input(graph, "12", "num_frames", int(num_frames))
+    _set_node_input(graph, "14", "seed", int(seed))
+    _set_node_input(graph, "16", "filename_prefix", prefix)
+    _set_node_input(graph, "31", "text", clean_prompt)
+
+    if is_multi and mask_filenames is not None:
+        _set_node_input(graph, "20", "audio", audio_filenames[1])
+        _set_node_input(graph, "21", "image", mask_filenames[0])
+        _set_node_input(graph, "22", "image", mask_filenames[1])
 
 
 def configure_acestep_graph(

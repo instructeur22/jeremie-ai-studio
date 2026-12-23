@@ -197,11 +197,18 @@ def test_discover_local_models_full_populated_tree(
 
     rel_files = [
         "_setup/LTX25_T2V_api.json",
+        "_setup/LTX25_I2V_Heretic_api.json",
         "models/diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
         "models/text_encoders/gemma4_12b_ltx25-int8.safetensors",
+        "models/text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors",
         "models/vae/ltx-2.5-video-vae-bf16.safetensors",
         "models/vae/ltx-2.5-audio-vae-bf16.safetensors",
         "models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
+        "_setup/LongCatAvatar15_Multi_api.json",
+        "_setup/LongCatAvatar15_Single_api.json",
+        "models/diffusion_models/LongCat-Avatar-15_comfy-Q4_K_M.gguf",
+        "models/loras/longcat-avatar-1.5-dmd_lora_comfy.safetensors",
+        "models/audio_encoders/whisper-large-v3.safetensors",
         "_setup/MiniMax_H3_T2V_Heretic_api.json",
         "models/vae/minimax_h3_video_vae_int8_convrot.safetensors",
         "models/vae/minimax_h3_audio_vae_fp32.safetensors",
@@ -261,9 +268,12 @@ def test_discover_local_models_full_populated_tree(
         / "Qwen3.8-27B-TurboFCFusion-735-882-Here-Uncen-NEO-CODER-MAX-IQ3_M.gguf"
     )
 
-    found_ids = {m["id"] for m in catalog._discover_local_models()}
+    discovered = catalog._discover_local_models()
+    found_ids = {m["id"] for m in discovered}
     expected_ids = {
         "ltx-2.5",
+        "ltx-2.5-heretic",
+        "longcat-avatar-1.5",
         "minimax-h3",
         "wan-2.2-i2v",
         "z-image-turbo",
@@ -284,3 +294,7 @@ def test_discover_local_models_full_populated_tree(
         "acestep-1.5",
     }
     assert expected_ids.issubset(found_ids)
+    lc_spec = next(m for m in discovered if m["id"] == "longcat-avatar-1.5")
+    assert lc_spec["capabilities"]["maxAudioRefs"] == 2
+    assert lc_spec["capabilities"]["maxVideoRefs"] == 0
+    assert lc_spec["capabilities"]["supportsVideoRef"] is False

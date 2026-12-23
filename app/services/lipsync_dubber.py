@@ -887,11 +887,16 @@ async def render_portrait_lipsync_video(
     require_neural: bool = False,
     prefer_infinitetalk: bool = False,
     prefer_wan_s2v: bool = False,
+    prefer_longcat_avatar: bool = False,
+    audio_sources: list[Path | None] | None = None,
     voice_style_override: str | None = None,
     voice_sample_path: Path | None = None,
+    voice_style_overrides: list[str] | None = None,
+    voice_sample_paths: list[Path | None] | None = None,
     cancel_event: asyncio.Event | None = None,
+    on_progress: Any = None,
 ) -> dict[str, Any]:
-    """Anime un portrait fixe (Wan 2.2 S2V, LatentSync 1.6 ou InfiniteTalk)."""
+    """Anime un portrait fixe (LongCat-Avatar 1.5, Wan 2.2 S2V, LatentSync 1.6 ou InfiniteTalk)."""
     if not await asyncio.to_thread(source_image.is_file):
         raise FileNotFoundError(f"Portrait source introuvable pour Lip Sync : {source_image}")
 
@@ -901,6 +906,74 @@ async def render_portrait_lipsync_video(
 
     with tempfile.TemporaryDirectory(prefix="lipsync_portrait_") as tmp_str:
         tmp_dir = Path(tmp_str)
+        if prefer_longcat_avatar:
+            from app.services.longcat_avatar import (
+                is_longcat_ready_and_reachable,
+                prepare_longcat_vocals,
+                try_comfyui_longcat_avatar,
+            )
+
+            lc_dialogues = extract_lipsync_dialogues(prompt_text, talking_style=talking_style)
+            raw_sources: list[Path | None] = (
+                audio_sources
+                if audio_sources
+                else ([audio_source] if audio_source is not None else [])
+            )
+            valid_diag_count = len([d for d in lc_dialogues if (d.get("text") or "").strip()][:2])
+            est_multi = (
+                len([s for s in raw_sources[:2] if s is not None]) >= 2
+                or (not any(raw_sources[:2]) and valid_diag_count >= 2)
+            )
+            if require_neural and not await is_longcat_ready_and_reachable(is_multi=est_multi):
+                raise RuntimeError(
+                    "LongCat-Avatar-1.5 indisponible (poids manquants ou ComfyUI injoignable)."
+                )
+            resolved_styles = (
+                voice_style_overrides
+                if (voice_style_overrides and any(s.strip() for s in voice_style_overrides if s))
+                else ([voice_style_override] if voice_style_override else None)
+            )
+            resolved_samples = (
+                voice_sample_paths
+                if (voice_sample_paths and any(p is not None for p in voice_sample_paths))
+                else ([voice_sample_path] if voice_sample_path else None)
+            )
+            lc_vocals, lc_origin = await prepare_longcat_vocals(
+                tmp_dir=tmp_dir,
+                prompt_text=prompt_text,
+                audio_sources=raw_sources,
+                dialogues=lc_dialogues,
+                duration_sec=dur,
+                require_neural=require_neural,
+                voice_styles=resolved_styles,
+                voice_sample_paths=resolved_samples,
+                trim_fn=_trim_vocal_to_video_duration,
+                cancel_event=cancel_event,
+            )
+            lc_ok = await try_comfyui_longcat_avatar(
+                source_image=source_image,
+                vocal_paths=lc_vocals,
+                output_video=output_video,
+                prompt_text=prompt_text,
+                duration_sec=dur,
+                cancel_event=cancel_event,
+                on_progress=on_progress,
+            )
+            if lc_ok:
+                out_dur = await probe_video_duration(output_video, default_sec=dur)
+                return {
+                    "dubbed": True,
+                    "engine": "longcat-avatar-1.5",
+                    "audioSource": lc_origin,
+                    "speakersCount": len(lc_vocals),
+                    "durationSec": out_dur,
+                    "dialoguesCount": len(lc_dialogues),
+                }
+            if require_neural:
+                raise RuntimeError(
+                    "LongCat-Avatar-1.5 indisponible ou échoué sur ComfyUI local."
+                )
+
         vocal_path, audio_origin, dialogues = await _prepare_vocal_track(
             tmp_dir=tmp_dir,
             prompt_text=prompt_text,

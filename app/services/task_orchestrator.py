@@ -219,27 +219,76 @@ class TaskOrchestrator:
             if char_seed and (params.seed is None or params.seed <= 0):
                 params.seed = char_seed
             if matched_char_ids:
-                lead_char = next(
-                    (c for c in chars_raw if c.get("id") == matched_char_ids[0]),
-                    None,
+                from app.services.audio_weaver import DIALOGUE_RE
+
+                voice_uploads_dir = (
+                    self._json_store.data_dir / "uploads"
+                    if self._json_store.data_dir != DATA_DIR
+                    else UPLOADS_DIR
                 )
-                if lead_char:
-                    if not params.characterVoiceStyle and lead_char.get("voiceStyle"):
-                        params.characterVoiceStyle = str(lead_char["voiceStyle"])
-                    if not params.characterVoiceSamplePath and lead_char.get("voiceSamplePath"):
-                        voice_uploads_dir = (
-                            self._json_store.data_dir / "uploads"
-                            if self._json_store.data_dir != DATA_DIR
-                            else UPLOADS_DIR
-                        )
+                prompt_src = cleaned_prompt or req.prompt
+                char_by_id = {str(c.get("id")): c for c in chars_raw if c.get("id")}
+
+                def _mention_positions(cid: str) -> list[int]:
+                    ch = char_by_id.get(cid)
+                    if not ch:
+                        return []
+                    tokens: list[str] = []
+                    trig = str(ch.get("triggerToken") or "").strip()
+                    if trig:
+                        tokens.append(trig)
+                    nm = str(ch.get("name") or "").strip()
+                    if nm:
+                        tokens.append(f"@{nm}")
+                    pos_list: list[int] = []
+                    for t_clean in tokens:
+                        pat = rf"(?<!\w){re.escape(t_clean)}(?!\w)"
+                        for m in re.finditer(pat, prompt_src, re.I):
+                            pos_list.append(m.start())
+                    return pos_list
+
+                all_mentions: list[tuple[int, str]] = [
+                    (pos, cid)
+                    for cid in matched_char_ids
+                    for pos in _mention_positions(cid)
+                ]
+                ordered_voice_ids: list[str] = []
+                for q_match in DIALOGUE_RE.finditer(prompt_src):
+                    preceding = [m for m in all_mentions if m[0] < q_match.start()]
+                    if preceding:
+                        ordered_voice_ids.append(max(preceding, key=lambda x: x[0])[1])
+                if not ordered_voice_ids:
+                    ordered_voice_ids = sorted(
+                        matched_char_ids,
+                        key=lambda cid: min(_mention_positions(cid) or [len(prompt_src)]),
+                    )
+                multi_styles: list[str] = []
+                multi_samples: list[str] = []
+                for cid in ordered_voice_ids[:2]:
+                    ch = char_by_id.get(cid)
+                    if not ch:
+                        continue
+                    multi_styles.append(str(ch["voiceStyle"]) if ch.get("voiceStyle") else "")
+                    resolved_sample = ""
+                    if ch.get("voiceSamplePath"):
                         resolved_voice = await asyncio.to_thread(
                             resolve_media_ref,
-                            str(lead_char["voiceSamplePath"]),
+                            str(ch["voiceSamplePath"]),
                             all_gens_for_ref,
                             voice_uploads_dir,
                         )
                         if resolved_voice:
-                            params.characterVoiceSamplePath = resolved_voice
+                            resolved_sample = resolved_voice
+                    multi_samples.append(resolved_sample)
+                if multi_styles:
+                    if not params.characterVoiceStyle and multi_styles[0]:
+                        params.characterVoiceStyle = multi_styles[0]
+                    if not params.characterVoiceSamplePath and multi_samples[0]:
+                        params.characterVoiceSamplePath = multi_samples[0]
+                    if len(multi_styles) >= 2 and not params.characterVoiceStyles:
+                        params.characterVoiceStyles = multi_styles
+                        if any(multi_samples):
+                            params.characterVoiceSamplePaths = multi_samples
 
             merged_user_img_refs = list(req.references.imageRefs or [])
             for ing_img in ingredient_imgs:
@@ -389,13 +438,17 @@ class TaskOrchestrator:
             for ing_vid in ingredient_vids:
                 if ing_vid not in refs.videoRefs:
                     refs.videoRefs.append(ing_vid)
-            refs.audioRefs = await asyncio.to_thread(
+            resolved_audio_slots = await asyncio.to_thread(
                 lambda: [
                     resolve_media_ref(r, all_gens_for_ref, UPLOADS_DIR)
+                    if (isinstance(r, str) and r.strip())
+                    else ""
                     for r in (refs.audioRefs or [])
-                    if r
                 ]
             )
+            while resolved_audio_slots and not resolved_audio_slots[-1]:
+                resolved_audio_slots.pop()
+            refs.audioRefs = resolved_audio_slots
             # Chaînage inter-plans : startFrame = id/URL du plan précédent -> chemin disque.
             # Le worker en extrait la dernière image pour conditionner le plan suivant (I2V).
             if refs.startFrame:
