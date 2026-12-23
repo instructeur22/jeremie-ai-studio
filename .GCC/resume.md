@@ -1,8 +1,8 @@
 # Session Handoff
 
 ## 🎯 Functional Outcome & Task Reality
-- **Requested Task**: Télécharger, configurer, benchmarker sur GPU local (`RTX 5000 Ada 16 Go`) puis intégrer **`LTX-2.5 22B Heretic`** (`ltx-2.5-heretic`) et **`LongCat-Avatar-1.5` (2 orateurs)** (`longcat-avatar-1.5`) dans Jeremie AI Studio ; nettoyer les 2 fichiers téléchargés inutilisés (`~2.9 Go`) ; tester `blocks_to_swap=16` ; livrer et fusionner la PR #73.
-- **Functional Status**: SUCCESS (PR #73 fusionnée sur `main` = `35600b7`, services live `4/4 active`, `10` modèles exposés).
+- **Requested Task**: Télécharger, configurer, benchmarker sur GPU local (`RTX 5000 Ada 16 Go`) puis intégrer **`LTX-2.5 22B Heretic`** (`ltx-2.5-heretic`) et **`LongCat-Avatar-1.5` (2 orateurs)** (`longcat-avatar-1.5`) dans Jeremie AI Studio ; nettoyer les 2 fichiers téléchargés inutilisés (`~2.9 Go`) ; tester `blocks_to_swap=16` ; livrer et fusionner les PRs #73 puis #74 (sync `.GCC/` + guide modèles).
+- **Functional Status**: SUCCESS (`main` = `0b53c83`, PRs #73 et #74 fusionnées, services live `4/4 active`, `10` modèles exposés). État runtime revérifié le 2026-12-23 : `27` générations, `3` projets, `17` personnages.
 - **Behavioral Proof**:
   - **Benchmarks GPU réels (2026-12-23, `RTX 5000 Ada 15 352 MiB`)** :
     - `LongCat-Avatar-1.5` 2 orateurs FR (`480×832 @ 25 fps`, `3.88s`, `97` f, `8 steps`) :
@@ -14,7 +14,7 @@
   - **Catalogue live vérifié (`GET /api/models`)** : `10` modèles (`ltx-2.5`, `ltx-2.5-heretic`, `flux-2-klein-9b`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `longcat-avatar-1.5`, `wan2.2-s2v`, `acestep-1.5`).
   - **Estimations GPU vérifiées (`POST /api/generate/estimate`)** : `ltx-2.5-heretic` → `180s / 14.6 Go`, `longcat-avatar-1.5` → `500s / 10.8 Go`.
   - **Nettoyage disque vérifié** : suppression de `longcat-avatar-1.5-dmd_lora.safetensors` (`2.4G`) et `LongCat-Video-Avatar-vae.safetensors` (`485M`) ; `/home/instructeur/ComfyUI/models/` = **`123G`**, espace libre `/` = **`758G`**.
-  - **État données runtime (2026-12-23)** : `3` projets (`proj_d149a07e` *premiere série*, `proj_c973ed08` *La Couronne d'Ananas*, `proj_aa15823a` *La Clinique de Rodrigo*), `17` personnages dans `data/characters.json`, `67` générations dans `data/generations.json`.
+  - **État données runtime (2026-12-23, revérifié)** : `3` projets (`proj_d149a07e` *premiere série*, `proj_c973ed08` *La Couronne d'Ananas*, `proj_aa15823a` *La Clinique de Rodrigo*), `17` personnages (`data/characters.json`), **`27` générations** (`data/generations.json`). Masters enregistrés : `episode01_v6_master` (`gen_d86eab82e4`), `episode02_v4_master`, `episode03_v3_master`, `episode04_v1_master`, `s2_episode01_v2` → `s2_episode04_v1`, `s3_episode01_v1_master` (`gen_14949b230b`).
 
 ## ⚡ Technical Diffs / Atomic Modifications
 - **PR #73 (`feat/ltx-heretic-and-longcat-multi`, fusionnée `35600b7`)** : `19 files changed, 1739 insertions(+), 61 deletions(-)` (commits `b5734b8`, `d78a503`, `6a28e17`).
@@ -25,7 +25,7 @@
   - Poids ajoutés : `text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors` (`14.32 GiB`), `diffusion_models/LongCat-Avatar-15_comfy-Q4_K_M.gguf` (`12G`), `audio_encoders/whisper-large-v3.safetensors` (`2.9G`), `loras/longcat-avatar-1.5-dmd_lora_comfy.safetensors` (`1.2G`).
   - Workflows ajoutés : `_setup/LTX25_I2V_Heretic_api.json`, `_setup/LongCatAvatar15_Multi_api.json`, `_setup/LongCatAvatar15_Single_api.json`.
   - Correctifs `custom_nodes/ComfyUI-WanVideoWrapper/` : `nodes_sampler.py:1462`, `LongCat/nodes.py:54-57`, `wanvideo/modules/model.py:1185-1270`, `LongCat/layers.py:203-208`.
-- **Branche active docs-only `docs/sync-gcc-and-model-guide`** : `.GCC/main.md`, `.GCC/resume.md`, `.GCC/branches/test.md`, `GUIDE_MODELES.md`, `README.md`.
+- **Branche active docs-only `docs/sync-gcc-and-model-guide`** : fusionnée via PR #74 (`0b53c83`) ; worktree propre sur `main`.
 
 ## 🛠️ Static Codebase Health
 - **Verification Command Run**: `pre-push` complet (`gitleaks`, `pytest`, `vitest`, `npm audit`, `tsc --noEmit`, `dependency-cruiser`, `eslint --max-warnings=0`, `Semgrep`, `verify_workflows.py`) + CI PR #73 (`11/11`).
@@ -38,5 +38,5 @@
 
 ## 👉 Handover Directives for the Next Agent
 1. **Target Files**: `.GCC/main.md`, `.GCC/resume.md`, `GUIDE_MODELES.md`.
-2. **Immediate Action**: après fusion de la PR `docs/sync-gcc-and-model-guide`, accompagner l'utilisateur sur le test UI de `ltx-2.5-heretic` / `longcat-avatar-1.5` ou sur le pack **Série 3 — Épisode 02** (`proj_aa15823a`).
+2. **Immediate Action**: accompagner l'utilisateur sur le test UI de `ltx-2.5-heretic` / `longcat-avatar-1.5` (aucune génération complète déclenchée depuis l'UI web à ce jour) ou sur la suite de la **Série 3** (*La Clinique de Rodrigo*, `proj_aa15823a` — Épisode 02, après le master `s3_episode01_v1_master.mp4`).
 3. **Verification Command**: `systemctl --user is-active comfyui jeremie-worker jeremie-backend jeremie-frontend && curl -sS http://127.0.0.1:8000/api/health`.
