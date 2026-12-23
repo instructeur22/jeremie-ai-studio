@@ -24,7 +24,7 @@
   * **Station de Commande Flottante Adaptative (*Floating Prompt Dock*)** :
     * 🎨 **Mode Image** : Conditionnement par référence visuelle (`Image refs`), ratios personnalisés (8:1 à 2:3), résolutions (1K, 2K, 4K), réglages de qualité et tirages multiples.
     * 🎬 **Mode Vidéo** : Plateau complet de conditionnement temporel (5 fentes : *Start frame*, *End frame*, *Image refs*, *Video refs*, *Audio refs*), durées, cadences d'images (24 à 60 fps) et bascule audio.
-    * 🗣️ **Mode Lip Sync** : Synchronisation labiale guidée (visage source + piste vocale), styles d'élocution (*Stable* vs *Expressive*), ratios dédiés (16:9, 9:16, 1:1).
+    * 🗣️ **Mode Lip Sync** : Synchronisation labiale guidée (visage/vidéo source + piste vocale), **dialogue 1–2 orateurs dans un seul plan** (`LongCat-Avatar 1.5`, double fente audio gauche/droite ou TTS automatique), styles d'élocution (*Stable* vs *Expressive*), ratios dédiés (16:9, 9:16, 1:1).
     * 🔍 **Sous-modes Retouche & Upscaling** : Contraction automatique du dock pour les modèles de super-résolution locaux (`FlashVSR 1.1` vidéo 4K et `4x-UltraSharpV2` image 4K/8K) avec sélection du facteur d'échelle et de la qualité.
     * 💬 **Mode Chat LLM** : Dès la sélection d'un modèle conversationnel, l'interface bascule en messagerie fluide avec streaming Markdown mot à mot.
 
@@ -32,7 +32,7 @@
   * Expose un endpoint local `http://localhost:8000/v1/chat/completions` (100% compatible standard OpenAI) pour brancher vos modèles locaux (via Bionic / LM Studio) dans n'importe quel outil externe (Cursor, Continue, LangChain, scripts Python).
 
 * **Gestionnaire Dynamique de VRAM (*Model Swapper*)** :
-  * Permet d'alterner proprement entre de gros modèles vidéo (`LTX-2.5 22B`), d'image (`FLUX.2 [klein 9B]`), de lip-sync (`LatentSync v1.6`, `Wan 2.2 S2V`), d'upscale (`FlashVSR 1.1`), de musique (`ACE-Step 1.5 Turbo`) et de LLM (`Qwen4 35B-A3B`) sur le GPU local (`RTX 5000 Ada`, `15 352 MiB` VRAM) sans dépassement de mémoire (*Out Of Memory*). Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md).
+  * Permet d'alterner proprement entre de gros modèles vidéo (`LTX-2.5 22B` et `LTX-2.5 22B Heretic`), d'image (`FLUX.2 [klein 9B]`), de lip-sync (`LatentSync v1.6`, `LongCat-Avatar 1.5`, `Wan 2.2 S2V`), d'upscale (`FlashVSR 1.1`), de musique (`ACE-Step 1.5 Turbo`) et de LLM (`Qwen4 35B-A3B`) sur le GPU local (`RTX 5000 Ada`, `15 352 MiB` VRAM) sans dépassement de mémoire (*Out Of Memory*). Voir [`GUIDE_MODELES.md`](GUIDE_MODELES.md).
 
 * **Rapatriement Local Automatique & Organisation par Dossiers Physiques Dédiés** :
   * Toutes les créations (vidéos `.mp4`, images `.png`, pistes audio) sont immédiatement sauvegardées sur votre disque dur local dès la fin du calcul.

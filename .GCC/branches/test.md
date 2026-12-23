@@ -790,3 +790,36 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   ```
 - **Bugs / Blocks found**:
   - `app/api/routes_generation.py:279` dépassait 100 caractères (`E501`, 113 > 100) ; commentaire replié sur 2 lignes avant revalidation `ruff` verte.
+
+### Run: 2026-12-23 (Benchmarks GPU & PR #73 — `ltx-2.5-heretic` + `longcat-avatar-1.5`)
+- **Date**: 2026-12-23
+- **Target**: PR #73 (`feat/ltx-heretic-and-longcat-multi`, merge `35600b7`) — `19` fichiers, `app/services/longcat_avatar.py`, `ComfyUI-WanVideoWrapper` (4 correctifs multi-locuteur).
+- **Status**: PASSED
+- **Output / Evidence**:
+  ```text
+  # Benchmarks GPU directs ComfyUI (RTX 5000 Ada 15 352 MiB)
+  LongCat-Avatar-1.5 (2 orateurs FR, 480x832 @ 25fps, 3.88s, 97f, 8 steps, bs=30):
+    Prompt executed in 499.04 seconds | max_memory=9.336 GB | max_reserved=10.281 GB | peak_vram=10842 MiB
+    audio: aac 16000 Hz mono (mean -22.3 dB / max -5.1 dB) | séparation gauche/droite OK
+  LongCat-Avatar-1.5 (mêmes entrées, bs=16):
+    Prompt executed in 504.21 seconds | max_memory=12.555 GB | max_reserved=13.625 GB | peak_vram=14272 MiB
+  LTX-2.5 Standard (704x1280 @ 24fps, 5.04s, 121f, seed 777123):
+    Prompt executed in 152.59 seconds (froid, TE staged 12499MB) | peak_vram=14644 MiB
+  LTX-2.5 Heretic (diverofdark INT8 ConvRot, mêmes entrées):
+    Prompt executed in 94.53 seconds (chaud, TE staged 14612MB) | peak_vram=14648 MiB
+
+  # Gates locales pre-push (commit 6a28e17) & CI PR #73
+  gitleaks 8.24.0: 160 commits scanned, no leaks found
+  pytest: 358 passed, 1 warning in 65.16s
+  vitest --run: all passed (dont longcat_multi_audio.test.tsx 4/4)
+  npm audit --audit-level=high --omit=dev: found 0 vulnerabilities
+  dependency-cruiser: no dependency violations found (100 modules, 394 dependencies cruised)
+  eslint src/ --max-warnings=0: exit 0
+  Semgrep CLI: 0 vulnérabilité
+  CI PR #73: 11/11 successful, 0 failing, 1 skipped (CodeRabbit < 10 stars)
+  ecc-tools[bot]: 2 passed · 2 neutral · 0 failed | Governance: pass (1800 LoC)
+  ```
+- **Bugs / Blocks found**:
+  - `ComfyUI-WanVideoWrapper` : 4 bugs amont bloquants pour le multi-locuteur LongCat (`nodes_sampler.py:1462` drop de `ref_target_masks`, `LongCat/nodes.py:54-57` rognage vertical `[2,832,480] -> [2,97,480]`, `wanvideo/modules/model.py:1185-1270` court-circuit self-attention LongCat, `LongCat/layers.py:203-208` mismatch `x_ref_attn_map`) — tous corrigés.
+  - `code-reviewer` (2 passages) : `6 HIGH` + `7 MEDIUM` puis `2 MEDIUM` résiduels corrigés dans `b5734b8` et `d78a503` (0 CRITICAL / 0 HIGH restants).
+  - `CI/Backend Quality Gate` sur `d78a503` : `ModuleNotFoundError: No module named 'PIL'` dans `test_longcat_and_ltx_heretic.py` — résolu dans `6a28e17` par encodeur PNG pure stdlib (`zlib`/`struct`).
