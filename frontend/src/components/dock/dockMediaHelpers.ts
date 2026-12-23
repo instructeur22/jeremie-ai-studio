@@ -73,6 +73,25 @@ export function mergeRemixParameters(
   };
 }
 
+/**
+ * Défaut de steps par modèle : MiniMax H3 démarre en LoRA turbo (8 steps) ;
+ * en le quittant, un 8 hérité revient à 25. Les valeurs choisies par
+ * l'utilisateur (ex. 20–25 en qualité max) sont toujours préservées.
+ */
+export function resolveStepsOnModelChange(
+  prevModelId: string | undefined,
+  nextModelId: string | undefined,
+  steps: number | undefined | null,
+): number | undefined {
+  if (nextModelId === 'minimax-h3' && (steps === undefined || steps === null || steps === 25)) {
+    return 8;
+  }
+  if (prevModelId === 'minimax-h3' && steps === 8) {
+    return 25;
+  }
+  return steps ?? undefined;
+}
+
 export function appendPromptToken(prompt: string, token: string): string {
   return prompt.trim() ? `${prompt.trimEnd()} ${token} ` : `${token} `;
 }

@@ -15,6 +15,7 @@ import app.local_worker.server as worker_server
 from app.local_worker.graphs import (
     configure_minimax_h3_graph,
     resolve_effective_steps,
+    resolve_minimax_megapixels,
 )
 from app.local_worker.model_swapper import ModelSwapper
 from app.local_worker.server import create_worker_app
@@ -84,6 +85,23 @@ def test_resolve_effective_steps(
 ) -> None:
     """Résout le nombre d'étapes avec repli sûr à 25 et gestion des flottants/inf."""
     assert resolve_effective_steps(parameters, fallback) == expected
+
+
+@pytest.mark.parametrize(
+    ("resolution", "expected"),
+    [
+        (None, 0.4),
+        ("", 0.4),
+        ("480p", 0.4),
+        ("720p", 0.9),
+        ("1080p", 0.9),
+        ("4K", 0.9),
+        ("2160p", 0.9),
+    ],
+)
+def test_resolve_minimax_megapixels(resolution: str | None, expected: float) -> None:
+    """720p/1080p/4K câblent 0,9 MP (plafond VRAM) ; le reste reste en 0,4 MP rapide."""
+    assert resolve_minimax_megapixels(resolution) == expected
 
 
 def test_configure_minimax_h3_t2v_uses_full_steps_and_disables_turbo() -> None:
@@ -334,7 +352,7 @@ async def test_infer_routes_effective_steps_across_video_and_image_branches(
     async with httpx.AsyncClient(
         transport=ASGITransport(app=app), base_url="http://worker"
     ) as client:
-        # 1. Clip T2V simple sans steps -> repli 25 + Turbo désactivé
+        # 1. Clip T2V simple sans steps -> défaut MiniMax turbo 8 steps
         r1 = await client.post(
             "/infer",
             json={
@@ -348,7 +366,7 @@ async def test_infer_routes_effective_steps_across_video_and_image_branches(
         assert r1.status_code == 200
         assert (await _wait_task_completed(client, "vid_t2v_default"))["status"] == "completed"
 
-        # 2. Clip I2V simple avec steps=20 -> 20 steps sans Turbo
+        # 2. Clip I2V simple avec steps=20 -> 20 steps sans Turbo, 720p -> 0,9 MP
         r2 = await client.post(
             "/infer",
             json={
@@ -356,7 +374,12 @@ async def test_infer_routes_effective_steps_across_video_and_image_branches(
                 "modelId": "minimax-h3",
                 "type": "video",
                 "prompt": "Mouse rotation",
-                "parameters": {"aspectRatio": "16:9", "duration": "5s", "steps": 20},
+                "parameters": {
+                    "aspectRatio": "16:9",
+                    "duration": "5s",
+                    "steps": 20,
+                    "resolution": "720p",
+                },
                 "references": {"startFrame": str(seed_img)},
             },
         )
@@ -400,16 +423,18 @@ async def test_infer_routes_effective_steps_across_video_and_image_branches(
         assert (await _wait_task_completed(client, "img_noctq_30"))["status"] == "completed"
 
     assert len(submitted_graphs) == 5
-    # 1: T2V simple défaut 25
-    assert submitted_graphs[0]["140:139"]["inputs"]["value"] is False
-    assert submitted_graphs[0]["140:137"]["inputs"]["value"] == 25
-    # 2: I2V simple 20
+    # 1: T2V simple défaut turbo 8 (resolution absente -> 0,4 MP)
+    assert submitted_graphs[0]["140:139"]["inputs"]["value"] is True
+    assert submitted_graphs[0]["140:138"]["inputs"]["value"] == 8
+    assert submitted_graphs[0]["115"]["inputs"]["megapixels"] == 0.4
+    # 2: I2V simple 20 steps sans turbo, 720p -> 0,9 MP
     assert submitted_graphs[1]["105:126"]["inputs"]["value"] is False
     assert submitted_graphs[1]["105:124"]["inputs"]["value"] == 20
-    # 3: Chaîné plan 1 (T2V) et plan 2 (I2V) à 25
-    assert submitted_graphs[2]["140:139"]["inputs"]["value"] is False
-    assert submitted_graphs[2]["140:137"]["inputs"]["value"] == 25
-    assert submitted_graphs[3]["105:126"]["inputs"]["value"] is False
-    assert submitted_graphs[3]["105:124"]["inputs"]["value"] == 25
+    assert submitted_graphs[1]["115"]["inputs"]["megapixels"] == 0.9
+    # 3: Chaîné plan 1 (T2V) et plan 2 (I2V) en turbo 8 par défaut
+    assert submitted_graphs[2]["140:139"]["inputs"]["value"] is True
+    assert submitted_graphs[2]["140:138"]["inputs"]["value"] == 8
+    assert submitted_graphs[3]["105:126"]["inputs"]["value"] is True
+    assert submitted_graphs[3]["105:125"]["inputs"]["value"] == 8
     # 4: Image NoctQ à 30
     assert submitted_graphs[4]["6"]["inputs"]["steps"] == 30

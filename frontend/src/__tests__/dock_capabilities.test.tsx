@@ -13,6 +13,7 @@ import { FineSettingsPopover } from '../components/dock/controls/FineSettingsPop
 import {
   createInitialModeState,
   mergeRemixParameters,
+  resolveStepsOnModelChange,
 } from '../components/dock/dockMediaHelpers';
 import { ModelSelectorPopover } from '../components/dock/controls/ModelSelectorPopover';
 import { ParameterRegistry } from '../components/dock/ParameterRegistry';
@@ -200,6 +201,15 @@ describe('ModelSelectorPopover & ParameterRegistry', () => {
     rerender(<FineSettingsPopover steps={4} onStepsChange={onStepsChange} />);
     expect(screen.getByRole('button', { name: /réglages fins/i })).toHaveTextContent('Experts · 8');
     expect(screen.getByLabelText('Étapes : 8')).toHaveValue('8');
+  });
+
+  it('resolves turbo steps when switching to minimax-h3 and restores 25 when leaving', () => {
+    expect(resolveStepsOnModelChange(undefined, 'minimax-h3', 25)).toBe(8);
+    expect(resolveStepsOnModelChange('ltx-2.5', 'minimax-h3', undefined)).toBe(8);
+    expect(resolveStepsOnModelChange('minimax-h3', 'ltx-2.5', 8)).toBe(25);
+    // Les valeurs choisies par l'utilisateur sont préservées
+    expect(resolveStepsOnModelChange('minimax-h3', 'ltx-2.5', 20)).toBe(20);
+    expect(resolveStepsOnModelChange(undefined, 'ltx-2.5', 25)).toBe(25);
   });
 
   it('ParameterRegistry hides steps slider in upscale mode while keeping it in video mode', () => {

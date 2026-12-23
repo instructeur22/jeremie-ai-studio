@@ -24,7 +24,7 @@ def test_local_worker_exports_available() -> None:
         for name in dir(graphs)
         if name.startswith(prefixes) or name == "DEFAULT_NEGATIVE_PROMPT"
     ]
-    assert len(graph_exports) == 21
+    assert len(graph_exports) == 22
 
 
 def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -> None:

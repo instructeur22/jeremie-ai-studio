@@ -26,6 +26,7 @@ import {
   applyMediaReferenceForMode,
   createInitialModeState,
   mergeRemixParameters,
+  resolveStepsOnModelChange,
   resolveAllBlobReferences,
   type DockMode,
   type ModeState,
@@ -796,7 +797,16 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
                     });
                     return;
                   }
-                  updateCurrent({ model, references: nextRefs });
+                  const nextSteps = resolveStepsOnModelChange(
+                    current.model?.id,
+                    model.id,
+                    current.parameters.steps,
+                  );
+                  updateCurrent({
+                    model,
+                    references: nextRefs,
+                    parameters: { ...current.parameters, steps: nextSteps },
+                  });
                 }}
                 parameters={current.parameters}
                 onParametersChange={(params) =>

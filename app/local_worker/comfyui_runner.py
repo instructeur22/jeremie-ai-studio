@@ -40,6 +40,7 @@ from app.local_worker.graphs import (
     configure_minimax_h3_graph,
     configure_wan22_graph,
     resolve_effective_steps,
+    resolve_minimax_megapixels,
     should_use_silent_lips,
     split_wan_durations,
 )
@@ -364,6 +365,9 @@ async def _run_story_segments(
                 effective_steps=effective_steps,
                 silent_lips=wants_silent_lips,
                 weights=h3_weights,
+                megapixels=resolve_minimax_megapixels(
+                    str((payload.parameters or {}).get("resolution") or "")
+                ),
             )
         else:
             graph = await asyncio.to_thread(load_workflow_graph, i2v_path)
@@ -378,6 +382,9 @@ async def _run_story_segments(
                 image_filename=prev_frame_filename,
                 silent_lips=wants_silent_lips,
                 weights=h3_weights,
+                megapixels=resolve_minimax_megapixels(
+                    str((payload.parameters or {}).get("resolution") or "")
+                ),
             )
 
         try:
@@ -593,6 +600,9 @@ async def _prepare_single_video(
         graph, prompt=payload.prompt, seed=base_seed, duration_sec=dur_val,
         ratio_str=ratio_str, prefix=prefix, effective_steps=effective_steps,
         image_filename=staged_i2v_img, silent_lips=wants_silent_lips, weights=h3_weights,
+        megapixels=resolve_minimax_megapixels(
+            str((payload.parameters or {}).get("resolution") or "")
+        ),
     )
     return graph, prefix, dur_val, False, False
 
@@ -622,7 +632,11 @@ async def execute_comfyui_infer(
     is_video_task = (not is_audio_gen) and _is_video_task(
         payload.type, payload.modelId, AVAILABLE_MODELS
     )
-    effective_steps = resolve_effective_steps(payload.parameters, payload.steps, default=25)
+    # MiniMax H3 : 8 steps = LoRA turbo (défaut rapide) ; 20–25 = qualité maximale.
+    default_steps = 8 if "minimax" in mid else 25
+    effective_steps = resolve_effective_steps(
+        payload.parameters, payload.steps, default=default_steps
+    )
     target_fps = resolve_target_fps(payload.parameters, default_fps=48)
     wants_silent_lips = should_use_silent_lips(
         mid, payload.prompt, payload.parameters, payload.type
