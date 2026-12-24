@@ -535,7 +535,7 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 2b2. Image heretic : FLUX.3 [klein] INT8 + encodeur heretic bf16 (16 steps, CFG 1, T2I)
+    # 2b2. Image heretic : FLUX.3 [klein] INT8 + encodeur heretic bf16 (16 steps, CFG 1)
     if _is_flux3_klein_heretic_ready():
         local_models.append(
             _model_spec(
@@ -547,12 +547,12 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 ["1s"],
                 neg=False,
                 seed=True,
-                img_ref=False,
-                max_refs=0,
+                img_ref=True,
+                max_refs=4,
                 badge="Local",
                 description=(
                     "FLUX.3 Image Klein distilled INT8 + encodeur texte heretic bf16 : "
-                    "qualité image renforcée, 16 steps guidance-free"
+                    "qualité image renforcée, 16 steps guidance-free, références i2i/mi2i"
                 ),
             )
         )

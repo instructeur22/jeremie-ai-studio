@@ -300,8 +300,8 @@ def test_discover_local_models_full_populated_tree(
     }
     assert expected_ids.issubset(found_ids)
     f3_spec = next(m for m in discovered if m["id"] == "flux-3-klein-heretic")
-    assert f3_spec["capabilities"]["supportsImageRef"] is False
-    assert f3_spec["capabilities"]["maxImageRefs"] == 0
+    assert f3_spec["capabilities"]["supportsImageRef"] is True
+    assert f3_spec["capabilities"]["maxImageRefs"] == 4
     assert f3_spec["capabilities"]["supportsNegativePrompt"] is False
     lc_spec = next(m for m in discovered if m["id"] == "longcat-avatar-1.5")
     assert lc_spec["capabilities"]["maxAudioRefs"] == 2

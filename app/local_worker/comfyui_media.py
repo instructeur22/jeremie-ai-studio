@@ -286,9 +286,8 @@ async def prepare_image_graph(
         )
     )
     prefix = f"task_{task_id}"
-    if is_flux3_req and has_flux3 and not staged_refs:
-        # T2I pur : avec des refs, on retombe sur klein multi-ref ci-dessous
-        # plutôt que de les copier puis les ignorer silencieusement.
+    if is_flux3_req and has_flux3:
+        # T2I et i2i/mi2i (références via ReferenceMultiLatent, comme l'officiel BFL).
         if effective_steps != 16:
             logger.info(
                 "FLUX.3 Klein distilled : steps utilisateur %s ignorés (16 steps forcés).",
@@ -298,7 +297,8 @@ async def prepare_image_graph(
             load_workflow_graph, comfy_dir / "_setup/FLUX3Klein_api.json"
         )
         configure_flux3_klein_graph(
-            graph, prompt=payload.prompt, ratio=ratio, seed=base_seed, prefix=prefix
+            graph, prompt=payload.prompt, ratio=ratio, seed=base_seed, prefix=prefix,
+            image_filenames=staged_refs,
         )
     elif is_zimage_req and has_zimage and not staged_refs:
         graph = await asyncio.to_thread(
@@ -312,7 +312,7 @@ async def prepare_image_graph(
         if not is_klein_req or is_flux3_req:
             logger.info(
                 "Modèle image '%s' routé vers FLUX.2 [klein 9B] "
-                "(poids flux3 absents ou références image).",
+                "(poids flux3 absents ou indisponibles).",
                 payload.modelId,
             )
         graph = await asyncio.to_thread(
