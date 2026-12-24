@@ -537,6 +537,61 @@ def configure_flux2_klein_graph(
     _set_node_input(graph, "8", "negative", neg_ref)
 
 
+def configure_qwen_image21_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    ratio: str = "1:1",
+    seed: int = 1,
+    steps: int = 25,
+    prefix: str = "task_qwen21",
+    negative_prompt: str | None = None,
+    image_filenames: list[str] | None = None,
+) -> None:
+    """Configure `QwenImage21_api.json` (T2I pur ou i2i par références intégrées au TE).
+
+    Nœuds : 1 UNETLoader INT8, 2 CLIPLoader (type qwen_image), 3 VAELoader,
+    4 TextEncodeQwenImage21 (positif/négatif/latent), 5 KSampler, 6 VAEDecode,
+    7 SaveImage. Sans référence, le latent du TE est toujours carré
+    (`resolution`) : on injecte donc un `EmptyLatentImage` (8) aux dimensions
+    du ratio cible. Avec références, le latent suit la première référence
+    (comportement natif du nœud, les refs sont vues par le TE et splicées
+    en latents VAE dans le conditionnement).
+    """
+    width, height = _SOTA_IMAGE_DIMS.get(ratio, (1024, 1024))
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    _set_node_input(graph, "4", "prompt", clean_prompt)
+    if negative_prompt:
+        _set_node_input(graph, "4", "negative_prompt", negative_prompt)
+    _set_node_input(graph, "4", "resolution", max(width, height))
+    _set_node_input(graph, "5", "seed", seed)
+    _set_node_input(graph, "5", "steps", max(1, min(50, int(steps) if steps > 0 else 25)))
+    _set_node_input(graph, "5", "cfg", 1.0)
+    _set_node_input(graph, "5", "sampler_name", "euler")
+    _set_node_input(graph, "5", "scheduler", "normal")
+    _set_node_input(graph, "7", "filename_prefix", prefix)
+
+    refs = [r for r in (image_filenames or []) if r][:4]
+    if not refs:
+        graph["8"] = {
+            "inputs": {"width": width, "height": height, "batch_size": 1},
+            "class_type": "EmptyLatentImage",
+            "_meta": {"title": "Empty Latent"},
+        }
+        _set_node_input(graph, "5", "latent_image", ["8", 0])
+        return
+
+    for idx, fname in enumerate(refs, start=1):
+        load_id = f"20_{idx}"
+        graph[load_id] = {
+            "inputs": {"image": fname, "upload": "image"},
+            "class_type": "LoadImage",
+            "_meta": {"title": f"Load Ref {idx}"},
+        }
+        _set_node_input(graph, "4", f"images.image_{idx}", [load_id, 0])
+    _set_node_input(graph, "5", "latent_image", ["4", 2])
+
+
 def configure_ltx25_graph(
     graph: dict[str, Any],
     *,

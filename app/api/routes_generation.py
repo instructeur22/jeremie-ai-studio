@@ -290,7 +290,12 @@ async def estimate_workload(
             vram_gb = 10.2
     else:
         is_hi_res_img = any(x in res_lower for x in ("1536", "2048", "4k"))
-        if "z-image" in mid or "z_image" in mid:
+        if "qwen-image-2.1" in mid or "qwen_image_2.1" in mid or "qwen21" in mid:
+            # Smoke Phase 2 (2026-12-24) : 28 s en 1024x1024 (25 steps, évictions
+            # de cache incluses), pic VRAM total 15 027 MiB (TE fp8 + DiT INT8).
+            estimated_seconds_gpu = (45 if is_hi_res_img else 30) * batch
+            vram_gb = 14.5
+        elif "z-image" in mid or "z_image" in mid:
             estimated_seconds_gpu = 10 * batch
             vram_gb = 10.5
         elif "klein" in mid:

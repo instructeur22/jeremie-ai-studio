@@ -24,6 +24,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | Fonction Jeremie AI Studio | ID catalogue (`/api/models`) | Modèle actif retenu | Moteur local | Rôle précis |
 | :--- | :--- | :--- | :--- | :--- |
 | **Image (T2I & édition multi-refs)** | `flux-2-klein-9b` | **FLUX.2 [klein 9B] Q8_0** | ComfyUI (`:8188`) | Génération d'images haute fidélité et édition jusqu'à 4 références (`4 steps`). |
+| **Image qualité renforcée (heretic)** | `qwen-image-2.1-heretic` | **Qwen-Image 2.1 INT8 + encodeur Qwen3-VL 8B heretic fp8** | ComfyUI (`:8188`) | T2I + i2i par références intégrées au nœud d'encodage (`TextEncodeQwenImage21`, jusqu'à 4 refs) ; smoke `28 s` en `1024x1024`, pic total `15 027 MiB` — **décharger le LLM Bionic avant les runs lourds**. |
 | **Vidéo (T2V, I2V & Storyboard)** | `ltx-2.5` | **LTX-2.5 22B Distilled (UD-Q4_K_XL)** | ComfyUI (`:8188`) | Génération vidéo `5s`/`10s` + audio natif stéréo + upscaler latent spatial x2. |
 | **Vidéo dramatique (non adoucie)** | `ltx-2.5-heretic` | **LTX-2.5 22B Heretic (Gemma4 INT8 ConvRot)** | ComfyUI (`:8188`) | Variante `diverofdark` (22 tenseurs refus patchés) : respect accru des scènes intenses/dramatiques. |
 | **Vidéo cinéma (scènes dynamiques)** | `minimax-h3` | **MiniMax H3 Video (FL2V Turbo 8-step)** | ComfyUI (`:8188`) | Chorégraphie/action dramatique multi-plans fidèle, zéro étirement (`114_crop`), `8 steps` turbo (20–25 qualité max), `720p` → `0,9 MP`. |
@@ -54,6 +55,16 @@ Modèle unique retenu pour la génération et l'édition d'images.
 | VAE | `ComfyUI/models/vae/full_encoder_small_decoder.safetensors` | `238 Mo` |
 
 - **Capacités déclarées** : `1:1`, `16:9`, `9:16`, `4:3`, `3:4` · `1024x1024`, `1536x1024`, `1024x1536` · jusqu'à `4` images de référence · `seed` supporté.
+
+**Qwen-Image 2.1 Heretic (`qwen-image-2.1-heretic`)** :
+
+| Composant | Fichier | Taille |
+| :--- | :--- | :--- |
+| Diffusion INT8 convrot | `ComfyUI/models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors` | `7,26 Go` |
+| Encodeur texte heretic fp8 | `ComfyUI/models/text_encoders/qwen3vl_8b_fp8_heretic.safetensors` | `9,34 Go` |
+| VAE bf16 | `ComfyUI/models/vae/qwen_image_2.1_vae_bf16.safetensors` | `680 Mo` |
+
+- **Réglages validés** : workflow `_setup/QwenImage21_api.json` — `TextEncodeQwenImage21` (positif/négatif/latent), KSampler **25 steps, CFG 1.0, euler/normal**. Smoke GPU (`1024x1024`, décharge LLM faite) : **28 s**, pic total **15 027 MiB** — pic très proche de la limite : toujours décharger le LLM Bionic (`lms unload`) et libérer ComfyUI avant un run. En T2I sans référence, le latent du nœud TE est toujours carré : le graphe injecte un `EmptyLatentImage` aux dimensions du ratio cible ; avec références, le latent suit la première image (les refs sont vues par le TE et splicées en latents VAE).
 
 ### 3.2. Vidéo & interpolation (`ltx-2.5`, `ltx-2.5-heretic`, `minimax-h3` + `RIFE 4.26`)
 

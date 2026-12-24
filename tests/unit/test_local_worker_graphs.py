@@ -24,7 +24,7 @@ def test_local_worker_exports_available() -> None:
         for name in dir(graphs)
         if name.startswith(prefixes) or name == "DEFAULT_NEGATIVE_PROMPT"
     ]
-    assert len(graph_exports) == 22
+    assert len(graph_exports) == 23
 
 
 def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,6 +119,29 @@ def test_graphs_branches_and_malformed_nodes() -> None:
         flux_g, prompt="Studio", image_filenames=["r1.png", "r2.png"],
     )
     assert flux_g["8"]["inputs"]["positive"] == ["23_2", 0]
+
+    qwen_g = _g("1", "2", "3", "4", "5", "6", "7")
+    graphs.configure_qwen_image21_graph(
+        qwen_g, prompt="Fisherman at dawn", ratio="9:16", seed=42, prefix="task_q21",
+    )
+    assert qwen_g["4"]["inputs"]["prompt"] == "Fisherman at dawn"
+    assert qwen_g["4"]["inputs"]["resolution"] == 1344
+    assert qwen_g["8"]["class_type"] == "EmptyLatentImage"
+    assert qwen_g["8"]["inputs"]["width"] == 768 and qwen_g["8"]["inputs"]["height"] == 1344
+    assert qwen_g["5"]["inputs"]["latent_image"] == ["8", 0]
+    assert qwen_g["5"]["inputs"]["steps"] == 25 and qwen_g["5"]["inputs"]["cfg"] == 1.0
+    assert qwen_g["7"]["inputs"]["filename_prefix"] == "task_q21"
+
+    qwen_ref_g = _g("1", "2", "3", "4", "5", "6", "7")
+    graphs.configure_qwen_image21_graph(
+        qwen_ref_g, prompt="Edit this", ratio="1:1", seed=3, prefix="task_q21r",
+        image_filenames=["r1.png", "r2.png"],
+    )
+    assert qwen_ref_g["20_1"]["inputs"]["image"] == "r1.png"
+    assert qwen_ref_g["4"]["inputs"]["images.image_1"] == ["20_1", 0]
+    assert qwen_ref_g["4"]["inputs"]["images.image_2"] == ["20_2", 0]
+    assert qwen_ref_g["5"]["inputs"]["latent_image"] == ["4", 2]
+    assert "8" not in qwen_ref_g
 
     graphs.configure_noctq_multiref_edit_graph(
         {"5": None, "6": None}, prompt="p", image_filenames=[],
