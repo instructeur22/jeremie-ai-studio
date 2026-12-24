@@ -293,6 +293,11 @@ async def estimate_workload(
         if "z-image" in mid or "z_image" in mid:
             estimated_seconds_gpu = 10 * batch
             vram_gb = 10.5
+        elif "flux3" in mid or "flux-3" in mid:
+            # Smoke test Phase 2 (2026-12-23) : 14 s en 1024x1024 (16 steps),
+            # pic VRAM 13 493 MiB. Avant le branchement "klein" (le nom contient klein).
+            estimated_seconds_gpu = (25 if is_hi_res_img else 15) * batch
+            vram_gb = 13.2
         elif "klein" in mid:
             # Mesuré 2026-12-19 : 19 s à froid (chargement des poids inclus), ~2 s à chaud,
             # sans différence mesurable entre 1024x1024 et 1536x1024 (granularité 1 s).

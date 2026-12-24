@@ -537,6 +537,37 @@ def configure_flux2_klein_graph(
     _set_node_input(graph, "8", "negative", neg_ref)
 
 
+def configure_flux3_klein_graph(
+    graph: dict[str, Any],
+    *,
+    prompt: str,
+    ratio: str = "1:1",
+    seed: int = 1,
+    prefix: str = "task_flux3_klein",
+) -> None:
+    """Configure `FLUX3Klein_api.json` (distilled INT8, 16 steps, CFG 1 guidance-free).
+
+    Nœuds (calqués sur le workflow officiel BFL) : 1 UNET, 2 CLIP flux3, 3 VAE,
+    4 encodeur positif, 5 encodeur négatif (vide), 6 ModelSamplingFlux,
+    7 EmptyFlux2LatentImage, 8 KSampler, 9 VAEDecode, 10 SaveImage.
+    """
+    width, height = _SOTA_IMAGE_DIMS.get(ratio, (1024, 1024))
+    clean_prompt = sanitize_diffusion_prompt(prompt)
+    _set_node_input(graph, "4", "text", clean_prompt)
+    _set_node_input(graph, "5", "text", "")
+    _set_node_input(graph, "6", "width", width)
+    _set_node_input(graph, "6", "height", height)
+    _set_node_input(graph, "7", "width", width)
+    _set_node_input(graph, "7", "height", height)
+    _set_node_input(graph, "8", "seed", seed)
+    _set_node_input(graph, "8", "steps", 16)
+    _set_node_input(graph, "8", "cfg", 1.0)
+    _set_node_input(graph, "8", "sampler_name", "euler")
+    _set_node_input(graph, "8", "scheduler", "simple")
+    _set_node_input(graph, "8", "denoise", 1.0)
+    _set_node_input(graph, "10", "filename_prefix", prefix)
+
+
 def configure_ltx25_graph(
     graph: dict[str, Any],
     *,

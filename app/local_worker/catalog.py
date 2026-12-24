@@ -261,6 +261,18 @@ def _is_flux2_klein_ready() -> bool:
     )
 
 
+def _is_flux3_klein_heretic_ready() -> bool:
+    """Vérifie la présence de FLUX.3 Klein INT8 + encodeur heretic bf16 + flux2-vae."""
+    comfy_dir = _current_comfyui_dir()
+    m = comfy_dir / "models"
+    return (
+        (comfy_dir / "_setup/FLUX3Klein_api.json").is_file()
+        and (m / "diffusion_models/flux3-image-klein-int8-convrot.safetensors").is_file()
+        and (m / "text_encoders/flux3-klein-te-heretic-bf16.safetensors").is_file()
+        and (m / "vae/flux2-vae.safetensors").is_file()
+    )
+
+
 def _is_noctq_ready() -> bool:
     """Vérifie la présence du workflow NoctQ V4 et de ses poids locaux."""
     comfy_dir = _current_comfyui_dir()
@@ -519,6 +531,28 @@ def _discover_local_models() -> list[dict[str, Any]]:
                 badge="Local",
                 description=(
                     "FLUX.2 [klein 9B] Q8_0 + Qwen3-8B : T2I & édition multi-références 4 steps"
+                ),
+            )
+        )
+
+    # 2b2. Image heretic : FLUX.3 [klein] INT8 + encodeur heretic bf16 (16 steps, CFG 1, T2I)
+    if _is_flux3_klein_heretic_ready():
+        local_models.append(
+            _model_spec(
+                "flux-3-klein-heretic",
+                "FLUX.3 [klein] Heretic INT8",
+                "image",
+                ["1:1", "16:9", "9:16", "4:3", "3:4"],
+                ["1024x1024", "1536x1024", "1024x1536"],
+                ["1s"],
+                neg=False,
+                seed=True,
+                img_ref=False,
+                max_refs=0,
+                badge="Local",
+                description=(
+                    "FLUX.3 Image Klein distilled INT8 + encodeur texte heretic bf16 : "
+                    "qualité image renforcée, 16 steps guidance-free"
                 ),
             )
         )
