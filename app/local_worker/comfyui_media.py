@@ -13,7 +13,6 @@ from typing import Any
 from app.local_worker.catalog import (
     _current_comfyui_dir,
     _is_acestep_ready,
-    _is_flux2_klein_ready,
     _is_noctq_ready,
     _is_qwen_image21_heretic_ready,
     _is_zimage_turbo_ready,
@@ -26,7 +25,6 @@ from app.local_worker.graphs import (
     DEFAULT_NEGATIVE_PROMPT,
     _set_node_input,
     configure_acestep_graph,
-    configure_flux2_klein_graph,
     configure_noctq_graph,
     configure_noctq_multiref_edit_graph,
     configure_qwen_image21_graph,
@@ -135,18 +133,20 @@ async def generate_noctq_start_frame(
     staged_cleanup_files: list[Path],
     submit_and_wait_comfyui: Callable[..., Awaitable[Path]],
 ) -> str:
-    """Génère une 1ʳᵉ image clé locale (NoctQ V4 ou repli FLUX.2 [klein 9B])."""
+    """Génère une 1ʳᵉ image clé locale (NoctQ V4 ou repli Qwen-Image 2.1 Heretic)."""
     comfy_dir = _current_comfyui_dir()
     noctq_wf = comfy_dir / "_setup/noctq/NoctQ_V4_api.json"
     noctq_ready = await asyncio.to_thread(_is_noctq_ready)
     noctq_wf_ok = await asyncio.to_thread(noctq_wf.is_file)
-    klein_ready = await asyncio.to_thread(_is_flux2_klein_ready)
-    if not noctq_ready and klein_ready:
-        flux_wf = comfy_dir / "_setup/Flux2Klein9B_api.json"
+    qwen21_ready = await asyncio.to_thread(_is_qwen_image21_heretic_ready)
+    if not noctq_ready and qwen21_ready:
         kf_prefix = f"keyframe_{task_id}"
-        kf_graph = await asyncio.to_thread(load_workflow_graph, flux_wf)
-        configure_flux2_klein_graph(
-            kf_graph, prompt=prompt_text, ratio=ratio, seed=seed_val, steps=4, prefix=kf_prefix,
+        kf_graph = await asyncio.to_thread(
+            load_workflow_graph, comfy_dir / "_setup/QwenImage21_api.json"
+        )
+        configure_qwen_image21_graph(
+            kf_graph, prompt=prompt_text, ratio=ratio, seed=seed_val, prefix=kf_prefix,
+            negative_prompt=(neg_prompt or None),
         )
     elif noctq_wf_ok:
         kf_prefix = f"keyframe_{task_id}"
@@ -163,7 +163,7 @@ async def generate_noctq_start_frame(
         )
     else:
         raise RuntimeError(
-            "Wan 2.2 requiert une image de départ et NoctQ V4 est introuvable"
+            "Wan 2.2 requiert une image de départ : NoctQ V4 absent et Qwen-Image 2.1 indisponible"
         )
     kf_out = await submit_and_wait_comfyui(
         kf_graph, comfy_base, task_id, cancel_event, kf_prefix
@@ -252,9 +252,7 @@ async def prepare_image_graph(
 
     effective_neg = (payload.negativePrompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
     has_zimage = await asyncio.to_thread(_is_zimage_turbo_ready)
-    has_klein = await asyncio.to_thread(_is_flux2_klein_ready)
     has_qwen21 = await asyncio.to_thread(_is_qwen_image21_heretic_ready)
-    has_noctq = await asyncio.to_thread(_is_noctq_ready)
     kontext_wf = comfy_dir / "_setup/Flux1_Kontext_Dev_Edit_api.json"
     has_kontext = await asyncio.to_thread(
         lambda: ("kontext" in mid or "flux" in mid)
@@ -274,17 +272,6 @@ async def prepare_image_graph(
 
     is_zimage_req = "z-image" in mid or "zimage" in mid
     is_qwen21_req = "qwen-image-2.1" in mid or "qwen_image_2.1" in mid or "qwen21" in mid
-    is_klein_req = "klein" in mid or "flux-2" in mid or "flux2" in mid or (
-        "flux" in mid and "kontext" not in mid
-    )
-    use_klein = has_klein and (
-        is_klein_req
-        or (
-            not (is_zimage_req and has_zimage and not staged_refs)
-            and not (len(staged_refs) == 1 and staged_img_name and has_kontext)
-            and not has_noctq
-        )
-    )
     prefix = f"task_{task_id}"
     if is_qwen21_req and has_qwen21:
         graph = await asyncio.to_thread(
@@ -304,19 +291,20 @@ async def prepare_image_graph(
             graph, prompt=payload.prompt, ratio=ratio, seed=base_seed,
             steps=effective_steps if effective_steps <= 12 else 8, prefix=prefix,
         )
-    elif use_klein:
-        if not is_klein_req:
+    elif has_qwen21 and not (len(staged_refs) == 1 and staged_img_name and has_kontext):
+        if not (is_zimage_req or is_qwen21_req):
             logger.info(
-                "Modèle image '%s' absent sur disque : routage vers FLUX.2 [klein 9B].",
+                "Modèle image '%s' absent sur disque : routage vers Qwen-Image 2.1 Heretic.",
                 payload.modelId,
             )
         graph = await asyncio.to_thread(
-            load_workflow_graph, comfy_dir / "_setup/Flux2Klein9B_api.json"
+            load_workflow_graph, comfy_dir / "_setup/QwenImage21_api.json"
         )
-        configure_flux2_klein_graph(
+        configure_qwen_image21_graph(
             graph, prompt=payload.prompt, ratio=ratio, seed=base_seed,
-            steps=effective_steps if effective_steps <= 12 else 4,
-            prefix=prefix, image_filenames=staged_refs,
+            steps=effective_steps, prefix=prefix,
+            negative_prompt=(payload.negativePrompt or None),
+            image_filenames=staged_refs,
         )
     elif len(staged_refs) == 1 and staged_img_name and has_kontext:
         graph = await asyncio.to_thread(load_workflow_graph, kontext_wf)

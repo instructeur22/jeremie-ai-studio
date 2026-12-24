@@ -18,7 +18,6 @@ from app.local_worker.graphs import (
     compute_ltx25_segment_frames,
     configure_acestep_graph,
     configure_flashvsr_graph,
-    configure_flux2_klein_graph,
     configure_ltx25_graph,
     configure_zimage_turbo_graph,
     should_use_silent_lips,
@@ -82,7 +81,7 @@ def _load_or_synthetic(path_str: str, fallback: dict[str, Any]) -> dict[str, Any
     return json.loads(json.dumps(fallback))
 
 
-def test_configure_zimage_and_flux2_klein_workflows() -> None:
+def test_configure_zimage_turbo_workflow() -> None:
     z_wf = _load_or_synthetic(
         "/home/instructeur/ComfyUI/_setup/ZImageTurbo_api.json",
         {
@@ -100,34 +99,6 @@ def test_configure_zimage_and_flux2_klein_workflows() -> None:
     assert z_wf["8"]["inputs"]["seed"] == 77
     assert z_wf["8"]["inputs"]["steps"] == 8
     assert z_wf["10"]["inputs"]["filename_prefix"] == "z_test"
-
-    f_wf = _load_or_synthetic(
-        "/home/instructeur/ComfyUI/_setup/Flux2Klein9B_api.json",
-        {
-            "4": {"inputs": {"text": ""}},
-            "6": {"inputs": {"width": 1024, "height": 1024}},
-            "7": {"inputs": {"width": 1024, "height": 1024, "steps": 4}},
-            "8": {"inputs": {"positive": ["4", 0], "negative": ["5", 0]}},
-            "10": {"inputs": {"noise_seed": 1}},
-            "13": {"inputs": {"filename_prefix": "flux"}},
-        },
-    )
-    configure_flux2_klein_graph(
-        f_wf,
-        prompt="Le personnage tient une lanterne",
-        ratio="9:16",
-        seed=99,
-        steps=4,
-        prefix="f_test",
-        image_filenames=["ref1.png", "ref2.png"],
-    )
-    assert f_wf["6"]["inputs"]["width"] == 768
-    assert f_wf["7"]["inputs"]["width"] == 768
-    assert f_wf["13"]["inputs"]["filename_prefix"] == "f_test"
-    assert f_wf["20_1"]["inputs"]["image"] == "ref1.png"
-    assert f_wf["20_2"]["inputs"]["image"] == "ref2.png"
-    assert f_wf["8"]["inputs"]["positive"] == ["23_2", 0]
-    assert f_wf["8"]["inputs"]["negative"] == ["24_2", 0]
 
 
 def test_configure_ltx25_flashvsr_and_acestep_workflows() -> None:
@@ -448,27 +419,28 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
 
 
 @pytest.mark.asyncio
-async def test_estimate_klein_uses_cold_load_calibration(tmp_path: Path) -> None:
+async def test_estimate_legacy_image_id_uses_generic_fallback(tmp_path: Path) -> None:
     from app.api.routes_generation import WorkloadEstimateRequest, estimate_workload
     from app.storage.json_store import JSONDocumentStore
 
     store = JSONDocumentStore(tmp_path)
     std = await estimate_workload(
-        WorkloadEstimateRequest(prompt="Pomme rouge", modelId="flux-2-klein-9b", type="image"),
+        WorkloadEstimateRequest(prompt="Pomme rouge", modelId="legacy-image", type="image"),
         store=store,
     )
     hires = await estimate_workload(
         WorkloadEstimateRequest(
             prompt="Pomme rouge",
-            modelId="flux-2-klein-9b",
+            modelId="legacy-image",
             type="image",
             resolution="1536x1024",
         ),
         store=store,
     )
-    # 19 s mesurés à froid : l'estimation couvre le chargement, indépendamment de la résolution.
-    assert std["estimatedSecondsGpu"] == 20
-    assert hires["estimatedSecondsGpu"] == 20
+    # ID image inconnu : repli générique (22 s / 12,4 Go), indépendant de la résolution.
+    assert std["estimatedSecondsGpu"] == 22
+    assert std["estimatedVramGb"] == 12.4
+    assert hires["estimatedSecondsGpu"] == 22
 
 
 @pytest.mark.asyncio
@@ -499,10 +471,10 @@ async def test_estimate_qwen_image21_heretic_calibrated(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
+async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Si seuls FLUX.2 [klein 9B] et LTX-2.5 existent, les IDs hérités routent sans erreur."""
+    """Si seuls Qwen-Image 2.1 Heretic et LTX-2.5 existent, les IDs hérités routent sans erreur."""
     import asyncio
 
     import httpx
@@ -524,23 +496,24 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
     for d in (setup_dir, diff_dir, te_dir, vae_dir, ups_dir, out_video, out_root):
         d.mkdir(parents=True, exist_ok=True)
 
-    # Poids présents uniquement pour FLUX.2 [klein 9B] et LTX-2.5 22B
-    (diff_dir / "flux-2-klein-9b-Q8_0.gguf").write_bytes(b"FK9B")
-    (te_dir / "qwen_3_8b_fp8mixed.safetensors").write_bytes(b"Q38B")
-    (vae_dir / "full_encoder_small_decoder.safetensors").write_bytes(b"SDVAE")
+    # Poids présents uniquement pour Qwen-Image 2.1 Heretic et LTX-2.5 22B
+    (diff_dir / "qwen_image_2.1_int8_convrot.safetensors").write_bytes(b"QI21")
+    (te_dir / "qwen3vl_8b_fp8_heretic.safetensors").write_bytes(b"Q3VL8B")
+    (vae_dir / "qwen_image_2.1_vae_bf16.safetensors").write_bytes(b"QVAE")
     (diff_dir / "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").write_bytes(b"LTX")
     (te_dir / "gemma4_12b_ltx25-int8.safetensors").write_bytes(b"GEMMA")
     (vae_dir / "ltx-2.5-video-vae-bf16.safetensors").write_bytes(b"LVAE")
     (vae_dir / "ltx-2.5-audio-vae-bf16.safetensors").write_bytes(b"LAVAE")
     (ups_dir / "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors").write_bytes(b"LUPS")
 
-    flux_graph = {
+    qwen_graph = {
+        "1": {"inputs": {}},
+        "2": {"inputs": {}},
+        "3": {"inputs": {}},
         "4": {"inputs": {"text": ""}},
-        "6": {"inputs": {"width": 1024, "height": 1024}},
-        "7": {"inputs": {"width": 1024, "height": 1024, "steps": 4}},
-        "8": {"inputs": {"positive": ["4", 0], "negative": ["5", 0]}},
-        "10": {"inputs": {"noise_seed": 1}},
-        "13": {"inputs": {"filename_prefix": "flux"}},
+        "5": {"inputs": {"steps": 25, "cfg": 1.0}},
+        "6": {"inputs": {}},
+        "7": {"inputs": {"filename_prefix": ""}},
     }
     ltx_graph = {
         "6": {"inputs": {"text": ""}},
@@ -555,7 +528,7 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
         "30": {"inputs": {"image": "start.png"}},
         "31": {"inputs": {"width": 1280, "height": 704}},
     }
-    (setup_dir / "Flux2Klein9B_api.json").write_text(json.dumps(flux_graph), encoding="utf-8")
+    (setup_dir / "QwenImage21_api.json").write_text(json.dumps(qwen_graph), encoding="utf-8")
     (setup_dir / "LTX25_T2V_api.json").write_text(json.dumps(ltx_graph), encoding="utf-8")
     (setup_dir / "LTX25_I2V_api.json").write_text(json.dumps(ltx_graph), encoding="utf-8")
     monkeypatch.setattr(worker_server, "_COMFYUI_DIR", comfy_dir)
@@ -601,16 +574,16 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
                 return _Resp(200, {"system": {}})
             if "/history/" in url:
                 pid = url.rsplit("/", 1)[-1]
-                if pid.startswith("flux_"):
+                if pid.startswith("img_"):
                     fname = f"task_{pid}.png"
                     (out_root / fname).write_bytes(b"\x89PNG\r\n\x1a\nOUT")
-                    flux_hist = {
+                    img_hist = {
                         pid: {
                             "status": {"status_str": "success"},
-                            "outputs": {"13": {"images": [{"filename": fname, "subfolder": ""}]}},
+                            "outputs": {"7": {"images": [{"filename": fname, "subfolder": ""}]}},
                         }
                     }
-                    return _Resp(200, flux_hist)
+                    return _Resp(200, img_hist)
                 vname = f"ltx_{pid}.mp4"
                 (out_video / vname).write_bytes(b"\x00\x00\x00\x18ftypmp42")
                 ltx_hist = {
@@ -627,8 +600,8 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
             if url.endswith("/prompt") and json is not None:
                 counter += 1
                 g = json["prompt"]
-                is_flux = "13" in g and "29" not in g
-                kind = "flux" if is_flux else "ltx"
+                is_img = "29" not in g
+                kind = "img" if is_img else "ltx"
                 pid = f"{kind}_{counter}"
                 submitted.append((kind, g))
                 return _Resp(200, {"prompt_id": pid})
@@ -693,8 +666,8 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
             done = await _wait(client, tid)
             assert done["status"] == "completed", done
 
-    assert [k for k, _ in submitted] == ["flux", "flux", "ltx", "ltx", "ltx"]
-    assert submitted[0][1]["13"]["inputs"]["filename_prefix"].startswith("task_")
+    assert [k for k, _ in submitted] == ["img", "img", "ltx", "ltx", "ltx"]
+    assert submitted[0][1]["7"]["inputs"]["filename_prefix"].startswith("task_")
 
 
 @pytest.mark.asyncio

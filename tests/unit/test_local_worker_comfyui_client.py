@@ -326,8 +326,8 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     assert kf1 == "wan_keyframe_t1.png"
 
     monkeypatch.setattr(comfyui_media, "_is_noctq_ready", lambda: False)
-    monkeypatch.setattr(comfyui_media, "_is_flux2_klein_ready", lambda: True)
-    _touch_graph(comfy / "_setup/Flux2Klein9B_api.json", "3", "4", "5", "6", "7", "8", "10", "13")
+    monkeypatch.setattr(comfyui_media, "_is_qwen_image21_heretic_ready", lambda: True)
+    _touch_graph(comfy / "_setup/QwenImage21_api.json", "1", "2", "3", "4", "5", "6", "7")
     kf2 = await comfyui_media.generate_noctq_start_frame(
         prompt_text="p", seed_val=1, neg_prompt="bad", task_id="t2", ratio="1:1",
         effective_steps=4, comfy_base="http://x", cancel_event=asyncio.Event(),
@@ -374,9 +374,9 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     gk, pk = await _prep(
         "k", "unknown-img", {"imageRefs": [{"bad": 1}, str(img)]}, 4
     )
-    assert pk == "task_k" and "20_1" in gk and gk["13"]["inputs"]["filename_prefix"] == "task_k"
+    assert pk == "task_k" and "20_1" in gk and gk["7"]["inputs"]["filename_prefix"] == "task_k"
 
-    monkeypatch.setattr(comfyui_media, "_is_flux2_klein_ready", lambda: False)
+    monkeypatch.setattr(comfyui_media, "_is_qwen_image21_heretic_ready", lambda: False)
     _touch_graph(comfy / "_setup/Flux1_Kontext_Dev_Edit_api.json", "4", "7", "11", "13")
     _touch(comfy / "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors", "")
     _touch(comfy / "models/vae/ae.safetensors", "")

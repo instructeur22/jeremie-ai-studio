@@ -47,7 +47,7 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
     title: 'Portrait éditorial lumière dorée',
     mode: 'image',
     aspectRatio: '16:9',
-    modelLabel: 'FLUX.2 [klein 9B] Q8',
+    modelLabel: 'Qwen-Image 2.1 Heretic',
     prompt:
       'Portrait cinématographique en contre-jour doré, grain pellicule 50mm f/1.4, regard intense, ombres douces et texture de peau ultra-naturelle.',
     gradient: 'from-amber-900/70 via-stone-900 to-zinc-950',

@@ -249,18 +249,6 @@ def _is_zimage_turbo_ready() -> bool:
     )
 
 
-def _is_flux2_klein_ready() -> bool:
-    """Vérifie la présence de FLUX.2 [klein 9B] Q8_0 GGUF + Qwen3-8B + Small Decoder VAE."""
-    comfy_dir = _current_comfyui_dir()
-    m = comfy_dir / "models"
-    return (
-        (comfy_dir / "_setup/Flux2Klein9B_api.json").is_file()
-        and (m / "diffusion_models/flux-2-klein-9b-Q8_0.gguf").is_file()
-        and (m / "text_encoders/qwen_3_8b_fp8mixed.safetensors").is_file()
-        and (m / "vae/full_encoder_small_decoder.safetensors").is_file()
-    )
-
-
 def _is_qwen_image21_heretic_ready() -> bool:
     """Vérifie la présence de Qwen-Image 2.1 INT8 + encodeur heretic fp8 + VAE bf16."""
     comfy_dir = _current_comfyui_dir()
@@ -514,28 +502,7 @@ def _discover_local_models() -> list[dict[str, Any]]:
             )
         )
 
-    # 2b. Image & Édition Multi-Références : FLUX.2 [klein 9B] Q8_0 (4 steps, 0-4 refs)
-    if _is_flux2_klein_ready():
-        local_models.append(
-            _model_spec(
-                "flux-2-klein-9b",
-                "FLUX.2 [klein 9B] Q8",
-                "image",
-                ["1:1", "16:9", "9:16", "4:3", "3:4"],
-                ["1024x1024", "1536x1024", "1024x1536"],
-                ["1s"],
-                neg=False,
-                seed=True,
-                img_ref=True,
-                max_refs=4,
-                badge="Local",
-                description=(
-                    "FLUX.2 [klein 9B] Q8_0 + Qwen3-8B : T2I & édition multi-références 4 steps"
-                ),
-            )
-        )
-
-    # 2b2. Image heretic : Qwen-Image 2.1 INT8 + encodeur Qwen3-VL 8B heretic fp8
+    # 2b. Image heretic : Qwen-Image 2.1 INT8 + encodeur Qwen3-VL 8B heretic fp8
     if _is_qwen_image21_heretic_ready():
         local_models.append(
             _model_spec(

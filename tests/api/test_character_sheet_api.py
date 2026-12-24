@@ -63,7 +63,7 @@ async def test_generate_character_sheet_endpoint(client_with_store_and_orchestra
 
     mock_orchestrator.submit_generation.assert_called_once()
     call_args = mock_orchestrator.submit_generation.call_args[0][0]
-    assert call_args.modelId == "flux-2-klein-9b"
+    assert call_args.modelId == "qwen-image-2.1-heretic"
     assert call_args.type == "image"
     assert "char_test_astrid" in call_args.tags
     assert "character_sheet" in call_args.tags
