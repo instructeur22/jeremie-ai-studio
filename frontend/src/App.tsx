@@ -933,7 +933,7 @@ export default function App(): React.ReactElement {
                         ? models.find((m) => m.type === 'video' && m.id.includes('ltx')) ||
                           models.find((m) => m.type === 'video' && m.id.includes('minimax')) ||
                           models.find((m) => m.type === 'video')
-                        : models.find((m) => m.type === 'image' && m.id.includes('klein')) ||
+                        : models.find((m) => m.type === 'image' && m.id.includes('qwen-image')) ||
                           models.find((m) => m.type === 'image' && m.id.includes('z-image')) ||
                           models.find((m) => m.type === 'image' && m.id.includes('noctq')) ||
                           models.find((m) => m.type === 'image');
@@ -943,10 +943,10 @@ export default function App(): React.ReactElement {
                       mediaType: mode,
                       prompt,
                       modelId:
-                        resolvedModel?.id || (mode === 'video' ? 'ltx-2.5' : 'flux-2-klein-9b'),
+                        resolvedModel?.id || (mode === 'video' ? 'ltx-2.5' : 'qwen-image-2.1-heretic'),
                       modelName:
                         resolvedModel?.name ||
-                        (mode === 'video' ? 'LTX-2.5 22B Distilled' : 'FLUX.2 [klein 9B] Q8'),
+                        (mode === 'video' ? 'LTX-2.5 22B Distilled' : 'Qwen-Image 2.1 Heretic'),
                       isFavorite: false,
                       parameters: { seed: -1, aspectRatio: '16:9', resolution: '1080p', duration: '5s' },
                       references: {},

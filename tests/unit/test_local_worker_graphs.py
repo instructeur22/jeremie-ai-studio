@@ -24,14 +24,14 @@ def test_local_worker_exports_available() -> None:
         for name in dir(graphs)
         if name.startswith(prefixes) or name == "DEFAULT_NEGATIVE_PROMPT"
     ]
-    assert len(graph_exports) == 23
+    assert len(graph_exports) == 22
 
 
 def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     sw = model_swapper.ModelSwapper()
-    sw.ensure_model("flux-2", load_fn=lambda m: {"m": m})
+    sw.ensure_model("qwen-image-2.1", load_fn=lambda m: {"m": m})
     hits: list[float] = []
-    sw.ensure_model("flux-2", on_progress=hits.append)
+    sw.ensure_model("qwen-image-2.1", on_progress=hits.append)
     assert hits == [1.0]
     sw.initialize()
     assert sw.active_model is None
@@ -113,12 +113,6 @@ def test_graphs_branches_and_malformed_nodes() -> None:
         prefix="p", weights=("u.gguf", "c.gguf", False),
     )
     assert mm_g["140:127"]["inputs"]["unet_name"] == "u.gguf"
-
-    flux_g = _g("3", "4", "5", "6", "7", "8", "10", "13")
-    graphs.configure_flux2_klein_graph(
-        flux_g, prompt="Studio", image_filenames=["r1.png", "r2.png"],
-    )
-    assert flux_g["8"]["inputs"]["positive"] == ["23_2", 0]
 
     qwen_g = _g("1", "2", "3", "4", "5", "6", "7")
     graphs.configure_qwen_image21_graph(

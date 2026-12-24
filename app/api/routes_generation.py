@@ -89,7 +89,9 @@ class AngleMatrixRequest(BaseModel):
         ),
         description="Instruction de conservation du sujet",
     )
-    modelId: str = Field(default="flux-2-klein-9b", description="Modèle d'image/angle local")
+    modelId: str = Field(
+        default="qwen-image-2.1-heretic", description="Modèle d'image/angle local"
+    )
     aspectRatio: str = Field(default="16:9", description="Ratio d'aspect")
     resolution: str = Field(default="1024x1024", description="Résolution")
     projectId: str | None = None
@@ -298,11 +300,6 @@ async def estimate_workload(
         elif "z-image" in mid or "z_image" in mid:
             estimated_seconds_gpu = 10 * batch
             vram_gb = 10.5
-        elif "klein" in mid:
-            # Mesuré 2026-12-19 : 19 s à froid (chargement des poids inclus), ~2 s à chaud,
-            # sans différence mesurable entre 1024x1024 et 1536x1024 (granularité 1 s).
-            estimated_seconds_gpu = 20 * batch
-            vram_gb = 13.2
         elif "noctq" in mid:
             estimated_seconds_gpu = (25 if is_hi_res_img else 17) * batch
             vram_gb = 11.2

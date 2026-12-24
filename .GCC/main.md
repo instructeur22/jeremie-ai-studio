@@ -159,6 +159,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
+- **Retrait FLUX.2 [klein 9B] — Qwen-Image 2.1 Heretic moteur image unique** *(en cours, décision mainteneur 2026-12-24)* : [`.GCC/branches/plan_flux2_retrait.md`](branches/plan_flux2_retrait.md). Suppression station (~19,2 Go) + code (catalogue, graphe, passerelle vidéo, routage T2I, estimation, planche personnage, frontend) ; replis Klein → Qwen.
 - **Pipeline Production en Masse TikTok 9:16 & Lip Sync LatentSync 1.6** *(validé localement sur GPU RTX 5000 Ada, 2026-11-15)* : [`.GCC/branches/plan_mass_production_pipeline.md`](branches/plan_mass_production_pipeline.md).
 - **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
@@ -185,6 +186,11 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Context** : Le remplacement de `tanarchy GSQ-RCO IQ2_S` par `Huihui-Qwen4-35B-A3B-abliterated-UD-IQ4_XS` provoquait un débordement VRAM sur la `RTX 5000 Ada` (`15 352 MiB` = `14.99 GiB`), car le shard 1 (`00001-of-00002.gguf`) de `UD-IQ4_XS` pèse **`19.11 GiB`** en VRAM (contraignant à un offload CPU), tandis que le shard 2 (`10.73 GiB`) n'est qu'une table `n-gram` Unsloth `IQ4_NL` hors VRAM et non le `ngram-Q8_0.gguf` ISTA (`20.27 GiB`).
   - **Discarded Options** : Conserver `UD-IQ4_XS` (`19.11 GiB` GPU) ou dépendre d'un réassemblage non vérifié avec le shard 2 `IQ4_NL`.
   - **Rationale** : Passage prioritaire sur `tanarchy v1.2 IQ2_S` (`12.47 GiB` shard 1 VRAM + `0.84 GiB` `mmproj-Qwen4-35B-A3B-BF16.gguf` = `13.31 GiB` avec marge KV pour 96K+) associé à `Qwen4-35B-A3B-ngram-Q8_0.gguf` (`20.27 GiB`, 0 VRAM), orchestré par [`restore_tanarchy_qwen4.py`](file:///home/instructeur/ComfyUI/_setup/restore_tanarchy_qwen4.py) (`jeremie-tanarchy-sync.service`) qui purgera `Huihui-Qwen4` (`30.68 GiB`) après validation GGUF ; mise à jour de `server.py` et `download_sota_2026_12.py`.
+
+- **2026-12-24 — Pivot moteur image : Qwen-Image 2.1 Heretic unique, retrait FLUX.2 [klein 9B]** :
+  - **Context** : Le mainteneur préfère la qualité de Qwen-Image 2.1 Heretic (DiT 2.1 + encodeur Qwen3-VL 8B heretic fp8 pottokao, même échelle que l'encodeur Flux2 mais ablitéré → fidélité ET liberté) et veut un « petit ménage » côté image. Flux2 Klein 9B restait le moteur image par défaut + la passerelle T2I de la chaîne vidéo NoctQ→Wan.
+  - **Discarded Options** : Conserver Flux2 en fallback rapide (rejeté : Qwen couvre les deux rôles — T2I/i2i références max 4 — avec meilleure qualité ; double moteur = surface de maintenance redondante) ; supprimer sans bascule (rejeté : la passerelle vidéo et le routage générique demandent un repli fonctionnel).
+  - **Rationale** : Suppression station des 3 poids Flux2 (`flux-2-klein-9b-Q8_0.gguf` 10,2 Go, `qwen_3_8b_fp8mixed.safetensors` 8,66 Go et `full_encoder_small_decoder.safetensors` 250 Mo — TE/VAE référencés uniquement par `_setup/Flux2Klein9B_api.json`, non partagés) + workflow ; replis Klein → Qwen dans `generate_noctq_start_frame` (passerelle vidéo), routage T2I générique, `modelId` par défaut (`routes_generation.py`), planche personnage (`routes_characters.py`) et frontend. Plan : `branches/plan_flux2_retrait.md`.
 
 ## 📈 Current Status
 

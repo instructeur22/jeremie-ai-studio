@@ -68,7 +68,7 @@ function pickAgentModel(
   const preferred =
     mediaType === 'video'
       ? matching.find((m) => m.id.includes('ltx'))
-      : matching.find((m) => m.id.includes('klein') || m.id.includes('z-image'));
+      : matching.find((m) => m.id.includes('qwen-image') || m.id.includes('z-image'));
   const found = preferred || matching.find((m) => m.badge === 'Local') || matching[0];
   return found ? { id: found.id, name: found.name } : { id: fallbackId, name: fallbackName };
 }
@@ -76,7 +76,7 @@ function pickAgentModel(
 function detectMediaIntent(text: string, models?: ModelDefinition[]): MediaIntent | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
-  const imgModel = pickAgentModel(models, 'image', 'flux-2-klein-9b', 'FLUX.2 [klein 9B] Q8');
+  const imgModel = pickAgentModel(models, 'image', 'qwen-image-2.1-heretic', 'Qwen-Image 2.1 Heretic');
   const vidModel = pickAgentModel(models, 'video', 'minimax-h3', 'MiniMax H3 Video');
 
   if (trimmed.startsWith('/image ') || trimmed.startsWith('/img ')) {
@@ -1110,7 +1110,7 @@ export const AgentsWorkspaceView: FC<AgentsWorkspaceViewProps> = ({
                 type="button"
                 data-testid="quick-generate-image-btn"
                 onClick={() => {
-                  const imgModel = pickAgentModel(models, 'image', 'flux-2-klein-9b', 'FLUX.2 [klein 9B] Q8');
+                  const imgModel = pickAgentModel(models, 'image', 'qwen-image-2.1-heretic', 'Qwen-Image 2.1 Heretic');
                   executeMediaGeneration({
                     type: 'image',
                     modelId: imgModel.id,

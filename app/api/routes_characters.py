@@ -275,7 +275,7 @@ async def generate_character_sheet(
     orchestrator: TaskOrchestrator = Depends(_get_task_orchestrator),
     store: JSONDocumentStore = Depends(get_json_store),
 ) -> dict[str, Any]:
-    """Génère une planche de référence (turnaround) FLUX.2 [klein 9B]."""
+    """Génère une planche de référence (turnaround) Qwen-Image 2.1 Heretic."""
     chars = await store.read_list(CHARACTERS_FILE.name)
     char_dict = next((c for c in chars if c.get("id") == character_id), None)
     if not char_dict:
@@ -301,7 +301,7 @@ async def generate_character_sheet(
     )
 
     gen_req = GenerationCreateRequest(
-        modelId="flux-2-klein-9b",
+        modelId="qwen-image-2.1-heretic",
         prompt=sheet_prompt,
         type="image",
         parameters=GenerationParameters(

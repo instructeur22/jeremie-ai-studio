@@ -117,11 +117,12 @@ def test_media_io_candidates_security_and_builders(
 
 
 def test_schemas_task_id_validation() -> None:
-    assert schemas.InferRequest(modelId="flux-2-klein-9b").taskId is None
-    assert schemas.InferRequest(taskId="task_1-A", modelId="flux-2-klein-9b").taskId == "task_1-A"
+    assert schemas.InferRequest(modelId="qwen-image-2.1-heretic").taskId is None
+    req_ok = schemas.InferRequest(taskId="task_1-A", modelId="qwen-image-2.1-heretic")
+    assert req_ok.taskId == "task_1-A"
     for bad_id in ("../bad", "task_1\n"):
         with pytest.raises(ValidationError):
-            schemas.InferRequest(taskId=bad_id, modelId="flux-2-klein-9b")
+            schemas.InferRequest(taskId=bad_id, modelId="qwen-image-2.1-heretic")
 
 
 @pytest.mark.asyncio

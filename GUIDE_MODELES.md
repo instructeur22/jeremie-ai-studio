@@ -23,8 +23,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 
 | Fonction Jeremie AI Studio | ID catalogue (`/api/models`) | Modèle actif retenu | Moteur local | Rôle précis |
 | :--- | :--- | :--- | :--- | :--- |
-| **Image (T2I & édition multi-refs)** | `flux-2-klein-9b` | **FLUX.2 [klein 9B] Q8_0** | ComfyUI (`:8188`) | Génération d'images haute fidélité et édition jusqu'à 4 références (`4 steps`). |
-| **Image qualité renforcée (heretic)** | `qwen-image-2.1-heretic` | **Qwen-Image 2.1 INT8 + encodeur Qwen3-VL 8B heretic fp8** | ComfyUI (`:8188`) | T2I + i2i par références intégrées au nœud d'encodage (`TextEncodeQwenImage21`, jusqu'à 4 refs) ; smoke `28 s` en `1024x1024`, pic total `15 027 MiB` — **décharger le LLM Bionic avant les runs lourds**. |
+| **Image (T2I & édition multi-refs)** | `qwen-image-2.1-heretic` | **Qwen-Image 2.1 INT8 + encodeur Qwen3-VL 8B heretic fp8** | ComfyUI (`:8188`) | T2I + i2i par références intégrées au nœud d'encodage (`TextEncodeQwenImage21`, jusqu'à 4 refs) ; smoke `28 s` en `1024x1024`, pic total `15 027 MiB` — **décharger le LLM Bionic avant les runs lourds**. |
 | **Vidéo (T2V, I2V & Storyboard)** | `ltx-2.5` | **LTX-2.5 22B Distilled (UD-Q4_K_XL)** | ComfyUI (`:8188`) | Génération vidéo `5s`/`10s` + audio natif stéréo + upscaler latent spatial x2. |
 | **Vidéo dramatique (non adoucie)** | `ltx-2.5-heretic` | **LTX-2.5 22B Heretic (Gemma4 INT8 ConvRot)** | ComfyUI (`:8188`) | Variante `diverofdark` (22 tenseurs refus patchés) : respect accru des scènes intenses/dramatiques. |
 | **Vidéo cinéma (scènes dynamiques)** | `minimax-h3` | **MiniMax H3 Video (FL2V Turbo 8-step)** | ComfyUI (`:8188`) | Chorégraphie/action dramatique multi-plans fidèle, zéro étirement (`114_crop`), `8 steps` turbo (20–25 qualité max), `720p` → `0,9 MP`. |
@@ -44,19 +43,9 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 
 ## 3. Détail complet des poids installés par pôle
 
-### 3.1. Image (`flux-2-klein-9b`)
+### 3.1. Image (`qwen-image-2.1-heretic`)
 
-Modèle unique retenu pour la génération et l'édition d'images.
-
-| Composant | Fichier | Taille |
-| :--- | :--- | :--- |
-| Diffusion | `ComfyUI/models/diffusion_models/flux-2-klein-9b-Q8_0.gguf` | `9,6 Go` |
-| Encodeur texte | `ComfyUI/models/text_encoders/qwen_3_8b_fp8mixed.safetensors` | `8,1 Go` |
-| VAE | `ComfyUI/models/vae/full_encoder_small_decoder.safetensors` | `238 Mo` |
-
-- **Capacités déclarées** : `1:1`, `16:9`, `9:16`, `4:3`, `3:4` · `1024x1024`, `1536x1024`, `1024x1536` · jusqu'à `4` images de référence · `seed` supporté.
-
-**Qwen-Image 2.1 Heretic (`qwen-image-2.1-heretic`)** :
+Modèle unique retenu pour la génération et l'édition d'images (T2I & i2i jusqu'à 4 références).
 
 | Composant | Fichier | Taille |
 | :--- | :--- | :--- |
@@ -135,13 +124,13 @@ Les trois moteurs couvrent des besoins complémentaires :
 
 ## 4. Règles d'orchestration VRAM et bonnes pratiques
 
-1. **Un seul moteur lourd actif en VRAM** : `LTX-2.5 22B` / `Heretic` (`14–14,6 Go`), `FLUX.2 [klein 9B]` (`9,6 Go`), `LongCat-Avatar-1.5` (`10,8 Go` avec `bs=30`), `Wan 2.2 S2V 14B` (`13 Go`), `FlashVSR 1.1` (`5,3 Go`) et `Qwen4 35B-A3B` (`~12,5 GiB`) ne peuvent pas résider simultanément sur les `15 352 MiB` de la RTX 5000 Ada.
+1. **Un seul moteur lourd actif en VRAM** : `LTX-2.5 22B` / `Heretic` (`14–14,6 Go`), `Qwen-Image 2.1 Heretic` (pic ~`14,7 Go`), `LongCat-Avatar-1.5` (`10,8 Go` avec `bs=30`), `Wan 2.2 S2V 14B` (`13 Go`), `FlashVSR 1.1` (`5,3 Go`) et `Qwen4 35B-A3B` (`~12,5 GiB`) ne peuvent pas résider simultanément sur les `15 352 MiB` de la RTX 5000 Ada.
 2. **Séquence recommandée pour un film court complet** :
    - **Étape 1 (Texte / Storyboard)** : `Qwen4 35B-A3B` découpe le script en plans et enrichit les prompts (Brand Kit + personnages `@Nom`).
-   - **Étape 2 (Images clés / Ancres)** : `FLUX.2 [klein 9B]` génère les visuels clés et références d'identité (`4 steps`).
+   - **Étape 2 (Images clés / Ancres)** : `Qwen-Image 2.1 Heretic` génère les visuels clés et références d'identité (jusqu'à `4` refs).
    - **Étape 3 (Vidéo + audio)** : `LTX-2.5 22B` (ou `LTX-2.5 22B Heretic` pour scènes dramatiques intenses) anime les plans (`5s` ou `10s`) avec interpolation optique `RIFE 4.26` (`48fps`).
    - **Étape 4 (Voix & Lip-Sync)** : `Qwen3-TTS` / `Kokoro` / `Phonon` / `edge-tts` produit les dialogues, puis `LatentSync v1.6` (doublage vidéo), `LongCat-Avatar-1.5` (dialogue 2 orateurs dans un seul plan depuis image fixe) ou `Wan 2.2 S2V` (avatar parlant solo) synchronise les visages.
    - **Étape 5 (Musique)** : `ACE-Step 1.5 Turbo` génère l'habillage musical stéréo.
    - **Étape 6 (Finition 4K)** : `FlashVSR 1.1` met à l'échelle les vidéos finales, `4x-UltraSharpV2` traite les images fixes.
-3. **Catalogue actif ciblé** : La station expose **`10` modèles locaux** dans `/api/models` (`ltx-2.5`, `ltx-2.5-heretic`, `flux-2-klein-9b`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `longcat-avatar-1.5`, `wan2.2-s2v`, `acestep-1.5`), plus les modèles auxiliaires TTS/STT/RIFE/Embeddings.
+3. **Catalogue actif ciblé** : La station expose **`11` modèles locaux** dans `/api/models` (`ltx-2.5`, `ltx-2.5-heretic`, `minimax-h3`, `qwen-image-2.1-heretic`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `longcat-avatar-1.5`, `wan2.2-s2v`, `acestep-1.5`), plus les modèles auxiliaires TTS/STT/RIFE/Embeddings.
 4. **Détection dynamique** : La source de vérité exécutée au démarrage du worker local reste [`app/local_worker/catalog.py`](app/local_worker/catalog.py) ; un modèle n'apparaît comme `Local` dans `/api/models` que si l'ensemble de ses poids et gabarits de workflow requis est présent sur disque.

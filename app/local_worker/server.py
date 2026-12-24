@@ -420,7 +420,6 @@ def create_worker_app(
                             "ltx",
                             "z-image",
                             "zimage",
-                            "klein",
                             "acestep",
                             "ace-step",
                         )

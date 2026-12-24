@@ -362,7 +362,7 @@ async def test_execute_comfyui_infer_end_to_end(
     t_img: dict[str, dict[str, Any]] = {"img1": {}}
     await comfyui_runner.execute_comfyui_infer(
         task_id="img1",
-        payload=InferRequest(modelId="flux-2-klein-9b", type="image", prompt="p"),
+        payload=InferRequest(modelId="qwen-image-2.1-heretic", type="image", prompt="p"),
         file_path=out_dir / "img1.png", cancel_event=asyncio.Event(),
         output_dir=out_dir, tasks=t_img,
     )
