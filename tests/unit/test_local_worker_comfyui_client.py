@@ -393,6 +393,23 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     assert pnt == "task_nt" and gnt["6"]["inputs"]["steps"] == 6
     assert pns == "task_ns" and gns["6"]["inputs"]["steps"] == 25
 
+    _touch_graph(
+        comfy / "_setup/QwenImage21_api.json",
+        "1", "2", "3", "4", "5", "6", "7",
+    )
+    monkeypatch.setattr(comfyui_media, "_is_qwen_image21_heretic_ready", lambda: True)
+    gq, pq = await _prep("q21", "qwen-image-2.1-heretic", {}, 25)
+    assert pq == "task_q21"
+    assert gq["5"]["inputs"]["latent_image"] == ["8", 0]
+    assert gq["7"]["inputs"]["filename_prefix"] == "task_q21"
+
+    gqr, pqr = await _prep(
+        "q21r", "qwen-image-2.1-heretic", {"imageRefs": [str(img)]}, 25
+    )
+    assert pqr == "task_q21r" and "20_1" in gqr
+    assert gqr["4"]["inputs"]["images.image_1"] == ["20_1", 0]
+    assert gqr["5"]["inputs"]["latent_image"] == ["4", 2]
+
 
 def test_worker_app_routes_acestep_audio_through_comfyui(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

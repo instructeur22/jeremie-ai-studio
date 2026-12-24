@@ -15,6 +15,7 @@ from app.local_worker.catalog import (
     _is_acestep_ready,
     _is_flux2_klein_ready,
     _is_noctq_ready,
+    _is_qwen_image21_heretic_ready,
     _is_zimage_turbo_ready,
 )
 from app.local_worker.comfyui_client import (
@@ -28,6 +29,7 @@ from app.local_worker.graphs import (
     configure_flux2_klein_graph,
     configure_noctq_graph,
     configure_noctq_multiref_edit_graph,
+    configure_qwen_image21_graph,
     configure_zimage_turbo_graph,
 )
 from app.local_worker.media_io import _resolve_allowed_media_path
@@ -251,6 +253,7 @@ async def prepare_image_graph(
     effective_neg = (payload.negativePrompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
     has_zimage = await asyncio.to_thread(_is_zimage_turbo_ready)
     has_klein = await asyncio.to_thread(_is_flux2_klein_ready)
+    has_qwen21 = await asyncio.to_thread(_is_qwen_image21_heretic_ready)
     has_noctq = await asyncio.to_thread(_is_noctq_ready)
     kontext_wf = comfy_dir / "_setup/Flux1_Kontext_Dev_Edit_api.json"
     has_kontext = await asyncio.to_thread(
@@ -270,6 +273,7 @@ async def prepare_image_graph(
     )
 
     is_zimage_req = "z-image" in mid or "zimage" in mid
+    is_qwen21_req = "qwen-image-2.1" in mid or "qwen_image_2.1" in mid or "qwen21" in mid
     is_klein_req = "klein" in mid or "flux-2" in mid or "flux2" in mid or (
         "flux" in mid and "kontext" not in mid
     )
@@ -282,7 +286,17 @@ async def prepare_image_graph(
         )
     )
     prefix = f"task_{task_id}"
-    if is_zimage_req and has_zimage and not staged_refs:
+    if is_qwen21_req and has_qwen21:
+        graph = await asyncio.to_thread(
+            load_workflow_graph, comfy_dir / "_setup/QwenImage21_api.json"
+        )
+        configure_qwen_image21_graph(
+            graph, prompt=payload.prompt, ratio=ratio, seed=base_seed,
+            steps=effective_steps, prefix=prefix,
+            negative_prompt=(payload.negativePrompt or None),
+            image_filenames=staged_refs,
+        )
+    elif is_zimage_req and has_zimage and not staged_refs:
         graph = await asyncio.to_thread(
             load_workflow_graph, comfy_dir / "_setup/ZImageTurbo_api.json"
         )

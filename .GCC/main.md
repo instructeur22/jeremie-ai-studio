@@ -34,6 +34,12 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🧠 Decisions Made
 
+- **2026-12-24 — Qwen-Image 2.1 + encodeur Heretic pottokao validé par le mainteneur** :
+  - **Contexte** : test terrain demandé par le mainteneur après le retrait de Flux3 Klein Heretic (PR #81). Fichiers retenus par Bionic : DiT `qwen_image_2.1_int8_convrot.safetensors` (Comfy-Org, 7,26 Go), TE `qwen3vl_8b_fp8_heretic.safetensors` (pottokao fp8, 9,34 Go — voie recommandée pour GPU NVIDIA sans node additionnel), VAE `qwen_image_2.1_vae_bf16.safetensors` (0,68 Go).
+  - **Options écartées** : NVFP4 pottokao (Blackwell seul, station sm_89) ; GGUF Q4_K_M + mmproj (exige le node `ComfyUI-GGUF-Qwen3VL-TE` non installé) ; famille `PE-I2I-Heretic-GGUF` (encodeur PE-I2I, pas le TE qwen3vl_8b).
+  - **Verdict mainteneur** : « vraiment hérétique à fond, très fidèle et très propre, c'est parfait » — validation du couple DiT INT8 ConvRot + TE heretic fp8 via workflow `_setup/QwenImage21_api.json` (`CLIPLoader` type `qwen_image` → `TextEncodeQwenImage21`, 25 steps / cfg 1.0).
+  - **Intégration studio faite et validée** (plan [plan_qwen_image21_heretic.md](branches/plan_qwen_image21_heretic.md)) : modèle `qwen-image-2.1-heretic` exposé (`neg=true`, `refs=true`, max 4) ; E2E API T2I 9:16 `24 s` (768×1344) + i2i réf `44 s` (1792×1024, identité conservée) après décharge LLM vérifiée (`nvidia-smi` 238 MiB) ; catalogue live `12` modèles ; `366 passed` + ruff vert. Livraison PR `feat/qwen-image-2.1-heretic` en attente de feu vert (changes non commités sur le worktree).
+
 - **2026-12-23 — Calibration MiniMax H3 : `megapixels` câblé et turbo 8 steps par défaut** :
   - **Context** : le benchmark 9:16 (`736×1280`, pic `14 926 MiB`, `213,3s`) a montré que `0,9 MP` tient sur la RTX 5000 Ada alors que l'UI sélectionnant `720p` restait silencieusement à `0,4 MP` (`480×864`), et que le défaut `steps=25` n'activait pas le LoRA turbo 8-step (`103,7s` à `0,4 MP`).
   - **Discarded Options** : laisser `0,4 MP` par défaut (720p ignoré) ; garder `steps=25` par défaut (coût quasi doublé par plan) ; câbler `megapixels` au-delà de `0,9 MP` (risque d'OOM à `14 926 MiB` sur `15 352 MiB`).
@@ -43,6 +49,11 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Context** : le retour mainteneur a montré que Flux2 « paraît mieux » en production parce qu'il reçoit les planches personnages en `ReferenceLatent` alors que Flux3, en T2I pur avec `maxImageRefs=0`, réinventait chaque identité. Les workflows officiels BFL `flux3_klein_int8_i2i/mi2i.json` existent (repo gated, token valide).
   - **Discarded Options** : conserver le repli klein pour les refs (deux qualités d'image dans une même série) ; brancher `ReferenceLatent` classique sans valider contre le nœud officiel.
   - **Rationale** : reproduction du câblage officiel — nœud `11 ReferenceMultiLatent` (`resolution=resize`, `resolution.megapixels=1.0`, `images.imageN` → `LoadImage` `20_i`, VAE `3`), sorties positif/négatif vers le KSampler `8` ; sérialisation API validée par soumission réelle ComfyUI (`26 s`, identité conservée). Catalogue passé à `supportsImageRef=true`, `maxImageRefs=4` ; la garde `not staged_refs` est retirée (les refs sont consommées par flux3).
+
+- **2026-12-24 — Intégration Qwen-Image 2.1 Heretic : TE intégré, latent T2I forcé aux dimensions du ratio** :
+  - **Context** : téléchargements stabilisés via `curl -C -` après stalls `hf download` (SHA-256 vérifiés) ; smoke direct ComfyUI `28 s` pic `15 027 MiB`. Le nœud `TextEncodeQwenImage21` produit un latent toujours carré en T2I (`resolution`) et suit la première référence avec refs — incompatible tel quel avec les ratios `9:16` de production.
+  - **Discarded Options** : exposer le modèle en T2I carré seulement (régression vs Flux2) ; brancher les refs en `ReferenceLatent` générique au lieu du mécanisme natif du nœud TE (vues par le TE + splicées en latents VAE) ; tester sans décharger le LLM Bionic (pic déjà à 98 % de la VRAM).
+  - **Rationale** : `configure_qwen_image21_graph` injecte un `EmptyLatentImage` aux dimensions du ratio quand il n'y a pas de référence, et laisse le latent du TE suivre la première référence sinon ; `resolution` du TE = `max(W,H)` ; branche prioritaire dans `prepare_image_graph` ; protocole de test imposé : `lms unload` + contrôle `nvidia-smi` avant tout run GPU.
 
 - **2026-12-24 — Retrait complet de FLUX.3 Klein Heretic (station + code)** :
   - **Context** : malgré les références câblées (levier 1) et un A/B heretic concluant sur la scène intense testée, la conclusion mainteneur reste inchangée : Flux3 heretic est peut-être plus net, mais rendu plus doux que Flux2 (non heretic) là où il devrait exceller côté « hérétique » — encodeur 4B ablitéré décalibré vs Qwen3-8B d'origine. Le mainteneur demande la suppression du modèle et de ses composants.
@@ -147,6 +158,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
+- **Intégration Qwen-Image 2.1 Heretic (image)** *(actif, ouvert 2026-12-24)* : [`.GCC/branches/plan_qwen_image21_heretic.md`](branches/plan_qwen_image21_heretic.md). DiT INT8 convrot + encodeur Qwen3-VL 8B heretic fp8 (SHA-256 vérifiés), smoke direct `28 s` ; intégration Studio en PR `feat/qwen-image-2.1-heretic` (branche prioritaire, latent T2I forcé aux dimensions du ratio, refs natives du TE).
 - **Pipeline Production en Masse TikTok 9:16 & Lip Sync LatentSync 1.6** *(validé localement sur GPU RTX 5000 Ada, 2026-11-15)* : [`.GCC/branches/plan_mass_production_pipeline.md`](branches/plan_mass_production_pipeline.md).
 - **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
@@ -210,4 +222,4 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 👉 Next Session Direction
 
-`main` = `7693731` (PR #81 fusionnée, Flux3 retiré, catalogue live `11` modèles sans `flux-3-klein-heretic`, worktree propre) : prêt à tester `ltx-2.5-heretic` et `longcat-avatar-1.5` dans l'UI (`http://127.0.0.1:5173`) ou à lancer la suite de la **Série 3** (*La Clinique de Rodrigo* — Épisode 02).
+`main` = `17a717a` : station dotée de Qwen-Image 2.1 validée par le mainteneur (hérétique à fond, fidèle, propre) et **intégration studio implémentée + validée E2E** (catalogue live `12` modèles avec `qwen-image-2.1-heretic`, T2I `24 s` / i2i réf `44 s`, `366 passed`). Prochaine étape : livraison de la PR `feat/qwen-image-2.1-heretic` (10 fichiers modifiés + plan `.GCC/` non commités sur le worktree — branch/commit/push/PR requièrent le feu vert du mainteneur selon `.gouvernance/accompanied-agent.md`), puis teardown `.GCC/resume.md`.

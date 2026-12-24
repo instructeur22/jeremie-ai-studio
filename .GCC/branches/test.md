@@ -823,3 +823,22 @@ Les deux validateurs documentaires ont été réexécutés après correction, m�
   - `ComfyUI-WanVideoWrapper` : 4 bugs amont bloquants pour le multi-locuteur LongCat (`nodes_sampler.py:1462` drop de `ref_target_masks`, `LongCat/nodes.py:54-57` rognage vertical `[2,832,480] -> [2,97,480]`, `wanvideo/modules/model.py:1185-1270` court-circuit self-attention LongCat, `LongCat/layers.py:203-208` mismatch `x_ref_attn_map`) — tous corrigés.
   - `code-reviewer` (2 passages) : `6 HIGH` + `7 MEDIUM` puis `2 MEDIUM` résiduels corrigés dans `b5734b8` et `d78a503` (0 CRITICAL / 0 HIGH restants).
   - `CI/Backend Quality Gate` sur `d78a503` : `ModuleNotFoundError: No module named 'PIL'` dans `test_longcat_and_ltx_heretic.py` — résolu dans `6a28e17` par encodeur PNG pure stdlib (`zlib`/`struct`).
+
+### Run: 2026-12-24 — Qwen-Image 2.1 + encodeur Heretic pottokao (validation mainteneur)
+- **Date**: 2026-12-24
+- **Cible**: station `/home/instructeur/ComfyUI` — DiT `qwen_image_2.1_int8_convrot.safetensors`, TE `qwen3vl_8b_fp8_heretic.safetensors`, VAE `qwen_image_2.1_vae_bf16.safetensors`, workflow `_setup/QwenImage21_api.json`.
+- **Status**: VALIDÉ PAR LE MAINTENEUR (« vraiment hérétique à fond, très fidèle et très propre, c'est parfait »).
+- **Output / Evidence**:
+  ```text
+  Poids au taille exact attendue (ls -la vérifié) :
+  diffusion_models/qwen_image_2.1_int8_convrot.safetensors  7 256 783 064 octets
+  text_encoders/qwen3vl_8b_fp8_heretic.safetensors          9 343 905 176 octets
+  vae/qwen_image_2.1_vae_bf16.safetensors                      675 509 688 octets
+  Résidus cache HF (.incomplete des lancements interrompus) purgés ; aucun processus hf restant.
+  Test terrain réalisé par le mainteneur sur la station (workflow 25 steps / cfg 1.0).
+  ```
+- **Bugs / Blocs rencontrés**:
+  - Premier lancement `hf download` échoué (`nohup: failed to run command 'download'` — échappement `$HF` dans `wsl bash -lc`) → relance via script fichier (`scratchpad qwen_dl.sh`, `tr -d '\r' | bash`).
+  - DiT figé à 280 Mo (socket morte) → kill du processus + relance ciblée, reprise Range OK depuis `280224044/7256783064`.
+  - VAE en attente séquentielle derrière le DiT dans le même repo (comportement hf normal).
+- **Suites restantes**: intégration studio non décidée ; `pytest tests/ -q` (365 passed) à rejouer avant toute PR d'intégration.

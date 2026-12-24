@@ -472,6 +472,33 @@ async def test_estimate_klein_uses_cold_load_calibration(tmp_path: Path) -> None
 
 
 @pytest.mark.asyncio
+async def test_estimate_qwen_image21_heretic_calibrated(tmp_path: Path) -> None:
+    from app.api.routes_generation import WorkloadEstimateRequest, estimate_workload
+    from app.storage.json_store import JSONDocumentStore
+
+    store = JSONDocumentStore(tmp_path)
+    std = await estimate_workload(
+        WorkloadEstimateRequest(
+            prompt="Pêcheur à l'aube", modelId="qwen-image-2.1-heretic", type="image"
+        ),
+        store=store,
+    )
+    hires = await estimate_workload(
+        WorkloadEstimateRequest(
+            prompt="Pêcheur à l'aube",
+            modelId="qwen-image-2.1-heretic",
+            type="image",
+            resolution="1536x1024",
+        ),
+        store=store,
+    )
+    # Smoke direct ComfyUI (2026-12-24) : 28 s en 1024x1024, pic total 15 027 MiB.
+    assert std["estimatedSecondsGpu"] == 30
+    assert std["estimatedVramGb"] == 14.5
+    assert hires["estimatedSecondsGpu"] == 45
+
+
+@pytest.mark.asyncio
 async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

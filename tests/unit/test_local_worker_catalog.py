@@ -225,6 +225,10 @@ def test_discover_local_models_full_populated_tree(
         "models/diffusion_models/flux-2-klein-9b-Q8_0.gguf",
         "models/text_encoders/qwen_3_8b_fp8mixed.safetensors",
         "models/vae/full_encoder_small_decoder.safetensors",
+        "_setup/QwenImage21_api.json",
+        "models/diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+        "models/text_encoders/qwen3vl_8b_fp8_heretic.safetensors",
+        "models/vae/qwen_image_2.1_vae_bf16.safetensors",
         "_setup/noctq/NoctQ_V4_api.json",
         "models/diffusion_models/NoctQ_V4_int8_convrot.safetensors",
         "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors",
@@ -278,6 +282,7 @@ def test_discover_local_models_full_populated_tree(
         "wan-2.2-i2v",
         "z-image-turbo",
         "flux-2-klein-9b",
+        "qwen-image-2.1-heretic",
         "noctq-v4",
         "flux-kontext-dev",
         "qwen4-35b-a3b",
@@ -294,6 +299,10 @@ def test_discover_local_models_full_populated_tree(
         "acestep-1.5",
     }
     assert expected_ids.issubset(found_ids)
+    qw_spec = next(m for m in discovered if m["id"] == "qwen-image-2.1-heretic")
+    assert qw_spec["capabilities"]["supportsImageRef"] is True
+    assert qw_spec["capabilities"]["maxImageRefs"] == 4
+    assert qw_spec["capabilities"]["supportsNegativePrompt"] is True
     lc_spec = next(m for m in discovered if m["id"] == "longcat-avatar-1.5")
     assert lc_spec["capabilities"]["maxAudioRefs"] == 2
     assert lc_spec["capabilities"]["maxVideoRefs"] == 0
