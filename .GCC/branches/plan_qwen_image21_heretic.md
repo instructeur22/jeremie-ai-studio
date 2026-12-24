@@ -27,9 +27,12 @@ I2I-ref gen_9b978d59f6 -> completed 44s, 1792x1024 (identite ref conservee, nuit
 ```
 
 ### Checkpoint final
-- [ ] Catalogue live : `12` modèles avec `qwen-image-2.1-heretic`.
-- [ ] Générations E2E API (T2I 9:16 + édition par référence) validées après décharge LLM.
-- [ ] Teardown `.GCC/resume.md`.
+- [x] Catalogue live : `12` modèles avec `qwen-image-2.1-heretic` (vérifié `GET /api/models`).
+- [x] Générations E2E API (T2I 9:16 `gen_165a272c39` 24 s + i2i réf `gen_9b978d59f6` 44 s) validées après décharge LLM (`nvidia-smi` 238 MiB).
+- [x] Livraison PR [#83](https://github.com/instructeur22/jeremie-ai-studio/pull/83) fusionnée (`93cedbe` → merge `1b5db0d`, CI 11/11, ecc-tools 0 failed).
+- [x] Teardown `.GCC/resume.md` (cette session).
+
+**Archivage** : en attente de confirmation écrite du mainteneur (Protocol D step 3).
 
 ## ⚠️ Mitigations & Edge Cases
 - **Risk**: pic VRAM proche de la limite (`15 027/15 352 MiB` au smoke) → OOM si unLLM résident subsiste.
