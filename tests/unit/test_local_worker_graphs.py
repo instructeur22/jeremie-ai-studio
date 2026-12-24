@@ -24,7 +24,7 @@ def test_local_worker_exports_available() -> None:
         for name in dir(graphs)
         if name.startswith(prefixes) or name == "DEFAULT_NEGATIVE_PROMPT"
     ]
-    assert len(graph_exports) == 22
+    assert len(graph_exports) == 23
 
 
 def test_model_swapper_state_and_cuda_backend(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,6 +119,22 @@ def test_graphs_branches_and_malformed_nodes() -> None:
         flux_g, prompt="Studio", image_filenames=["r1.png", "r2.png"],
     )
     assert flux_g["8"]["inputs"]["positive"] == ["23_2", 0]
+
+    flux3_g = _g("1", "2", "3", "4", "5", "6", "7", "8", "9", "10")
+    graphs.configure_flux3_klein_graph(
+        flux3_g, prompt="A red fox in snow", ratio="9:16", seed=42, prefix="task_f3",
+    )
+    assert flux3_g["4"]["inputs"]["text"] == "A red fox in snow"
+    assert flux3_g["5"]["inputs"]["text"] == ""
+    assert flux3_g["6"]["inputs"]["width"] == 768 and flux3_g["6"]["inputs"]["height"] == 1344
+    assert flux3_g["7"]["inputs"]["width"] == 768 and flux3_g["7"]["inputs"]["height"] == 1344
+    assert flux3_g["8"]["inputs"]["seed"] == 42
+    assert flux3_g["8"]["inputs"]["steps"] == 16
+    assert flux3_g["8"]["inputs"]["cfg"] == 1.0
+    assert flux3_g["8"]["inputs"]["sampler_name"] == "euler"
+    assert flux3_g["8"]["inputs"]["scheduler"] == "simple"
+    assert flux3_g["8"]["inputs"]["denoise"] == 1.0
+    assert flux3_g["10"]["inputs"]["filename_prefix"] == "task_f3"
 
     graphs.configure_noctq_multiref_edit_graph(
         {"5": None, "6": None}, prompt="p", image_filenames=[],

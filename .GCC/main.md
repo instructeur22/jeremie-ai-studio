@@ -39,6 +39,11 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Discarded Options** : laisser `0,4 MP` par défaut (720p ignoré) ; garder `steps=25` par défaut (coût quasi doublé par plan) ; câbler `megapixels` au-delà de `0,9 MP` (risque d'OOM à `14 926 MiB` sur `15 352 MiB`).
   - **Rationale** : `resolve_minimax_megapixels()` câble le nœud `115 ResolutionSelector` (`720p`/`1080p`/`4K` → `0,9 MP`, sinon `0,4 MP`) ; `comfyui_runner.py` prend `default_steps=8` pour `minimax-h3` (turbo) tout en conservant `20–25` pour la qualité maximale ; le dock bascule `steps` à `8` en sélectionnant `minimax-h3` et restaure `25` en le quittant (`resolveStepsOnModelChange`).
 
+- **2026-12-23 — Intégration FLUX.3 Klein Heretic : T2I distilled 16 steps, branche prioritaire avant klein** :
+  - **Context** : le smoke test Phase 2 (`1024x1024`, `16 steps`, CFG 1) n'a pris que `14s` avec un pic de `13 493 MiB` ; le workflow installé n'a aucun nœud d'image de référence (T2I pur), et le nom `flux-3-klein-heretic` contient « klein » (risque de routage silencieux vers FLUX.2 Klein 9B).
+  - **Discarded Options** : laisser le routage retomber sur klein (mauvais modèle sans erreur visible) ; brancher des références image non câblées dans le workflow ; exposer `supportsImageRef` à tort ; forcer des steps utilisateur sur un modèle distilled guidance-free.
+  - **Rationale** : branche `flux3` prioritaire dans `prepare_image_graph` (repli klein si poids absents, comme les autres modèles) ; `configure_flux3_klein_graph` force `16 steps / CFG 1.0 / euler / simple` ; catalogue honnête (`supportsImageRef=false`, `maxImageRefs=0`, `supportsNegativePrompt=false`) ; estimation recalibrée sur le smoke (`15s/25s`, `13,2 Go`).
+
 - **2026-12-23 — Intégration `ltx-2.5-heretic` (`diverofdark` ConvRot INT8) et `longcat-avatar-1.5` (`blocks_to_swap=30`, PNG stdlib)** :
   - **Context** : Le mainteneur souhaite un rendu vidéo plus fidèle sur les scènes dramatiques intenses et une vraie animation dialogue à 2 orateurs dans un seul plan sur `RTX 5000 Ada 16 Go`.
   - **Discarded Options** : (a) `DeepNeuralNerd` Gemma 4 stock (perd le fine-tune LTX des couches 11+) ; (b) `blocks_to_swap=16` sur LongCat-1.5 (`504.21s` / `13.625 GB` reserved — aucun gain face à `bs=30` : `499.04s` / `10.281 GB`) ; (c) import Pillow dans `longcat_avatar.py` (provoque `ModuleNotFoundError: PIL` sur la CI car absent de `requirements.txt`).
@@ -132,6 +137,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
+- **Intégration FLUX 3 Klein Heretic (image côté qualité)** *(actif, ouvert 2026-12-23)* : [`.GCC/branches/plan_flux3_klein_heretic.md`](branches/plan_flux3_klein_heretic.md). Choix mainteneur : FLUX 3 Image Klein distilled INT8 + encodeur heretic bf16 pottokao (refus 97→2) ; ComfyUI v0.49.1 supporte `flux3` natif (aucun add-on) ; Phase 0 = authentification HF gated par l'utilisateur ; intégration studio via PR `feat/flux3-klein-heretic` revue par reviewer sub-agent indépendant.
 - **Pipeline Production en Masse TikTok 9:16 & Lip Sync LatentSync 1.6** *(validé localement sur GPU RTX 5000 Ada, 2026-11-15)* : [`.GCC/branches/plan_mass_production_pipeline.md`](branches/plan_mass_production_pipeline.md).
 - **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).
 - **PR #29 — Corrections de revue documentaire** : [plan_pr29_review_feedback.md](branches/plan_pr29_review_feedback.md). Premier lot publié au commit `e985ef5f5db3375b71761c67f1be4c966d3fb612` après autorisation ; nouveau lot documentaire en validation/livraison. Instructions AGENTS.md/CLAUDE.md approuvées et appliquées ; aucun archivage.
