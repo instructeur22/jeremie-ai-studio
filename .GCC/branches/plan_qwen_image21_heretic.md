@@ -32,7 +32,7 @@ I2I-ref gen_9b978d59f6 -> completed 44s, 1792x1024 (identite ref conservee, nuit
 - [x] Livraison PR [#83](https://github.com/instructeur22/jeremie-ai-studio/pull/83) fusionnée (`93cedbe` → merge `1b5db0d`, CI 11/11, ecc-tools 0 failed).
 - [x] Teardown `.GCC/resume.md` (cette session).
 
-**Archivage** : en attente de confirmation écrite du mainteneur (Protocol D step 3).
+**Archivage** : confirmé le 2026-12-24 — confirmation écrite du mainteneur (« je confirme l'archivage du plan »), Protocol D step 3 satisfait.
 
 ## ⚠️ Mitigations & Edge Cases
 - **Risk**: pic VRAM proche de la limite (`15 027/15 352 MiB` au smoke) → OOM si unLLM résident subsiste.
