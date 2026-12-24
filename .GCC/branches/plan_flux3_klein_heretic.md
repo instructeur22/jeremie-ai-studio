@@ -85,3 +85,10 @@ DIMENSIONS: 1024x1024
 |---|---|---|---|
 | flux-3-klein-heretic 1 MP distilled 16 steps | — | 14 s, pic 13 493 MiB | ✓ OK (smoke 1024×1024) |
 | flux-3-klein-heretic hi-res (2K/4K natif) | — | — | — |
+
+## ➕ Addendum 2026-12-24 — Levier 1 : références image i2i/mi2i
+
+- [x] Workflows officiels `flux3_klein_int8_i2i.json` / `flux3_klein_int8_mi2i.json` récupérés du repo gated et analysés : conditionnement par `ReferenceMultiLatent` (resize 1 MP), jusqu'à 4 images (`image_1`..`image_4`).
+- [x] Sérialisation API validée par soumission réelle : `images.imageN` → `LoadImage`, `resolution="resize"`, `resolution.megapixels=1.0` (détail d'erreur ComfyUI), VAE `3` → nœud `11`, sorties vers KSampler `8` — génération `success` en `26 s`, identité conservée (inspection visuelle).
+- [x] Intégration : `configure_flux3_klein_graph(image_filenames=...)`, branche `prepare_image_graph` sans garde `not staged_refs`, catalogue `supportsImageRef=true` / `maxImageRefs=4`.
+- [ ] A/B heretic (levier 3) : même prompt dramatique + `@Marcus`, flux2 vs flux3 — en validation terrain après fusion.

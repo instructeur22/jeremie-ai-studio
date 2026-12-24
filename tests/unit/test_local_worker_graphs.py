@@ -134,7 +134,36 @@ def test_graphs_branches_and_malformed_nodes() -> None:
     assert flux3_g["8"]["inputs"]["sampler_name"] == "euler"
     assert flux3_g["8"]["inputs"]["scheduler"] == "simple"
     assert flux3_g["8"]["inputs"]["denoise"] == 1.0
+    assert flux3_g["8"]["inputs"]["positive"] == ["4", 0]
+    assert flux3_g["8"]["inputs"]["negative"] == ["5", 0]
     assert flux3_g["10"]["inputs"]["filename_prefix"] == "task_f3"
+
+    flux3_ref_g = _g("1", "2", "3", "4", "5", "6", "7", "8", "9", "10")
+    graphs.configure_flux3_klein_graph(
+        flux3_ref_g, prompt="Fox edit", ratio="1:1", seed=3, prefix="task_f3r",
+        image_filenames=["r1.png", "r2.png"],
+    )
+    assert flux3_ref_g["11"]["class_type"] == "ReferenceMultiLatent"
+    assert flux3_ref_g["11"]["inputs"]["resolution"] == "resize"
+    assert flux3_ref_g["11"]["inputs"]["resolution.megapixels"] == 1.0
+    assert flux3_ref_g["11"]["inputs"]["images.image0"] == ["20_1", 0]
+    assert flux3_ref_g["11"]["inputs"]["images.image1"] == ["20_2", 0]
+    assert flux3_ref_g["20_1"]["inputs"]["image"] == "r1.png"
+    assert flux3_ref_g["8"]["inputs"]["positive"] == ["11", 0]
+    assert flux3_ref_g["8"]["inputs"]["negative"] == ["11", 1]
+    assert flux3_ref_g["11"]["inputs"]["vae"] == ["3", 0]
+    assert flux3_ref_g["11"]["inputs"]["positive"] == ["4", 0]
+    assert flux3_ref_g["11"]["inputs"]["negative"] == ["5", 0]
+
+    # >4 refs et chaines vides : troncature a 4 references utiles
+    flux3_many_g = _g("1", "2", "3", "4", "5", "6", "7", "8", "9", "10")
+    graphs.configure_flux3_klein_graph(
+        flux3_many_g, prompt="Many refs", ratio="1:1", seed=5, prefix="task_f3m",
+        image_filenames=["r1.png", "", "r2.png", "r3.png", "r4.png", "r5.png"],
+    )
+    assert flux3_many_g["11"]["inputs"]["images.image3"] == ["20_4", 0]
+    assert "images.image4" not in flux3_many_g["11"]["inputs"]
+    assert "20_5" not in flux3_many_g
 
     graphs.configure_noctq_multiref_edit_graph(
         {"5": None, "6": None}, prompt="p", image_filenames=[],
