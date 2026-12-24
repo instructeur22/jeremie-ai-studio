@@ -24,7 +24,6 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | Fonction Jeremie AI Studio | ID catalogue (`/api/models`) | Modèle actif retenu | Moteur local | Rôle précis |
 | :--- | :--- | :--- | :--- | :--- |
 | **Image (T2I & édition multi-refs)** | `flux-2-klein-9b` | **FLUX.2 [klein 9B] Q8_0** | ComfyUI (`:8188`) | Génération d'images haute fidélité et édition jusqu'à 4 références (`4 steps`). |
-| **Image qualité renforcée (heretic)** | `flux-3-klein-heretic` | **FLUX.3 [klein] INT8 + encodeur heretic bf16** | ComfyUI (`:8188`) | T2I + i2i/mi2i par références (`ReferenceMultiLatent` officiel BFL) distilled `16 steps` CFG 1 (`14 s` mesurés en `1024x1024` T2I, pic `13 493 MiB` ; référence testée `26 s`). Licence FLUX Kommunity (usage perso/série sans revenue). |
 | **Vidéo (T2V, I2V & Storyboard)** | `ltx-2.5` | **LTX-2.5 22B Distilled (UD-Q4_K_XL)** | ComfyUI (`:8188`) | Génération vidéo `5s`/`10s` + audio natif stéréo + upscaler latent spatial x2. |
 | **Vidéo dramatique (non adoucie)** | `ltx-2.5-heretic` | **LTX-2.5 22B Heretic (Gemma4 INT8 ConvRot)** | ComfyUI (`:8188`) | Variante `diverofdark` (22 tenseurs refus patchés) : respect accru des scènes intenses/dramatiques. |
 | **Vidéo cinéma (scènes dynamiques)** | `minimax-h3` | **MiniMax H3 Video (FL2V Turbo 8-step)** | ComfyUI (`:8188`) | Chorégraphie/action dramatique multi-plans fidèle, zéro étirement (`114_crop`), `8 steps` turbo (20–25 qualité max), `720p` → `0,9 MP`. |
@@ -55,17 +54,6 @@ Modèle unique retenu pour la génération et l'édition d'images.
 | VAE | `ComfyUI/models/vae/full_encoder_small_decoder.safetensors` | `238 Mo` |
 
 - **Capacités déclarées** : `1:1`, `16:9`, `9:16`, `4:3`, `3:4` · `1024x1024`, `1536x1024`, `1024x1536` · jusqu'à `4` images de référence · `seed` supporté.
-
-**FLUX.3 [klein] Heretic (`flux-3-klein-heretic`)** :
-
-| Composant | Fichier | Taille |
-| :--- | :--- | :--- |
-| Diffusion INT8 convrot | `ComfyUI/models/diffusion_models/flux3-image-klein-int8-convrot.safetensors` | `5,5 Go` |
-| Encodeur texte heretic bf16 | `ComfyUI/models/text_encoders/flux3-klein-te-heretic-bf16.safetensors` | `8,3 Go` |
-| VAE | `ComfyUI/models/vae/flux2-vae.safetensors` | `321 Mo` |
-
-- **Réglages validés** : workflow `_setup/FLUX3Klein_api.json` (calqué sur l'officiel BFL) — `ModelSamplingFlux` shift `log(16)=2.7726`, KSampler **16 steps, CFG 1.0, euler/simple** (distilled guidance-free). Smoke test GPU (`1024x1024`) : **14 s**, pic VRAM **13 493 MiB**. Profil « heretic » aligné sur LTX-2.5 Heretic (refus 97→2, KL 0,037) ; licence FLUX Kommunity — usage perso/série sans revenue. Upsampler Qwen3.5 9B différé (optionnel).
-- **Références i2i/mi2i (2026-12-24)** : `configure_flux3_klein_graph` câble jusqu'à `4` références via `ReferenceMultiLatent` (`resize` 1 MP, sérialisation API `images.imageN` + `resolution.megapixels`) comme les workflows officiels `flux3_klein_int8_i2i/mi2i.json` ; test réel : renard de référence conservé (`26 s`). Catalogue : `supportsImageRef=true`, `maxImageRefs=4`.
 
 ### 3.2. Vidéo & interpolation (`ltx-2.5`, `ltx-2.5-heretic`, `minimax-h3` + `RIFE 4.26`)
 

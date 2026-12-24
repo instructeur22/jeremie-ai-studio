@@ -393,37 +393,6 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     assert pnt == "task_nt" and gnt["6"]["inputs"]["steps"] == 6
     assert pns == "task_ns" and gns["6"]["inputs"]["steps"] == 25
 
-    _touch_graph(
-        comfy / "_setup/FLUX3Klein_api.json",
-        "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
-    )
-    monkeypatch.setattr(comfyui_media, "_is_flux3_klein_heretic_ready", lambda: True)
-    gf3, pf3 = await _prep("f3", "flux-3-klein-heretic", {}, 25)
-    assert pf3 == "task_f3"
-    assert gf3["4"]["inputs"]["text"] == "p"
-    assert gf3["8"]["inputs"]["steps"] == 16 and gf3["8"]["inputs"]["cfg"] == 1.0
-    assert gf3["10"]["inputs"]["filename_prefix"] == "task_f3"
-
-    # Avec des références image : flux3 i2i/mi2i via ReferenceMultiLatent (nœud 11)
-    monkeypatch.setattr(comfyui_media, "_is_flux2_klein_ready", lambda: True)
-    gfr, pfr = await _prep("f3r", "flux-3-klein-heretic", {"imageRefs": [str(img)]}, 4)
-    assert pfr == "task_f3r" and gfr["11"]["class_type"] == "ReferenceMultiLatent"
-    assert gfr["8"]["inputs"]["positive"] == ["11", 0]
-    assert gfr["8"]["inputs"]["negative"] == ["11", 1]
-
-    # Poids flux3 absents : repli klein T2I
-    monkeypatch.setattr(comfyui_media, "_is_flux3_klein_heretic_ready", lambda: False)
-    gf3fb, pf3fb = await _prep("f3fb", "flux-3-klein-heretic", {}, 4)
-    assert pf3fb == "task_f3fb" and gf3fb["13"]["inputs"]["filename_prefix"] == "task_f3fb"
-    assert gf3fb["8"]["inputs"]["positive"] == ["4", 0]
-
-    # Poids flux3 absents avec références : repli klein multi-ref (refs jamais perdues)
-    gf3w, pf3w = await _prep(
-        "f3w", "flux-3-klein-heretic", {"imageRefs": [str(img)]}, 4
-    )
-    assert pf3w == "task_f3w" and "20_1" in gf3w
-    assert gf3w["13"]["inputs"]["filename_prefix"] == "task_f3w"
-
 
 def test_worker_app_routes_acestep_audio_through_comfyui(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -472,33 +472,6 @@ async def test_estimate_klein_uses_cold_load_calibration(tmp_path: Path) -> None
 
 
 @pytest.mark.asyncio
-async def test_estimate_flux3_klein_heretic_calibrated(tmp_path: Path) -> None:
-    from app.api.routes_generation import WorkloadEstimateRequest, estimate_workload
-    from app.storage.json_store import JSONDocumentStore
-
-    store = JSONDocumentStore(tmp_path)
-    std = await estimate_workload(
-        WorkloadEstimateRequest(
-            prompt="Renard dans la neige", modelId="flux-3-klein-heretic", type="image"
-        ),
-        store=store,
-    )
-    hires = await estimate_workload(
-        WorkloadEstimateRequest(
-            prompt="Renard dans la neige",
-            modelId="flux-3-klein-heretic",
-            type="image",
-            resolution="1536x1024",
-        ),
-        store=store,
-    )
-    # Smoke Phase 2 (2026-12-23) : 14 s en 1024x1024, pic 13 493 MiB.
-    assert std["estimatedSecondsGpu"] == 15
-    assert std["estimatedVramGb"] == 13.2
-    assert hires["estimatedSecondsGpu"] == 25
-
-
-@pytest.mark.asyncio
 async def test_lean_stack_fallback_routes_legacy_ids_to_flux2_klein_and_ltx25(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

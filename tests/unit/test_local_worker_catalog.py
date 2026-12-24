@@ -225,10 +225,6 @@ def test_discover_local_models_full_populated_tree(
         "models/diffusion_models/flux-2-klein-9b-Q8_0.gguf",
         "models/text_encoders/qwen_3_8b_fp8mixed.safetensors",
         "models/vae/full_encoder_small_decoder.safetensors",
-        "_setup/FLUX3Klein_api.json",
-        "models/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
-        "models/text_encoders/flux3-klein-te-heretic-bf16.safetensors",
-        "models/vae/flux2-vae.safetensors",
         "_setup/noctq/NoctQ_V4_api.json",
         "models/diffusion_models/NoctQ_V4_int8_convrot.safetensors",
         "models/diffusion_models/flux1-dev-kontext_fp8_scaled.safetensors",
@@ -282,7 +278,6 @@ def test_discover_local_models_full_populated_tree(
         "wan-2.2-i2v",
         "z-image-turbo",
         "flux-2-klein-9b",
-        "flux-3-klein-heretic",
         "noctq-v4",
         "flux-kontext-dev",
         "qwen4-35b-a3b",
@@ -299,10 +294,6 @@ def test_discover_local_models_full_populated_tree(
         "acestep-1.5",
     }
     assert expected_ids.issubset(found_ids)
-    f3_spec = next(m for m in discovered if m["id"] == "flux-3-klein-heretic")
-    assert f3_spec["capabilities"]["supportsImageRef"] is True
-    assert f3_spec["capabilities"]["maxImageRefs"] == 4
-    assert f3_spec["capabilities"]["supportsNegativePrompt"] is False
     lc_spec = next(m for m in discovered if m["id"] == "longcat-avatar-1.5")
     assert lc_spec["capabilities"]["maxAudioRefs"] == 2
     assert lc_spec["capabilities"]["maxVideoRefs"] == 0
