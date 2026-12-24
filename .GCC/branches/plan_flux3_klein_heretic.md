@@ -65,9 +65,9 @@ DIMENSIONS: 1024x1024
 ```
 
 ### Checkpoint final
-- [ ] Catalogue live : `GET /api/models` expose `flux-3-klein-heretic`.
-- [ ] Génération de bout en bout depuis l'UI web validée.
-- [ ] Teardown `.GCC/resume.md`.
+- [x] Catalogue live : `GET /api/models` expose `flux-3-klein-heretic` (`12` modèles, caps T2I `supportsImageRef=false`, `maxImageRefs=0`).
+- [x] Génération de bout en bout via l'API studio validée (`gen_2afc80d15e`, `completed` en `8s` à chaud, `1536x1024`) ; test depuis l'UI web à confirmer par l'utilisateur.
+- [x] Teardown `.GCC/resume.md`.
 
 ## ⚠️ Mitigations & Edge Cases
 - **Risk**: repos BFL gated sans token → 401/403.
