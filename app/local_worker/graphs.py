@@ -537,69 +537,6 @@ def configure_flux2_klein_graph(
     _set_node_input(graph, "8", "negative", neg_ref)
 
 
-def configure_flux3_klein_graph(
-    graph: dict[str, Any],
-    *,
-    prompt: str,
-    ratio: str = "1:1",
-    seed: int = 1,
-    prefix: str = "task_flux3_klein",
-    image_filenames: list[str] | None = None,
-) -> None:
-    """Configure `FLUX3Klein_api.json` en T2I (0 ref) ou i2i/mi2i par références (1..4 refs).
-
-    Nœuds (calqués sur le workflow officiel BFL) : 1 UNET, 2 CLIP flux3, 3 VAE,
-    4 encodeur positif, 5 encodeur négatif (vide), 6 ModelSamplingFlux,
-    7 EmptyFlux2LatentImage, 8 KSampler, 9 VAEDecode, 10 SaveImage.
-    Avec références : nœuds `20_i` LoadImage + `11` ReferenceMultiLatent
-    (resize 1 MP) dont les sorties positif/négatif alimentent le KSampler.
-    """
-    width, height = _SOTA_IMAGE_DIMS.get(ratio, (1024, 1024))
-    clean_prompt = sanitize_diffusion_prompt(prompt)
-    _set_node_input(graph, "4", "text", clean_prompt)
-    _set_node_input(graph, "5", "text", "")
-    _set_node_input(graph, "6", "width", width)
-    _set_node_input(graph, "6", "height", height)
-    _set_node_input(graph, "7", "width", width)
-    _set_node_input(graph, "7", "height", height)
-    _set_node_input(graph, "8", "seed", seed)
-    _set_node_input(graph, "8", "steps", 16)
-    _set_node_input(graph, "8", "cfg", 1.0)
-    _set_node_input(graph, "8", "sampler_name", "euler")
-    _set_node_input(graph, "8", "scheduler", "simple")
-    _set_node_input(graph, "8", "denoise", 1.0)
-    _set_node_input(graph, "10", "filename_prefix", prefix)
-
-    refs = [r for r in (image_filenames or []) if r][:4]
-    if not refs:
-        _set_node_input(graph, "8", "positive", ["4", 0])
-        _set_node_input(graph, "8", "negative", ["5", 0])
-        return
-
-    ref_inputs: dict[str, Any] = {
-        "positive": ["4", 0],
-        "negative": ["5", 0],
-        "vae": ["3", 0],
-        "resolution": "resize",
-        "resolution.megapixels": 1.0,
-    }
-    for idx, fname in enumerate(refs):
-        load_id = f"20_{idx + 1}"
-        graph[load_id] = {
-            "inputs": {"image": fname, "upload": "image"},
-            "class_type": "LoadImage",
-            "_meta": {"title": f"Load Ref {idx + 1}"},
-        }
-        ref_inputs[f"images.image{idx}"] = [load_id, 0]
-    graph["11"] = {
-        "inputs": ref_inputs,
-        "class_type": "ReferenceMultiLatent",
-        "_meta": {"title": "Reference Images"},
-    }
-    _set_node_input(graph, "8", "positive", ["11", 0])
-    _set_node_input(graph, "8", "negative", ["11", 1])
-
-
 def configure_ltx25_graph(
     graph: dict[str, Any],
     *,

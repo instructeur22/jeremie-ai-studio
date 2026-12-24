@@ -14,7 +14,6 @@ from app.local_worker.catalog import (
     _current_comfyui_dir,
     _is_acestep_ready,
     _is_flux2_klein_ready,
-    _is_flux3_klein_heretic_ready,
     _is_noctq_ready,
     _is_zimage_turbo_ready,
 )
@@ -27,7 +26,6 @@ from app.local_worker.graphs import (
     _set_node_input,
     configure_acestep_graph,
     configure_flux2_klein_graph,
-    configure_flux3_klein_graph,
     configure_noctq_graph,
     configure_noctq_multiref_edit_graph,
     configure_zimage_turbo_graph,
@@ -253,7 +251,6 @@ async def prepare_image_graph(
     effective_neg = (payload.negativePrompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
     has_zimage = await asyncio.to_thread(_is_zimage_turbo_ready)
     has_klein = await asyncio.to_thread(_is_flux2_klein_ready)
-    has_flux3 = await asyncio.to_thread(_is_flux3_klein_heretic_ready)
     has_noctq = await asyncio.to_thread(_is_noctq_ready)
     kontext_wf = comfy_dir / "_setup/Flux1_Kontext_Dev_Edit_api.json"
     has_kontext = await asyncio.to_thread(
@@ -273,7 +270,6 @@ async def prepare_image_graph(
     )
 
     is_zimage_req = "z-image" in mid or "zimage" in mid
-    is_flux3_req = "flux3" in mid or "flux-3" in mid
     is_klein_req = "klein" in mid or "flux-2" in mid or "flux2" in mid or (
         "flux" in mid and "kontext" not in mid
     )
@@ -286,21 +282,7 @@ async def prepare_image_graph(
         )
     )
     prefix = f"task_{task_id}"
-    if is_flux3_req and has_flux3:
-        # T2I et i2i/mi2i (références via ReferenceMultiLatent, comme l'officiel BFL).
-        if effective_steps != 16:
-            logger.info(
-                "FLUX.3 Klein distilled : steps utilisateur %s ignorés (16 steps forcés).",
-                effective_steps,
-            )
-        graph = await asyncio.to_thread(
-            load_workflow_graph, comfy_dir / "_setup/FLUX3Klein_api.json"
-        )
-        configure_flux3_klein_graph(
-            graph, prompt=payload.prompt, ratio=ratio, seed=base_seed, prefix=prefix,
-            image_filenames=staged_refs,
-        )
-    elif is_zimage_req and has_zimage and not staged_refs:
+    if is_zimage_req and has_zimage and not staged_refs:
         graph = await asyncio.to_thread(
             load_workflow_graph, comfy_dir / "_setup/ZImageTurbo_api.json"
         )
@@ -309,10 +291,9 @@ async def prepare_image_graph(
             steps=effective_steps if effective_steps <= 12 else 8, prefix=prefix,
         )
     elif use_klein:
-        if not is_klein_req or is_flux3_req:
+        if not is_klein_req:
             logger.info(
-                "Modèle image '%s' routé vers FLUX.2 [klein 9B] "
-                "(poids flux3 absents ou indisponibles).",
+                "Modèle image '%s' absent sur disque : routage vers FLUX.2 [klein 9B].",
                 payload.modelId,
             )
         graph = await asyncio.to_thread(
