@@ -417,7 +417,6 @@ def create_worker_app(
                             "flux",
                             "wan",
                             "cogvideo",
-                            "ltx",
                             "z-image",
                             "zimage",
                             "acestep",

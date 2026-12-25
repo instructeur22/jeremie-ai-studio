@@ -46,16 +46,23 @@ def _setup_mock_comfyui_for_wan_and_fluidity(
     setup_dir = comfy_dir / "_setup"
     noctq_dir = setup_dir / "noctq"
     diff_dir = comfy_dir / "models" / "diffusion_models"
+    te_h3_dir = comfy_dir / "models" / "text_encoders" / "H3"
     vae_dir = comfy_dir / "models" / "vae"
     out_video_dir = comfy_dir / "output" / "video"
     out_img_dir = comfy_dir / "output"
-    for d in (setup_dir, noctq_dir, diff_dir, vae_dir, out_video_dir, out_img_dir):
+    for d in (setup_dir, noctq_dir, diff_dir, te_h3_dir, vae_dir, out_video_dir, out_img_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     (diff_dir / "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors").write_bytes(b"W_HIGH")
     (diff_dir / "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors").write_bytes(b"W_LOW")
     (diff_dir / "NoctQ_V4_int8_convrot.safetensors").write_bytes(b"NOCTQ")
+    # Poids MiniMax H3 INT8 complets (unet + TE + 2 VAE) pour _resolve_minimax_h3_weights
     (diff_dir / "minimax_h3_fl2va_pruned_int8_convrot.safetensors").write_bytes(b"MM")
+    (te_h3_dir / "qwen3vl_32b_h3_ultra_uncensored_heretic_int8_convrot.safetensors").write_bytes(
+        b"MMTE"
+    )
+    (vae_dir / "minimax_h3_video_vae_int8_convrot.safetensors").write_bytes(b"MMVVAE")
+    (vae_dir / "minimax_h3_audio_vae_fp32.safetensors").write_bytes(b"MMAVAE")
 
     (setup_dir / "MiniMax_H3_T2V_Heretic_api.json").write_text(
         json.dumps(

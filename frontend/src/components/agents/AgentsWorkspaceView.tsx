@@ -67,7 +67,7 @@ function pickAgentModel(
   const matching = models.filter((m) => m.type === mediaType);
   const preferred =
     mediaType === 'video'
-      ? matching.find((m) => m.id.includes('ltx'))
+      ? matching.find((m) => m.id.includes('minimax'))
       : matching.find((m) => m.id.includes('qwen-image') || m.id.includes('z-image'));
   const found = preferred || matching.find((m) => m.badge === 'Local') || matching[0];
   return found ? { id: found.id, name: found.name } : { id: fallbackId, name: fallbackName };

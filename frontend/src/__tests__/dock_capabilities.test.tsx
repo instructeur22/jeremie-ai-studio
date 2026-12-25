@@ -205,11 +205,11 @@ describe('ModelSelectorPopover & ParameterRegistry', () => {
 
   it('resolves turbo steps when switching to minimax-h3 and restores 25 when leaving', () => {
     expect(resolveStepsOnModelChange(undefined, 'minimax-h3', 25)).toBe(8);
-    expect(resolveStepsOnModelChange('ltx-2.5', 'minimax-h3', undefined)).toBe(8);
-    expect(resolveStepsOnModelChange('minimax-h3', 'ltx-2.5', 8)).toBe(25);
+    expect(resolveStepsOnModelChange('wan-2.2-i2v', 'minimax-h3', undefined)).toBe(8);
+    expect(resolveStepsOnModelChange('minimax-h3', 'wan-2.2-i2v', 8)).toBe(25);
     // Les valeurs choisies par l'utilisateur sont préservées
-    expect(resolveStepsOnModelChange('minimax-h3', 'ltx-2.5', 20)).toBe(20);
-    expect(resolveStepsOnModelChange(undefined, 'ltx-2.5', 25)).toBe(25);
+    expect(resolveStepsOnModelChange('minimax-h3', 'wan-2.2-i2v', 20)).toBe(20);
+    expect(resolveStepsOnModelChange(undefined, 'wan-2.2-i2v', 25)).toBe(25);
   });
 
   it('ParameterRegistry hides steps slider in upscale mode while keeping it in video mode', () => {

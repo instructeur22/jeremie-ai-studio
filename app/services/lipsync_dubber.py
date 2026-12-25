@@ -743,17 +743,15 @@ async def _generate_silent_portrait_base_video(
     *,
     cancel_event: asyncio.Event | None = None,
 ) -> bool:
-    """Anime un portrait fixe à bouche fermée via Wan 2.2 I2V ou LTX-2.5 I2V avant LatentSync."""
+    """Anime un portrait fixe à bouche fermée via Wan 2.2 I2V avant LatentSync."""
     import json
 
     import httpx
 
-    from app.local_worker.catalog import _is_ltx25_ready
-    from app.local_worker.graphs import configure_ltx25_graph, configure_wan22_graph
+    from app.local_worker.graphs import configure_wan22_graph
 
     comfy_dir = _resolve_comfy_dir()
     wf_path = comfy_dir / "_setup" / "Wan22_I2V_LightX2V_api.json"
-    ltx_wf_path = comfy_dir / "_setup" / "LTX25_I2V_api.json"
     comfy_models = comfy_dir / "models"
     required = (
         wf_path,
@@ -761,10 +759,7 @@ async def _generate_silent_portrait_base_video(
         comfy_models / "diffusion_models" / "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
     )
     use_wan22 = await asyncio.to_thread(lambda: all(p.is_file() for p in required))
-    use_ltx25 = (not use_wan22) and await asyncio.to_thread(
-        lambda: ltx_wf_path.is_file() and _is_ltx25_ready()
-    )
-    if not use_wan22 and not use_ltx25:
+    if not use_wan22:
         return False
 
     comfy_base = "http://127.0.0.1:8188"
@@ -799,8 +794,7 @@ async def _generate_silent_portrait_base_video(
 
     prefix = f"video/ls_base_{run_tag}"
     try:
-        active_wf = ltx_wf_path if use_ltx25 else wf_path
-        raw_wf = await asyncio.to_thread(active_wf.read_text, encoding="utf-8")
+        raw_wf = await asyncio.to_thread(wf_path.read_text, encoding="utf-8")
         graph = json.loads(raw_wf)
         clean_desc = _VOICE_TAG_RE.sub("", _BRACKET_META_RE.sub("", prompt_text or "")).strip()
         motion_prompt = (
@@ -809,28 +803,16 @@ async def _generate_silent_portrait_base_video(
         ).strip()
         seed_val = int(uuid.uuid4().int % 900000000) + 100000
         dur_val = min(5.0, max(2.0, duration_sec))
-        if use_ltx25:
-            configure_ltx25_graph(
-                graph,
-                prompt=motion_prompt,
-                seed=seed_val,
-                duration_sec=dur_val,
-                ratio=ratio,
-                prefix=prefix,
-                image_filename=staged_img_name,
-                silent_lips=True,
-            )
-        else:
-            configure_wan22_graph(
-                graph,
-                prompt=motion_prompt,
-                start_image_filename=staged_img_name,
-                seed=seed_val,
-                duration_sec=dur_val,
-                ratio=ratio,
-                prefix=prefix,
-                silent_lips=True,
-            )
+        configure_wan22_graph(
+            graph,
+            prompt=motion_prompt,
+            start_image_filename=staged_img_name,
+            seed=seed_val,
+            duration_sec=dur_val,
+            ratio=ratio,
+            prefix=prefix,
+            silent_lips=True,
+        )
         async with httpx.AsyncClient(timeout=30.0) as client:
             sub = await client.post(
                 f"{comfy_base}/prompt",

@@ -1,4 +1,4 @@
-"""Tests unitaires de la mise à niveau SOTA 2026-12 (ComfyUI v0.49.1, RIFE, LTX-2.5, FLUX.2)."""
+"""Tests unitaires de la mise à niveau SOTA 2026-12 (ComfyUI v0.49.1, RIFE, MiniMax H3, FLUX.2)."""
 
 from __future__ import annotations
 
@@ -13,12 +13,8 @@ from app.local_worker.catalog import (
     _resolve_bionic_model_target,
 )
 from app.local_worker.graphs import (
-    SILENT_LIPS_AUDIO_LINE,
-    SILENT_LIPS_NEGATIVE_TOKENS,
-    compute_ltx25_segment_frames,
     configure_acestep_graph,
     configure_flashvsr_graph,
-    configure_ltx25_graph,
     configure_zimage_turbo_graph,
     should_use_silent_lips,
 )
@@ -53,25 +49,17 @@ def test_resolve_bionic_model_target_filters_non_chat_models() -> None:
     )
 
 
-def test_task_kind_supports_ltx25_native_audio_and_acestep_audio() -> None:
-    assert model_has_native_audio("ltx-2.5") is True
+def test_task_kind_supports_minimax_native_audio_and_acestep_audio() -> None:
     assert model_has_native_audio("minimax-h3") is True
     assert model_has_native_audio("wan-2.2-i2v") is False
     assert is_audio_task("audio", "acestep-1.5", []) is True
     assert is_audio_task(None, "acestep-1.5", []) is True
     assert is_video_task("audio", "acestep-1.5", []) is False
-    assert is_video_task(None, "ltx-2.5", []) is True
-    assert should_use_silent_lips("ltx-2.5", "Vent doux sur la mer", {}, "video") is False
+    assert is_video_task(None, "minimax-h3", []) is True
+    assert should_use_silent_lips("minimax-h3", "Vent doux sur la mer", {}, "video") is False
     assert (
-        should_use_silent_lips("ltx-2.5", 'Alice dit : "Bonjour !"', {}, "video") is True
+        should_use_silent_lips("minimax-h3", 'Alice dit : "Bonjour !"', {}, "video") is True
     )
-
-
-def test_compute_ltx25_segment_frames_multiple_of_8_plus_1() -> None:
-    for sec in (1.0, 2.5, 5.0, 8.0, 10.0):
-        frames = compute_ltx25_segment_frames(sec)
-        assert frames >= 25
-        assert (frames - 1) % 8 == 0
 
 
 def _load_or_synthetic(path_str: str, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -101,39 +89,7 @@ def test_configure_zimage_turbo_workflow() -> None:
     assert z_wf["10"]["inputs"]["filename_prefix"] == "z_test"
 
 
-def test_configure_ltx25_flashvsr_and_acestep_workflows() -> None:
-    ltx_t2v = _load_or_synthetic(
-        "/home/instructeur/ComfyUI/_setup/LTX25_T2V_api.json",
-        {
-            "6": {"inputs": {"text": ""}},
-            "7": {"inputs": {"text": "neg"}},
-            "8": {"inputs": {"frame_rate": 24.0}},
-            "9": {"inputs": {"width": 640, "height": 352, "length": 121}},
-            "10": {"inputs": {"frames_number": 121, "frame_rate": 24.0}},
-            "12": {"inputs": {"noise_seed": 1}},
-            "20": {"inputs": {"noise_seed": 2}},
-            "28": {"inputs": {"fps": 24.0}},
-            "29": {"inputs": {"filename_prefix": "video/ltx"}},
-        },
-    )
-    configure_ltx25_graph(
-        ltx_t2v,
-        prompt="Océan agité au crépuscule",
-        seed=12,
-        duration_sec=5.0,
-        ratio="16:9",
-        prefix="video/ltx_t",
-        silent_lips=True,
-    )
-    # Stage 1 (half-res) strictement multiple de 32
-    assert ltx_t2v["9"]["inputs"]["width"] == 640
-    assert ltx_t2v["9"]["inputs"]["height"] == 352
-    assert ltx_t2v["9"]["inputs"]["width"] % 32 == 0
-    assert ltx_t2v["9"]["inputs"]["height"] % 32 == 0
-    assert ltx_t2v["9"]["inputs"]["length"] == 121
-    assert SILENT_LIPS_AUDIO_LINE in ltx_t2v["6"]["inputs"]["text"]
-    assert SILENT_LIPS_NEGATIVE_TOKENS in ltx_t2v["7"]["inputs"]["text"]
-
+def test_configure_flashvsr_and_acestep_workflows() -> None:
     vsr = _load_or_synthetic(
         "/home/instructeur/ComfyUI/_setup/FlashVSR_Upscale_api.json",
         {
@@ -323,30 +279,30 @@ async def test_estimate_workload_supports_sota_2026_models(tmp_path: Path) -> No
 
     store = JSONDocumentStore(tmp_path)
 
-    ltx_est = await estimate_workload(
+    h3_est = await estimate_workload(
         WorkloadEstimateRequest(
             prompt="Plan sur une rue pluvieuse la nuit. La caméra glisse lentement vers un néon.",
-            modelId="ltx-2.5",
+            modelId="minimax-h3",
             type="video",
-            duration="auto",
+            duration="10s",
         ),
         store=store,
     )
-    assert ltx_est["vramTotalGb"] == 16.0
-    assert ltx_est["estimatedVramGb"] <= 16.0
-    assert ltx_est["estimatedSecondsGpu"] == 522
+    assert h3_est["vramTotalGb"] == 16.0
+    assert h3_est["estimatedVramGb"] <= 16.0
+    assert h3_est["estimatedSecondsGpu"] == 522
 
-    ltx_720_est = await estimate_workload(
+    h3_720_est = await estimate_workload(
         WorkloadEstimateRequest(
             prompt="Plan sur une rue pluvieuse la nuit.",
-            modelId="ltx-2.5",
+            modelId="minimax-h3",
             type="video",
             duration="5s",
             resolution="720p",
         ),
         store=store,
     )
-    assert ltx_720_est["estimatedSecondsGpu"] == 180
+    assert h3_720_est["estimatedSecondsGpu"] == 210
 
     zimg_est = await estimate_workload(
         WorkloadEstimateRequest(
@@ -471,10 +427,10 @@ async def test_estimate_qwen_image21_heretic_calibrated(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
+async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_minimax_h3(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Si seuls Qwen-Image 2.1 Heretic et LTX-2.5 existent, les IDs hérités routent sans erreur."""
+    """Seuls Qwen-Image 2.1 Heretic et MiniMax H3 présents : le routage hérité réussit."""
     import asyncio
 
     import httpx
@@ -490,21 +446,21 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
     diff_dir = m_dir / "diffusion_models"
     te_dir = m_dir / "text_encoders"
     vae_dir = m_dir / "vae"
+    h3_te_dir = te_dir / "H3"
     ups_dir = m_dir / "latent_upscale_models"
     out_video = comfy_dir / "output" / "video"
     out_root = comfy_dir / "output"
-    for d in (setup_dir, diff_dir, te_dir, vae_dir, ups_dir, out_video, out_root):
+    for d in (setup_dir, diff_dir, te_dir, h3_te_dir, vae_dir, ups_dir, out_video, out_root):
         d.mkdir(parents=True, exist_ok=True)
 
-    # Poids présents uniquement pour Qwen-Image 2.1 Heretic et LTX-2.5 22B
+    # Poids présents uniquement pour Qwen-Image 2.1 Heretic et MiniMax H3 INT4
     (diff_dir / "qwen_image_2.1_int8_convrot.safetensors").write_bytes(b"QI21")
     (te_dir / "qwen3vl_8b_fp8_heretic.safetensors").write_bytes(b"Q3VL8B")
     (vae_dir / "qwen_image_2.1_vae_bf16.safetensors").write_bytes(b"QVAE")
-    (diff_dir / "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").write_bytes(b"LTX")
-    (te_dir / "gemma4_12b_ltx25-int8.safetensors").write_bytes(b"GEMMA")
-    (vae_dir / "ltx-2.5-video-vae-bf16.safetensors").write_bytes(b"LVAE")
-    (vae_dir / "ltx-2.5-audio-vae-bf16.safetensors").write_bytes(b"LAVAE")
-    (ups_dir / "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors").write_bytes(b"LUPS")
+    (diff_dir / "minimax_h3_fl2va_pruned_int4_convrot.safetensors").write_bytes(b"H3U")
+    (h3_te_dir / "qwen3vl_32b_minimax_h3_int4_convrot.safetensors").write_bytes(b"H3TE")
+    (vae_dir / "minimax_h3_video_vae_int8_convrot.safetensors").write_bytes(b"H3VVAE")
+    (vae_dir / "minimax_h3_audio_vae_fp32.safetensors").write_bytes(b"H3AVAE")
 
     qwen_graph = {
         "1": {"inputs": {}},
@@ -515,22 +471,14 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
         "6": {"inputs": {}},
         "7": {"inputs": {"filename_prefix": ""}},
     }
-    ltx_graph = {
-        "6": {"inputs": {"text": ""}},
-        "7": {"inputs": {"text": "neg"}},
-        "8": {"inputs": {"frame_rate": 24.0}},
-        "9": {"inputs": {"width": 640, "height": 352, "length": 121}},
-        "10": {"inputs": {"frames_number": 121, "frame_rate": 24.0}},
-        "12": {"inputs": {"noise_seed": 1}},
-        "20": {"inputs": {"noise_seed": 2}},
-        "28": {"inputs": {"fps": 24.0}},
-        "29": {"inputs": {"filename_prefix": "video/ltx"}},
-        "30": {"inputs": {"image": "start.png"}},
-        "31": {"inputs": {"width": 1280, "height": 704}},
-    }
+    h3_graph = {"1": {"inputs": {}}, "92": {"inputs": {"filename_prefix": ""}}}
     (setup_dir / "QwenImage21_api.json").write_text(json.dumps(qwen_graph), encoding="utf-8")
-    (setup_dir / "LTX25_T2V_api.json").write_text(json.dumps(ltx_graph), encoding="utf-8")
-    (setup_dir / "LTX25_I2V_api.json").write_text(json.dumps(ltx_graph), encoding="utf-8")
+    (setup_dir / "MiniMax_H3_T2V_Heretic_api.json").write_text(
+        json.dumps(h3_graph), encoding="utf-8"
+    )
+    (setup_dir / "MiniMax_H3_I2V_Heretic_api.json").write_text(
+        json.dumps(h3_graph), encoding="utf-8"
+    )
     monkeypatch.setattr(worker_server, "_COMFYUI_DIR", comfy_dir)
 
     async def _noop_weave(*_a: Any, **_kw: Any) -> dict[str, Any]:
@@ -584,15 +532,15 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
                         }
                     }
                     return _Resp(200, img_hist)
-                vname = f"ltx_{pid}.mp4"
+                vname = f"{pid}.mp4"
                 (out_video / vname).write_bytes(b"\x00\x00\x00\x18ftypmp42")
-                ltx_hist = {
+                h3_hist = {
                     pid: {
                         "status": {"status_str": "success"},
-                        "outputs": {"29": {"gifs": [{"filename": vname, "subfolder": "video"}]}},
+                        "outputs": {"92": {"videos": [{"filename": vname, "subfolder": "video"}]}},
                     }
                 }
-                return _Resp(200, ltx_hist)
+                return _Resp(200, h3_hist)
             return _Resp(404, {})
 
         async def post(self, url: str, json: dict[str, Any] | None = None) -> _Resp:
@@ -600,8 +548,8 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
             if url.endswith("/prompt") and json is not None:
                 counter += 1
                 g = json["prompt"]
-                is_img = "29" not in g
-                kind = "img" if is_img else "ltx"
+                is_img = "92" not in g
+                kind = "img" if is_img else "h3"
                 pid = f"{kind}_{counter}"
                 submitted.append((kind, g))
                 return _Resp(200, {"prompt_id": pid})
@@ -638,19 +586,6 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
             ("img_noctq", "noctq-v4", "image", {"steps": 25}),
             ("img_zimg", "z-image-turbo", "image", {"steps": 8}),
             ("vid_mm", "minimax-h3", "video", {"duration": "5s"}),
-            (
-                "vid_wan_chain",
-                "wan-2.2-i2v",
-                "video",
-                {
-                    "scriptPlan": {
-                        "segments": [
-                            {"index": 1, "duration_sec": 5.0, "action_prompt": "Plan 1"},
-                            {"index": 2, "duration_sec": 5.0, "action_prompt": "Plan 2"},
-                        ]
-                    }
-                },
-            ),
         ):
             r = await client.post(
                 "/infer",
@@ -666,18 +601,38 @@ async def test_lean_stack_fallback_routes_legacy_ids_to_qwen_image21_and_ltx25(
             done = await _wait(client, tid)
             assert done["status"] == "completed", done
 
-    assert [k for k, _ in submitted] == ["img", "img", "ltx", "ltx", "ltx"]
+        # Wan 2.2 absent : la chaîne vidéo héritée échoue proprement (pas de repli automatique).
+        r_wan = await client.post(
+            "/infer",
+            json={
+                "taskId": "vid_wan_chain",
+                "modelId": "wan-2.2-i2v",
+                "type": "video",
+                "prompt": "Studio test",
+                "parameters": {
+                    "scriptPlan": {
+                        "segments": [
+                            {"index": 1, "duration_sec": 5.0, "action_prompt": "Plan 1"},
+                            {"index": 2, "duration_sec": 5.0, "action_prompt": "Plan 2"},
+                        ]
+                    }
+                },
+            },
+        )
+        assert r_wan.status_code == 200
+        done_wan = await _wait(client, "vid_wan_chain")
+        assert done_wan["status"] == "failed", done_wan
+        assert "Wan 2.2" in str(done_wan.get("errorMessage") or "")
+
+    assert [k for k, _ in submitted] == ["img", "img", "h3"]
     assert submitted[0][1]["7"]["inputs"]["filename_prefix"].startswith("task_")
 
 
 @pytest.mark.asyncio
-async def test_latentsync_silent_portrait_falls_back_to_ltx25_i2v_when_wan22_absent(
+async def test_latentsync_silent_portrait_returns_false_when_wan22_absent(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Si Wan 2.2 high-noise est absent, LatentSync anime le portrait via LTX-2.5 I2V."""
-    import httpx
-
-    import app.local_worker.server as worker_server
+    """Wan 2.2 I2V absent : la base portrait silencieux échoue proprement (False, sans HTTP)."""
     import app.services.lipsync_dubber as ls_dub
 
     comfy_dir = tmp_path / "ComfyUI"
@@ -689,83 +644,18 @@ async def test_latentsync_silent_portrait_falls_back_to_ltx25_i2v_when_wan22_abs
         m_dir / "diffusion_models",
         m_dir / "text_encoders",
         m_dir / "vae",
-        m_dir / "latent_upscale_models",
         out_vid,
     ):
         d.mkdir(parents=True, exist_ok=True)
 
-    (m_dir / "diffusion_models" / "ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").write_bytes(b"LTX")
-    (m_dir / "text_encoders" / "gemma4_12b_ltx25-int8.safetensors").write_bytes(b"GEMMA")
-    (m_dir / "vae" / "ltx-2.5-video-vae-bf16.safetensors").write_bytes(b"LVAE")
-    (m_dir / "vae" / "ltx-2.5-audio-vae-bf16.safetensors").write_bytes(b"LAVAE")
-    (
-        m_dir / "latent_upscale_models" / "ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
-    ).write_bytes(b"LUPS")
-    ltx_graph = {
-        "6": {"inputs": {"text": ""}},
-        "7": {"inputs": {"text": "neg"}},
-        "8": {"inputs": {"frame_rate": 24.0}},
-        "9": {"inputs": {"width": 640, "height": 352, "length": 121}},
-        "10": {"inputs": {"frames_number": 121, "frame_rate": 24.0}},
-        "12": {"inputs": {"noise_seed": 1}},
-        "20": {"inputs": {"noise_seed": 2}},
-        "28": {"inputs": {"fps": 24.0}},
-        "29": {"inputs": {"filename_prefix": "video/LTX25_i2v"}},
-        "30": {"inputs": {"image": "start.png"}},
-        "31": {"inputs": {"width": 1280, "height": 704}},
-    }
-    (setup_dir / "LTX25_T2V_api.json").write_text(json.dumps(ltx_graph), encoding="utf-8")
-    (setup_dir / "LTX25_I2V_api.json").write_text(json.dumps(ltx_graph), encoding="utf-8")
-    monkeypatch.setattr(worker_server, "_COMFYUI_DIR", comfy_dir)
     monkeypatch.setattr(ls_dub, "_resolve_comfy_dir", lambda: comfy_dir)
-
-    posted: list[dict[str, Any]] = []
-
-    class _Resp:
-        def __init__(self, code: int, body: dict[str, Any]) -> None:
-            self.status_code = code
-            self._body = body
-
-        def json(self) -> dict[str, Any]:
-            return self._body
-
-    class _Client:
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            pass
-
-        async def __aenter__(self) -> _Client:
-            return self
-
-        async def __aexit__(self, *args: Any) -> None:
-            return None
-
-        async def get(self, url: str) -> _Resp:
-            if url.endswith("/system_stats"):
-                return _Resp(200, {"system": {}})
-            if "/history/" in url:
-                pid = url.rsplit("/", 1)[-1]
-                return _Resp(200, {pid: {"status": {"status_str": "success"}}})
-            return _Resp(404, {})
-
-        async def post(self, url: str, json: dict[str, Any] | None = None) -> _Resp:
-            if url.endswith("/prompt") and json is not None:
-                g = json["prompt"]
-                posted.append(g)
-                pref = g["29"]["inputs"]["filename_prefix"].split("/")[-1]
-                (out_vid / f"{pref}_00001.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
-                return _Resp(200, {"prompt_id": "ls_ltx_1"})
-            return _Resp(200, {})
-
-    monkeypatch.setattr(httpx, "AsyncClient", _Client)
 
     src_img = tmp_path / "portrait.png"
     src_img.write_bytes(b"\x89PNG\r\n\x1a\nPORTRAIT")
     out_mp4 = tmp_path / "base.mp4"
     ok = await ls_dub._generate_silent_portrait_base_video(src_img, out_mp4, "Sourire naturel", 3.0)
-    assert ok is True
-    assert out_mp4.is_file()
-    assert len(posted) == 1
-    assert "30" in posted[0] and posted[0]["30"]["inputs"]["image"].startswith("ls_portrait_")
+    assert ok is False
+    assert not out_mp4.is_file()
 
 
 @pytest.mark.asyncio

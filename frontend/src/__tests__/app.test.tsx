@@ -65,7 +65,7 @@ describe('App Integration', () => {
   it('adds video generation to Scenebuilder, concatenates episode, and surfaces error alerts on concat failure', async () => {
     const videoGen1: Generation = {
       id: 'gen_vid_1', status: 'completed', mediaType: 'video', prompt: 'Plan 1 ouverture',
-      filePath: '/outputs/v1.mp4', modelId: 'ltx-2.5', modelName: 'LTX-2.5 22B', isFavorite: false,
+      filePath: '/outputs/v1.mp4', modelId: 'minimax-h3', modelName: 'MiniMax H3 Video', isFavorite: false,
       parameters: { seed: 1, aspectRatio: '9:16', resolution: '1080p', duration: '5s' },
       references: {}, createdAt: '2026-12-18T08:00:00Z',
     };

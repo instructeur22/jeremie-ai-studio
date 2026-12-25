@@ -11,7 +11,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | **GPU** | `NVIDIA RTX 5000 Ada Generation Laptop GPU` (`15 352 MiB` VRAM) | Un seul modèle de diffusion lourd actif à la fois ; éviction séquentielle obligatoire avant tout basculement. |
 | **RAM système** | `52 Gi` total | Marge large pour le déchargement temporaire des encodeurs texte, le streaming de génération et l'orchestration FastAPI (< 80 Mo). |
 | **Swap** | `16 Gi` | Filet de sécurité lors du chargement des shards GGUF volumineux. |
-| **Stockage ComfyUI** | `123 Gi` (`/home/instructeur/ComfyUI/models/`) | Héberge diffusion (dont `LTX-2.5 Heretic` et `LongCat-Avatar-1.5`), encodeurs texte, VAEs, LoRAs, Whisper-large-v3, TTS, LatentSync, FlashVSR et Upscale image (`758 Gi` libres sur `/`). |
+| **Stockage ComfyUI** | `~128 G` (`/home/instructeur/ComfyUI/models/`) | Héberge diffusion (dont `MiniMax H3` et `LongCat-Avatar-1.5`), encodeurs texte, VAEs, LoRAs, Whisper-large-v3, TTS, LatentSync, FlashVSR et Upscale image (`753 G` libres sur `/`). |
 | **Stockage LM Studio / Bionic** | `~34,2 Gi` (`/mnt/c/Users/HP/.lmstudio/models/`) | Héberge le LLM principal `Qwen4-35B-A3B` (2 shards + vision `mmproj`) et `sensevoice-small` (`whisper`). |
 | **Cache Hugging Face** | `~320 Mo` (`~/.cache/huggingface/hub/`) | Dépendances auxiliaires (`sd-vae-ft-mse` pour LatentSync et métadonnées FlashVSR / LatentSync). |
 
@@ -24,9 +24,7 @@ Ce guide documente la répartition officielle des modèles IA locaux utilisés p
 | Fonction Jeremie AI Studio | ID catalogue (`/api/models`) | Modèle actif retenu | Moteur local | Rôle précis |
 | :--- | :--- | :--- | :--- | :--- |
 | **Image (T2I & édition multi-refs)** | `qwen-image-2.1-heretic` | **Qwen-Image 2.1 INT8 + encodeur Qwen3-VL 8B heretic fp8** | ComfyUI (`:8188`) | T2I + i2i par références intégrées au nœud d'encodage (`TextEncodeQwenImage21`, jusqu'à 4 refs) ; smoke `28 s` en `1024x1024`, pic total `15 027 MiB` — **décharger le LLM Bionic avant les runs lourds**. |
-| **Vidéo (T2V, I2V & Storyboard)** | `ltx-2.5` | **LTX-2.5 22B Distilled (UD-Q4_K_XL)** | ComfyUI (`:8188`) | Génération vidéo `5s`/`10s` + audio natif stéréo + upscaler latent spatial x2. |
-| **Vidéo dramatique (non adoucie)** | `ltx-2.5-heretic` | **LTX-2.5 22B Heretic (Gemma4 INT8 ConvRot)** | ComfyUI (`:8188`) | Variante `diverofdark` (22 tenseurs refus patchés) : respect accru des scènes intenses/dramatiques. |
-| **Vidéo cinéma (scènes dynamiques)** | `minimax-h3` | **MiniMax H3 Video (FL2V Turbo 8-step)** | ComfyUI (`:8188`) | Chorégraphie/action dramatique multi-plans fidèle, zéro étirement (`114_crop`), `8 steps` turbo (20–25 qualité max), `720p` → `0,9 MP`. |
+| **Vidéo (T2V, I2V & Storyboard)** | `minimax-h3` | **MiniMax H3 Video (FL2V Turbo 8-step)** — seul moteur vidéo retenu | ComfyUI (`:8188`) | Chorégraphie/action dramatique multi-plans fidèle, zéro étirement (`114_crop`), audio natif stéréo `5s`/`10s`, `8 steps` turbo (20–25 qualité max), `720p` → `0,9 MP`. A/B 2026-12-24 tranché par le mainteneur : H3 gardé, les deux anciens moteurs vidéo (distillé + variante Heretic, encodeurs Gemma4) retirés (`~44,7 Go` purgés). |
 | **Fluidité vidéo (48 / 60 fps)** | Post-traitement vidéo | **RIFE 4.26 (`rife426.pth`)** | ComfyUI Frame Interpolation | Interpolation optique de la cadence vidéo sans dégradation de mouvement. |
 | **Lip-Sync (doublage vidéo existante)** | `latentsync` | **ByteDance LatentSync v1.6** | Worker Python (`~/tools/LatentSync`) | Synchronisation labiale précise sur une vidéo source + piste vocale. |
 | **Lip-Sync (1–2 orateurs, 1 plan)** | `longcat-avatar-1.5` | **LongCat-Avatar-1.5 (Q4_K_M + Whisper-v3)** | ComfyUI (`:8188`) | Dialogue 1 ou 2 personnages dans un seul plan (`maxAudioRefs=2`, masques gauche/droite automatiques). |
@@ -55,22 +53,13 @@ Modèle unique retenu pour la génération et l'édition d'images (T2I & i2i jus
 
 - **Réglages validés** : workflow `_setup/QwenImage21_api.json` — `TextEncodeQwenImage21` (positif/négatif/latent), KSampler **25 steps, CFG 1.0, euler/normal**. Smoke GPU (`1024x1024`, décharge LLM faite) : **28 s**, pic total **15 027 MiB** — pic très proche de la limite : toujours décharger le LLM Bionic (`lms unload`) et libérer ComfyUI avant un run. En T2I sans référence, le latent du nœud TE est toujours carré : le graphe injecte un `EmptyLatentImage` aux dimensions du ratio cible ; avec références, le latent suit la première image (les refs sont vues par le TE et splicées en latents VAE).
 
-### 3.2. Vidéo & interpolation (`ltx-2.5`, `ltx-2.5-heretic`, `minimax-h3` + `RIFE 4.26`)
+### 3.2. Vidéo & interpolation (`minimax-h3` seul moteur vidéo + `RIFE 4.26`)
 
 | Composant | Fichier | Taille |
 | :--- | :--- | :--- |
-| Diffusion | `ComfyUI/models/diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf` | `14 Go` |
-| Encodeur texte (standard) | `ComfyUI/models/text_encoders/gemma4_12b_ltx25-int8.safetensors` | `13 Go` |
-| Encodeur texte (Heretic) | `ComfyUI/models/text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors` | `15 Go` (`14,32 GiB`) |
-| VAE vidéo | `ComfyUI/models/vae/ltx-2.5-video-vae-bf16.safetensors` | `1,4 Go` |
-| VAE audio | `ComfyUI/models/vae/ltx-2.5-audio-vae-bf16.safetensors` | `348 Mo` |
-| Upscaler latent x2 | `ComfyUI/models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors` | `950 Mo` |
 | Interpolation optique | `ComfyUI/custom_nodes/ComfyUI-Frame-Interpolation/ckpts/rife/rife426.pth` | `24 Mo` |
 
-- **Capacités déclarées** : `16:9`, `9:16`, `1:1`, `4:3`, `3:4` · `720p`, `1080p` · `5s`, `10s`, `auto` · `fps` (`Same as source`, `24fps`, `48fps`, `60fps`) · jusqu'à `2` images de référence · audio natif stéréo.
-- **Benchmark GPU (`704×1280 @ 24 fps`, `5,04s`)** : `ltx-2.5` standard `152,6s` (froid) / `14 644 MiB` ; `ltx-2.5-heretic` `94,5s` (chaud) / `14 648 MiB` (respect net des scènes dramatiques intenses).
-
-**MiniMax H3 Video (`minimax-h3`)** :
+**MiniMax H3 Video (`minimax-h3`)** — seul moteur vidéo du catalogue (les deux moteurs vidéo précédents ont été purgés le 2026-12-25, ~44,7 Go ; A/B archivé `outputs/2026-12-24/gen_f2b681d083.mp4` vs `gen_2ca93e4e82.mp4`) :
 
 | Composant | Fichier | Taille |
 | :--- | :--- | :--- |
@@ -81,7 +70,7 @@ Modèle unique retenu pour la génération et l'édition d'images (T2I & i2i jus
 | VAE audio | `ComfyUI/models/vae/minimax_h3_audio_vae_fp32.safetensors` | `578 Mo` |
 
 - **Résolution & steps (calibré 2026-12-23)** : la résolution passe par le nœud `115 ResolutionSelector` (`megapixels`, multiple 32) : `720p`/`1080p`/`4K` → `0,9 MP` (ex. `736×1280` en 9:16), sinon `0,4 MP` (`480×864`, option rapide). `8 steps` = LoRA turbo (défaut) ; `20–25` = qualité maximale. Le `114_crop` (ImageScale center/lanczos) recadre le first-frame au ratio cible.
-- **Benchmark GPU (9:16, seed `777123`, même image/prompt que LTX)** : `0,4 MP` turbo 8 steps → `103,7s` / pic `14 286 MiB` ; `0,9 MP` turbo 8 steps → `213,3s` / pic `14 926 MiB`. Chorégraphie fidèle (poussée bras tendu, recul genoux fléchis, zéro collision de membres) là où LTX-2.5 standard transformait la dispute en câlin.
+- **Benchmark GPU (9:16, seed `777123`)** : `0,4 MP` turbo 8 steps → `103,7s` / pic `14 286 MiB` ; `0,9 MP` turbo 8 steps → `213,3s` / pic `14 926 MiB`. Chorégraphie fidèle (poussée bras tendu, recul genoux fléchis, zéro collision de membres) là où l'ancien moteur vidéo standard transformait la dispute en câlin.
 
 ### 3.3. Lip-Sync (`latentsync`, `longcat-avatar-1.5` & `wan2.2-s2v`)
 
@@ -124,13 +113,13 @@ Les trois moteurs couvrent des besoins complémentaires :
 
 ## 4. Règles d'orchestration VRAM et bonnes pratiques
 
-1. **Un seul moteur lourd actif en VRAM** : `LTX-2.5 22B` / `Heretic` (`14–14,6 Go`), `Qwen-Image 2.1 Heretic` (pic ~`14,7 Go`), `LongCat-Avatar-1.5` (`10,8 Go` avec `bs=30`), `Wan 2.2 S2V 14B` (`13 Go`), `FlashVSR 1.1` (`5,3 Go`) et `Qwen4 35B-A3B` (`~12,5 GiB`) ne peuvent pas résider simultanément sur les `15 352 MiB` de la RTX 5000 Ada.
+1. **Un seul moteur lourd actif en VRAM** : `MiniMax H3` (pic `14,3–14,9 Go`), `Qwen-Image 2.1 Heretic` (pic ~`14,7 Go`), `LongCat-Avatar-1.5` (`10,8 Go` avec `bs=30`), `Wan 2.2 S2V 14B` (`13 Go`), `FlashVSR 1.1` (`5,3 Go`) et `Qwen4 35B-A3B` (`~12,5 GiB`) ne peuvent pas résider simultanément sur les `15 352 MiB` de la RTX 5000 Ada.
 2. **Séquence recommandée pour un film court complet** :
    - **Étape 1 (Texte / Storyboard)** : `Qwen4 35B-A3B` découpe le script en plans et enrichit les prompts (Brand Kit + personnages `@Nom`).
    - **Étape 2 (Images clés / Ancres)** : `Qwen-Image 2.1 Heretic` génère les visuels clés et références d'identité (jusqu'à `4` refs).
-   - **Étape 3 (Vidéo + audio)** : `LTX-2.5 22B` (ou `LTX-2.5 22B Heretic` pour scènes dramatiques intenses) anime les plans (`5s` ou `10s`) avec interpolation optique `RIFE 4.26` (`48fps`).
+   - **Étape 3 (Vidéo + audio)** : `MiniMax H3 Video` anime les plans (`5s` ou `10s`) avec son audio natif stéréo, puis interpolation optique `RIFE 4.26` (`48fps`).
    - **Étape 4 (Voix & Lip-Sync)** : `Qwen3-TTS` / `Kokoro` / `Phonon` / `edge-tts` produit les dialogues, puis `LatentSync v1.6` (doublage vidéo), `LongCat-Avatar-1.5` (dialogue 2 orateurs dans un seul plan depuis image fixe) ou `Wan 2.2 S2V` (avatar parlant solo) synchronise les visages.
    - **Étape 5 (Musique)** : `ACE-Step 1.5 Turbo` génère l'habillage musical stéréo.
    - **Étape 6 (Finition 4K)** : `FlashVSR 1.1` met à l'échelle les vidéos finales, `4x-UltraSharpV2` traite les images fixes.
-3. **Catalogue actif ciblé** : La station expose **`11` modèles locaux** dans `/api/models` (`ltx-2.5`, `ltx-2.5-heretic`, `minimax-h3`, `qwen-image-2.1-heretic`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `longcat-avatar-1.5`, `wan2.2-s2v`, `acestep-1.5`), plus les modèles auxiliaires TTS/STT/RIFE/Embeddings.
+3. **Catalogue actif ciblé** : La station expose **`9` modèles locaux** dans `/api/models` (`minimax-h3`, `qwen-image-2.1-heretic`, `qwen4-35b-a3b`, `flashvsr-upscale`, `ultrasharp-v2`, `latentsync`, `longcat-avatar-1.5`, `wan2.2-s2v`, `acestep-1.5`), plus les modèles auxiliaires TTS/STT/RIFE/Embeddings. `wan-2.2-i2v` reste défini au catalogue mais **dormant** (poids high/low noise fp8 absents — re-téléchargeables ~16–17 Go pour réactiver la chaîne portrait « Wan I2V silencieux → LatentSync »).
 4. **Détection dynamique** : La source de vérité exécutée au démarrage du worker local reste [`app/local_worker/catalog.py`](app/local_worker/catalog.py) ; un modèle n'apparaît comme `Local` dans `/api/models` que si l'ensemble de ses poids et gabarits de workflow requis est présent sur disque.

@@ -271,44 +271,6 @@ def _is_noctq_ready() -> bool:
     )
 
 
-def _is_ltx25_ready() -> bool:
-    """Vérifie la présence de LTX-2.5 22B Distilled GGUF + Gemma4-12B + VAEs + Upscaler x2."""
-    comfy_dir = _current_comfyui_dir()
-    m = comfy_dir / "models"
-    return (
-        (comfy_dir / "_setup/LTX25_T2V_api.json").is_file()
-        and (m / "diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").is_file()
-        and (m / "text_encoders/gemma4_12b_ltx25-int8.safetensors").is_file()
-        and (m / "vae/ltx-2.5-video-vae-bf16.safetensors").is_file()
-        and (m / "vae/ltx-2.5-audio-vae-bf16.safetensors").is_file()
-        and (
-            m / "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
-        ).is_file()
-    )
-
-
-def _is_ltx25_heretic_ready() -> bool:
-    """Vérifie la présence de LTX-2.5 22B + encodeur texte Gemma4-12B Heretic ConvRot INT8."""
-    comfy_dir = _current_comfyui_dir()
-    m = comfy_dir / "models"
-    return (
-        (comfy_dir / "_setup/LTX25_T2V_api.json").is_file()
-        and (
-            (comfy_dir / "_setup/LTX25_I2V_Heretic_api.json").is_file()
-            or (comfy_dir / "_setup/LTX25_I2V_api.json").is_file()
-        )
-        and (m / "diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf").is_file()
-        and (
-            m / "text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors"
-        ).is_file()
-        and (m / "vae/ltx-2.5-video-vae-bf16.safetensors").is_file()
-        and (m / "vae/ltx-2.5-audio-vae-bf16.safetensors").is_file()
-        and (
-            m / "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors"
-        ).is_file()
-    )
-
-
 def _is_longcat_avatar_ready() -> bool:
     """Vérifie la présence de LongCat-Avatar-1.5 GGUF + DMD LoRA + Whisper-large-v3."""
     comfy_dir = _current_comfyui_dir()
@@ -393,52 +355,7 @@ def _discover_local_models() -> list[dict[str, Any]]:
     comfy_dir = _current_comfyui_dir() / "models"
     lmstudio_dir = _LMSTUDIO_DIR
 
-    # 1. Vidéo : LTX-2.5 22B Distilled (T2V/I2V + Audio Stéréo + Latent x2)
-    if _is_ltx25_ready():
-        local_models.append(
-            _model_spec(
-                "ltx-2.5",
-                "LTX-2.5 22B Distilled",
-                "video",
-                ["16:9", "9:16", "1:1", "4:3", "3:4"],
-                ["720p", "1080p"],
-                ["5s", "10s", "auto"],
-                neg=True,
-                seed=True,
-                img_ref=True,
-                max_refs=2,
-                badge="Local",
-                description=(
-                    "LTX-2.5 22B GGUF Q4_K_XL + Gemma4-12B (vidéo & audio natifs + RIFE 48fps)"
-                ),
-                fps=["Same as source", "24fps", "48fps", "60fps"],
-            )
-        )
-
-    # 1a. Vidéo : LTX-2.5 22B Heretic (encodeur texte Gemma4-12B abliterated ConvRot INT8)
-    if _is_ltx25_heretic_ready():
-        local_models.append(
-            _model_spec(
-                "ltx-2.5-heretic",
-                "LTX-2.5 22B Heretic",
-                "video",
-                ["16:9", "9:16", "1:1", "4:3", "3:4"],
-                ["720p", "1080p"],
-                ["5s", "10s", "auto"],
-                neg=True,
-                seed=True,
-                img_ref=True,
-                max_refs=2,
-                badge="Local",
-                description=(
-                    "LTX-2.5 22B + Gemma4-12B Heretic INT8 ConvRot "
-                    "(fidélité dramatique accrue, vidéo & audio natifs)"
-                ),
-                fps=["Same as source", "24fps", "48fps", "60fps"],
-            )
-        )
-
-    # 1b. MiniMax H3 Video (INT4-ConvRot ou INT8 fallback - Vidéo + Audio Joint Non-Censuré)
+    # 1. Vidéo : MiniMax H3 Video (INT4-ConvRot ou INT8 fallback - Vidéo + Audio Joint Non-Censuré)
     h3_weights = _resolve_minimax_h3_weights()
     if h3_weights is not None:
         _, _, is_h3_int4 = h3_weights
