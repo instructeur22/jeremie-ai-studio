@@ -359,12 +359,12 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     monkeypatch.setattr(comfyui_media, "_is_zimage_turbo_ready", lambda: True)
 
     async def _prep(
-        tid: str, model: str, refs: dict[str, Any], steps: int
+        tid: str, model: str, refs: dict[str, Any], steps: int, *, ratio: str = "1:1"
     ) -> tuple[dict[str, Any], str]:
         return await comfyui_media.prepare_image_graph(
             task_id=tid,
             payload=schemas.InferRequest(modelId=model, prompt="p", references=refs),
-            mid=model, ratio="1:1", base_seed=1, effective_steps=steps,
+            mid=model, ratio=ratio, base_seed=1, effective_steps=steps,
             output_dir=out_dir, staged_cleanup_files=cleanup,
         )
 
@@ -404,11 +404,14 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     assert gq["7"]["inputs"]["filename_prefix"] == "task_q21"
 
     gqr, pqr = await _prep(
-        "q21r", "qwen-image-2.1-heretic", {"imageRefs": [str(img)]}, 25
+        "q21r", "qwen-image-2.1-heretic", {"imageRefs": [str(img)]}, 25, ratio="9:16"
     )
     assert pqr == "task_q21r" and "20_1" in gqr
     assert gqr["4"]["inputs"]["images.image_1"] == ["20_1", 0]
-    assert gqr["5"]["inputs"]["latent_image"] == ["4", 2]
+    assert gqr["4"]["inputs"]["resolution"] == 1024
+    assert gqr["8"]["class_type"] == "EmptyLatentImage"
+    assert gqr["8"]["inputs"]["width"] == 768 and gqr["8"]["inputs"]["height"] == 1344
+    assert gqr["5"]["inputs"]["latent_image"] == ["8", 0]
 
 
 def test_worker_app_routes_acestep_audio_through_comfyui(
