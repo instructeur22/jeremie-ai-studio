@@ -164,7 +164,7 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🌿 Active Branches / Plans
 
-- **Retrait LTX-2.5 (standard + Heretic) — MiniMax H3 seul moteur vidéo** *(actif, suite 7)* : [`.GCC/branches/plan_minimax_h3_unique.md`](branches/plan_minimax_h3_unique.md). Purge station (~44,7 Go) puis retrait code backend/tests/frontend/docs, défauts vidéo → `minimax-h3`, livraison PR gated. A/B déjà tranché par le mainteneur.
+- **Retrait LTX-2.5 (standard + Heretic) — MiniMax H3 seul moteur vidéo** *(exécuté — tous 5 steps prouvés ; en attente de confirmation écrite du mainteneur pour l'archivage)* : [`.GCC/branches/plan_minimax_h3_unique.md`](branches/plan_minimax_h3_unique.md). Purge station (~44,7 Go), retrait code backend/tests/frontend/docs (PR #88 fusionnée → `main` = `086d823`), catalogue live **9 modèles** sans ltx vérifié post-merge. A/B tranché par le mainteneur (« MiniMax H3 comme gardé »).
 
 - **Pipeline Production en Masse TikTok 9:16 & Lip Sync LatentSync 1.6** *(validé localement sur GPU RTX 5000 Ada, 2026-11-15)* : [`.GCC/branches/plan_mass_production_pipeline.md`](branches/plan_mass_production_pipeline.md).
 - **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).

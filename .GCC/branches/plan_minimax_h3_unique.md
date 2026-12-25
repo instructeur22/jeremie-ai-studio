@@ -71,11 +71,20 @@ qwen4-35b-a3b, qwen-image-2.1-heretic, ultrasharp-v2, wan2.2-s2v   → 9 modèle
 ```
 
 ### Step 5: Livraison PR gated
-- [ ] **Action**: Branche `chore/remove-ltx25-minimax-h3-sole-video`, commit Conventional, push pre-push complet (~4 min), PR via `.github/PULL_REQUEST_TEMPLATE.md`, CI, arbitrage bots (greptile non payé → revue dédiée documentée ; CodeRabbit skip comme #85/#86), `gh pr merge --merge`, `git pull --ff-only`. Post-merge : redémarrage worker + `curl -s http://127.0.0.1:8000/api/models` → **9 modèles** sans ltx (cible corrigée).
-- [ ] **Verify**: CI verte, 0 finding non résolu, catalogue live vérifié après merge → **9 modèles** (cible corrigée : le « 10 » du handoff était erroné ; `wan-2.2-i2v` dormant faute de poids high/low noise).
-- **Verification Proof**:
+- [x] **Action**: Branche `chore/remove-ltx25-minimax-h3-sole-video`, commit Conventional (`33b77de`), push pre-push complet vert, PR #88 via template (body complété après reviews bots), `gh pr merge --merge` → `main` = `086d823`, `git pull --ff-only`. Post-merge : catalogue live vérifié.
+- [x] **Verify**: CI verte (10/11 pass, CodeRabbit skipping arbitré comme #85/#86), ecc-tools `neutral` 0 finding actionnable, 0 thread non résolu, catalogue live → **9 modèles** sans ltx (cible corrigée : le « 10 » du handoff était erroné ; `wan-2.2-i2v` dormant faute de poids high/low noise).
+- **Verification Proof** (2026-12-25) :
 ```text
-(pending)
+$ git push origin chore/remove-ltx25-minimax-h3-sole-video
+✅ Pré-push validé (gitleaks history + tests + Quality Gate full). Envoi vers origin autorisé.
+dependency-cruiser: no dependency violations found (100 modules, 394 dependencies cruised)
+$ gh pr create → https://github.com/instructeur22/jeremie-ai-studio/pull/88
+$ gh pr checks 88 → tout pass sauf CodeRabbit skipping (< 10 étoiles, arbitré)
+$ gh pr merge 88 --merge
+Updating b376543..086d823 / Fast-forward — 27 files changed, 286 insertions(+), 653 deletions(-)
+$ curl -s http://127.0.0.1:8000/api/models → 9 ids : acestep-1.5, flashvsr-upscale,
+latentsync, longcat-avatar-1.5, minimax-h3, qwen4-35b-a3b, qwen-image-2.1-heretic,
+ultrasharp-v2, wan2.2-s2v — aucun ltx ✅
 ```
 
 ## ⚠️ Mitigations & Edge Cases
