@@ -405,11 +405,7 @@ class TaskOrchestrator:
             first_seg_clean_prompt: str | None = None
             if is_auto_timeline:
                 director = StoryDirector()
-                max_seg_sec = (
-                    5.0
-                    if ("wan" in req.modelId.lower() or "ltx" in req.modelId.lower())
-                    else 10.0
-                )
+                max_seg_sec = 5.0 if "wan" in req.modelId.lower() else 10.0
                 script_plan = await director.plan_timeline(
                     char_prompt, max_segment_sec=max_seg_sec
                 )

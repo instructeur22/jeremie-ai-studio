@@ -47,13 +47,13 @@ def is_video_task(
     mid = (model_id or "").lower()
     if any(m.get("id") == model_id and m.get("type") in _VIDEO_TYPES for m in catalog):
         return True
-    return "minimax" in mid or "wan" in mid or "ltx" in mid
+    return "minimax" in mid or "wan" in mid
 
 
 def model_has_native_audio(model_id: str | None) -> bool:
-    """Vrai si le workflow du modèle génère déjà sa propre piste audio (MiniMax H3, LTX-2.5)."""
+    """Vrai si le workflow du modèle génère déjà sa propre piste audio (MiniMax H3)."""
     mid = (model_id or "").lower()
-    return "minimax" in mid or "ltx" in mid
+    return "minimax" in mid
 
 
 def should_weave_audio(

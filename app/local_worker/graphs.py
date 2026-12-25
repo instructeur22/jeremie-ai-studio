@@ -111,7 +111,7 @@ def should_use_silent_lips(
     mid = (model_id or "").lower()
     if "wan" in mid:
         return True
-    if ("minimax" in mid or "ltx" in mid) and params.get("autoVoiceOver", True) is not False:
+    if "minimax" in mid and params.get("autoVoiceOver", True) is not False:
         from app.services.audio_weaver import extract_dialogues
 
         if extract_dialogues(prompt or ""):
@@ -427,22 +427,6 @@ _SOTA_IMAGE_DIMS: dict[str, tuple[int, int]] = {
     "3:4": (864, 1152),
 }
 
-# LTX-2.5 2-stage : Stage 2 est x2 spatial (Stage 1 multiple de 32 -> final multiple de 64)
-_LTX25_DIMS: dict[str, tuple[int, int]] = {
-    "16:9": (1280, 704),
-    "9:16": (704, 1280),
-    "1:1": (1024, 1024),
-    "4:3": (1152, 896),
-    "3:4": (896, 1152),
-}
-
-
-def compute_ltx25_segment_frames(duration_sec: float) -> int:
-    """Calcule le nombre de frames LTX-2.5 (multiple de 8 + 1) à 24 fps."""
-    clamped = max(1.0, min(10.0, _sanitize_wan_duration(duration_sec)))
-    return max(25, min(241, int(round(clamped * 24.0 / 8.0)) * 8 + 1))
-
-
 def configure_zimage_turbo_graph(
     graph: dict[str, Any],
     *,
@@ -516,62 +500,6 @@ def configure_qwen_image21_graph(
         }
         _set_node_input(graph, "4", f"images.image_{idx}", [load_id, 0])
     _set_node_input(graph, "5", "latent_image", ["4", 2])
-
-
-def configure_ltx25_graph(
-    graph: dict[str, Any],
-    *,
-    prompt: str,
-    seed: int,
-    duration_sec: float,
-    ratio: str = "16:9",
-    prefix: str = "video/ltx25",
-    image_filename: str | None = None,
-    negative_prompt: str | None = None,
-    silent_lips: bool = False,
-    text_encoder_name: str | None = None,
-) -> None:
-    """Configure `LTX25_T2V_api.json` ou `LTX25_I2V_api.json` (vidéo + audio + upscaler x2)."""
-    if text_encoder_name:
-        te_node = graph.get("2")
-        if not isinstance(te_node, dict) or not isinstance(te_node.get("inputs"), dict):
-            raise ValueError(
-                "Le nœud encodeur texte '2' est introuvable dans le graphe LTX-2.5."
-            )
-        te_node["inputs"]["clip_name"] = text_encoder_name
-    full_w, full_h = _LTX25_DIMS.get(ratio, (1280, 704))
-    half_w, half_h = full_w // 2, full_h // 2
-    frames = compute_ltx25_segment_frames(duration_sec)
-    clean_prompt = sanitize_diffusion_prompt(prompt)
-    if silent_lips:
-        clean_prompt = (
-            f"{clean_prompt}, {SILENT_LIPS_POSITIVE_TOKENS}. {SILENT_LIPS_AUDIO_LINE}"
-        ).strip(" ,")
-    _set_node_input(graph, "6", "text", clean_prompt)
-
-    base_neg = (
-        negative_prompt.strip()
-        if negative_prompt and negative_prompt.strip()
-        else str(graph.get("7", {}).get("inputs", {}).get("text") or "")
-    )
-    if silent_lips:
-        base_neg = f"{base_neg}, {SILENT_LIPS_NEGATIVE_TOKENS}".strip(" ,")
-    _set_node_input(graph, "7", "text", base_neg)
-
-    _set_node_input(graph, "8", "frame_rate", 24.0)
-    _set_node_input(graph, "9", "width", half_w)
-    _set_node_input(graph, "9", "height", half_h)
-    _set_node_input(graph, "9", "length", frames)
-    _set_node_input(graph, "10", "frames_number", frames)
-    _set_node_input(graph, "10", "frame_rate", 24.0)
-    _set_node_input(graph, "12", "noise_seed", seed)
-    _set_node_input(graph, "20", "noise_seed", seed + 1)
-    _set_node_input(graph, "28", "fps", 24.0)
-    _set_node_input(graph, "29", "filename_prefix", prefix)
-    if image_filename:
-        _set_node_input(graph, "30", "image", image_filename)
-        _set_node_input(graph, "31", "width", full_w)
-        _set_node_input(graph, "31", "height", full_h)
 
 
 def configure_flashvsr_graph(

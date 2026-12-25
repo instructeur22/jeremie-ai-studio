@@ -69,7 +69,7 @@ class TimelinePlanRequest(BaseModel):
 
 class WorkloadEstimateRequest(BaseModel):
     prompt: str = Field(default="", description="Prompt utilisateur")
-    modelId: str = Field(default="ltx-2.5", description="Modèle cible")
+    modelId: str = Field(default="minimax-h3", description="Modèle cible")
     type: str = Field(
         default="video", description="Type de média (video, image, upscale, lip_sync)"
     )
@@ -186,7 +186,7 @@ async def estimate_workload(
 
     # 3. Calcul du nombre de plans et de la durée totale
     _, explicit_segs = parse_explicit_script_segments(prompt_text)
-    max_seg = 5.0 if ("wan" in mid or "ltx" in mid) else 10.0
+    max_seg = 5.0 if "wan" in mid else 10.0
     if mtype == "video":
         if len(explicit_segs) >= 2:
             num_segments = len(explicit_segs)
@@ -209,7 +209,7 @@ async def estimate_workload(
                 total_duration_sec = 5.0
             if not math.isfinite(total_duration_sec) or total_duration_sec <= 0:
                 total_duration_sec = 5.0
-            if ("wan" in mid or "ltx" in mid) and total_duration_sec > max_seg:
+            if "wan" in mid and total_duration_sec > max_seg:
                 durs = calculate_segments_duration(total_duration_sec, max_seg)
                 num_segments = len(durs)
                 is_chained = num_segments > 1
@@ -241,11 +241,7 @@ async def estimate_workload(
         video_res_factor = 1.0
 
     if mtype == "video":
-        if "ltx" in mid:
-            base_sec = 320.0 if (total_duration_sec >= 10.0 and num_segments == 1) else 180.0
-            sec_per_seg = base_sec * video_res_factor
-            vram_gb = 14.6 if "heretic" in mid else 14.2
-        elif "minimax" in mid:
+        if "minimax" in mid:
             base_sec = 360.0 if total_duration_sec >= 10.0 or num_segments > 1 else 210.0
             sec_per_seg = base_sec * video_res_factor
             vram_gb = 15.2

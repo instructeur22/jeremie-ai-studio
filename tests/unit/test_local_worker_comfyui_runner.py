@@ -28,17 +28,6 @@ def _write_setup_graphs(comfy_dir: Path) -> None:
             "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "init"}},
             "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "neg"}},
         },
-        "LTX25_T2V_api.json": {
-            "1": {"class_type": "LoadImage", "inputs": {"image": "init.png"}},
-            "2": {
-                "class_type": "EmptyLTXVLatentVideo",
-                "inputs": {"length": 97, "width": 768, "height": 512},
-            },
-            "3": {"class_type": "RandomNoise", "inputs": {"noise_seed": 1}},
-            "5": {"class_type": "SaveVideo", "inputs": {"filename_prefix": "v"}},
-            "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "init"}},
-            "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "neg"}},
-        },
         "MiniMax_H3_T2V_Heretic_api.json": {
             "1": {"class_type": "LoadImage", "inputs": {"image": "init.png"}},
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "init"}},
@@ -51,7 +40,6 @@ def _write_setup_graphs(comfy_dir: Path) -> None:
             "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "neg"}},
         },
     }
-    files["LTX25_I2V_api.json"] = files["LTX25_T2V_api.json"]
     files["MiniMax_H3_I2V_Heretic_api.json"] = files["MiniMax_H3_T2V_Heretic_api.json"]
     for name, payload in files.items():
         (setup / name).write_text(json.dumps(payload), encoding="utf-8")
@@ -206,14 +194,12 @@ async def test_story_segments_errors_fallbacks_and_anchors(
         return tmap
 
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: False)
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: False)
     monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: None)
     with pytest.raises(RuntimeError, match="Wan 2.2"):
         await call_story("e1", "wan-2.2-i2v")
-    with pytest.raises(RuntimeError, match="LTX-2.5"):
-        await call_story("e2", "ltx-2.5")
+    with pytest.raises(RuntimeError, match="Aucun moteur vidéo"):
+        await call_story("e2", "minimax-h3")
 
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: True)
     plan = {
         "scene_overview": "Rue nocturne",
         "character_profiles": [
@@ -221,19 +207,21 @@ async def test_story_segments_errors_fallbacks_and_anchors(
             {"id": "../../escape", "label": "Léa", "description": "Robe", "first_seen_segment": 1},
         ],
     }
-    for model_name in ("wan-2.2-i2v", "minimax-h3"):
-        tid = f"s_{model_name.replace('.', '_')}"
-        tmap = await call_story(tid, model_name, refs={"startFrame": "seed.png"}, plan=plan)
-        assert tmap[tid]["progress"] == 100
-        assert (uploads_dir / f"anchor_{tid}_escape.png").exists()
-        assert not (tmp_path / "escape.png").exists()
+    h3_w = ("u.safetensors", "c.safetensors", False)
+    monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: h3_w)
+    tmap = await call_story("s_minimax", "minimax-h3", refs={"startFrame": "seed.png"}, plan=plan)
+    assert tmap["s_minimax"]["progress"] == 100
+    assert (uploads_dir / "anchor_s_minimax_escape.png").exists()
+    assert not (tmp_path / "escape.png").exists()
+
+    monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: True)
+    tmap_w = await call_story("s_wan", "wan-2.2-i2v", refs={"startFrame": "seed.png"}, plan=plan)
+    assert tmap_w["s_wan"]["progress"] == 100
 
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: True)
     assert len((await call_story("sw", "wan-2.2-i2v"))["sw"]["completedSegments"]) == 2
 
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: False)
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: False)
-    h3_w = ("u.safetensors", "c.safetensors", False)
     monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: h3_w)
     assert (await call_story("sm", "minimax-h3"))["sm"]["progress"] == 100
 
@@ -253,7 +241,7 @@ async def test_story_segments_errors_fallbacks_and_anchors(
 async def test_prepare_single_video_all_routes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Couvre toutes les branches de _prepare_single_video (LTX, Wan, MiniMax, fallbacks)."""
+    """Couvre toutes les branches de _prepare_single_video (Wan, MiniMax H3, chaînage)."""
     comfy_dir, out_dir = tmp_path / "comfy", tmp_path / "outputs"
     _write_setup_graphs(comfy_dir)
     out_dir.mkdir()
@@ -277,21 +265,19 @@ async def test_prepare_single_video_all_routes(
             staged_cleanup_files=[], submit_fn=stubs["submit_ok"],
         )
 
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: False)
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: False)
     monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: None)
-    with pytest.raises(RuntimeError, match="LTX-2.5"):
-        await call_single("e1", "ltx-2.5")
+    with pytest.raises(RuntimeError, match="Aucun moteur vidéo"):
+        await call_single("e1", "minimax-h3")
     with pytest.raises(RuntimeError, match="Wan 2.2"):
         await call_single("e2", "wan-2.2-i2v")
 
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: True)
-    for model_id in ("wan-2.2-i2v", "minimax-h3"):
-        _, _, dur, direct, canc = await call_single("ltx1", model_id, refs={"imageRefs": ["r.png"]})
-        assert dur == 5.0 and not direct and not canc
-
-    _, _, dur_m, direct_m, canc_m = await call_single("ltxm", "ltx-2.5", dur="10s")
-    assert dur_m == 10.0 and direct_m and not canc_m
+    h3_w = ("u.safetensors", "c.safetensors", False)
+    monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: h3_w)
+    _, _, dur, direct, canc = await call_single("mm1", "minimax-h3", refs={"imageRefs": ["r.png"]})
+    assert dur == 5.0 and not direct and not canc
+    _, _, dur_m, direct_m, canc_m = await call_single("mm2", "minimax-h3", dur="10s")
+    assert dur_m == 10.0 and not direct_m and not canc_m
 
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: True)
     _, _, _, d_w1, c_w1 = await call_single("w1", "wan-2.2-i2v")
@@ -304,12 +290,6 @@ async def test_prepare_single_video_all_routes(
     _, _, _, d_wc, c_wc = await call_single("wc", "wan-2.2-i2v", dur="10s", refs=refs_s, ce=ce_w)
     assert d_wc and c_wc
 
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: False)
-    monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: False)
-    h3_w = ("u.safetensors", "c.safetensors", False)
-    monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: h3_w)
-    assert (await call_single("mm1", "minimax-h3", refs=refs_s))[3] is False
-    assert (await call_single("mm2", "minimax-h3"))[3] is False
 
 
 @pytest.mark.asyncio
@@ -354,7 +334,6 @@ async def test_execute_comfyui_infer_end_to_end(
     monkeypatch.setattr(comfyui_runner, "prepare_image_graph", fake_image)
     monkeypatch.setattr(comfyui_runner, "submit_and_wait_comfyui", fake_default_submit)
     monkeypatch.setattr(comfyui_runner, "postprocess_video_file", fake_post)
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: False)
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: False)
     h3_w = ("u.safetensors", "c.safetensors", False)
     monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: h3_w)
@@ -426,14 +405,14 @@ async def test_execute_comfyui_infer_end_to_end(
     )
     assert t_subc["subc"]["status"] == "cancelled" and ce_sub.is_set()
 
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_ready", lambda: True)
     ce_chunk = asyncio.Event()
     ce_chunk.set()
     t_lc: dict[str, dict[str, Any]] = {"vlc": {}}
     await comfyui_runner.execute_comfyui_infer(
         task_id="vlc",
         payload=InferRequest(
-            modelId="ltx-2.5", type="video", prompt="ok", parameters={"duration": "10s"}
+            modelId="minimax-h3", type="video", prompt="Plan 1: ok\nPlan 2: fin",
+            parameters={"duration": "10s"}
         ),
         file_path=out_dir / "vlc.mp4", cancel_event=ce_chunk, output_dir=out_dir,
         tasks=t_lc, submit_fn=stubs["submit_ok"],

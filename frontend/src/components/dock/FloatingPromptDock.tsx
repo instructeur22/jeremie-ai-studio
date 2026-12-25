@@ -212,7 +212,7 @@ export const FloatingPromptDock: React.FC<FloatingPromptDockProps> = ({
     const timer = setTimeout(() => {
       apiClient.estimateWorkload({
         prompt: current.prompt,
-        modelId: current.model?.id || (activeMode === 'image' ? 'qwen-image-2.1-heretic' : 'ltx-2.5'),
+        modelId: current.model?.id || (activeMode === 'image' ? 'qwen-image-2.1-heretic' : 'minimax-h3'),
         type: current.model?.type === 'audio' ? 'audio' : activeMode,
         duration: current.parameters.duration || '5s',
         resolution: current.parameters.resolution,

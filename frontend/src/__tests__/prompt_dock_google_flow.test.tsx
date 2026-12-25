@@ -336,8 +336,8 @@ describe('FloatingPromptDock - Google Flow Pro Alignment', () => {
     const mockSubmit = vi.fn().mockResolvedValue({});
     const audioModels: ModelDefinition[] = [
       {
-        id: 'ltx-2.5',
-        name: 'LTX-2.5 22B Distilled',
+        id: 'minimax-h3',
+        name: 'MiniMax H3 Video',
         type: 'video',
         badge: 'Local',
         capabilities: { aspectRatios: ['16:9', '9:16'], resolutions: ['1080p'], durations: ['5s', '10s'] },

@@ -35,6 +35,11 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
 
 ## 🧠 Decisions Made
 
+- **2026-12-24 — Pivot moteur vidéo : MiniMax H3 seul, retrait LTX-2.5 (standard + Heretic)** :
+  - **Contexte** : A/B terrain réel tranché par le mainteneur (même prompt, seed `777123`, 9:16, 5 s) — `ltx-2.5-heretic` (`gen_f2b681d083.mp4`) : rixe viscérale et grain filmique mais dérive de wardrobe entre frames et visages mous ; `minimax-h3` (`gen_2ca93e4e82.mp4`) : arc lisible, wardrobe stable, visages nets, zéro collision de membres. Le mainteneur confirme « MiniMax H3 comme gardé » — un seul moteur vidéo.
+  - **Options écartées** : garder LTX-2.5 standard en repli (double moteur = surface de maintenance redondante ; débit inférieur à H3) ; garder la Heretic pour les scènes dramatiques (dérive de wardrobe nuisible pour LatentSync/FlashVSR) ; conserver le repli lip-sync portrait LTX I2V (Wan 2.2 I2V reste au catalogue, non bloquant).
+  - **Rationale** : purge station des 6 poids LTX (~44,7 Go, aucun partage avec le stack H3) + 3 workflows `_setup/LTX25_*_api.json` ; retrait code (catalogue, graphe, runner ComfyUI — 62 refs, routage, estimation, `task_kind`, lipsync repli, frontend) avec défaut vidéo → `minimax-h3` ; catalogue live revenu à **9** modèles (`wan-2.2-i2v` défini mais dormant faute de poids). Plan : [plan_minimax_h3_unique.md](branches/plan_minimax_h3_unique.md).
+
 - **2026-12-24 — Qwen-Image 2.1 + encodeur Heretic pottokao validé par le mainteneur** :
   - **Contexte** : test terrain demandé par le mainteneur après le retrait de Flux3 Klein Heretic (PR #81). Fichiers retenus par Bionic : DiT `qwen_image_2.1_int8_convrot.safetensors` (Comfy-Org, 7,26 Go), TE `qwen3vl_8b_fp8_heretic.safetensors` (pottokao fp8, 9,34 Go — voie recommandée pour GPU NVIDIA sans node additionnel), VAE `qwen_image_2.1_vae_bf16.safetensors` (0,68 Go).
   - **Options écartées** : NVFP4 pottokao (Blackwell seul, station sm_89) ; GGUF Q4_K_M + mmproj (exige le node `ComfyUI-GGUF-Qwen3VL-TE` non installé) ; famille `PE-I2I-Heretic-GGUF` (encodeur PE-I2I, pas le TE qwen3vl_8b).
@@ -158,6 +163,8 @@ Exécution séquentielle en TDD (Red-Green-Refactor) de la chaîne des 5 plans d
   - **Rationale** : Mise à jour de ComfyUI vers `v0.49.1` (`--use-ck-attention --fast fp8_matrix_mult`) avec 6 custom nodes GPU (`GGUF`, `KJNodes`, `VideoHelperSuite`, `Frame-Interpolation`, `GIMM-VFI`, `FlashVSR`), correctif sélectif de chargement de `rife426.pth` (filtrage des clés `teacher.*`/`caltime.*`), isolation de `qwen-tts` dans `/home/instructeur/.venvs/jeremie-ai-studio`, intégration de 9 workflows `_setup/*_api.json` (`Z-Image-Turbo INT8`, `FLUX.2 [klein 9B] Q8_0`, `LTX-2.5 22B UD-Q4_K_XL` + `Gemma4-12B INT8`, `NoctQ V4 Turbo`, `FlashVSR 1.1`, `SeedVR2 7B Sharp`, `Wan 2.2 S2V`, `ACE-Step 1.5 Turbo`, `RIFE VFI`), filtrage des modèles non-chat Bionic (`phonon`/`whisper`/`embedding`), et purge différée sécurisée des poids obsolètes uniquement après test GPU réussi (`finish_sota_2026.py`).
 
 ## 🌿 Active Branches / Plans
+
+- **Retrait LTX-2.5 (standard + Heretic) — MiniMax H3 seul moteur vidéo** *(actif, suite 7)* : [`.GCC/branches/plan_minimax_h3_unique.md`](branches/plan_minimax_h3_unique.md). Purge station (~44,7 Go) puis retrait code backend/tests/frontend/docs, défauts vidéo → `minimax-h3`, livraison PR gated. A/B déjà tranché par le mainteneur.
 
 - **Pipeline Production en Masse TikTok 9:16 & Lip Sync LatentSync 1.6** *(validé localement sur GPU RTX 5000 Ada, 2026-11-15)* : [`.GCC/branches/plan_mass_production_pipeline.md`](branches/plan_mass_production_pipeline.md).
 - **Fluidité vidéo (48 fps + Audio natif H3 + Remix) & Passerelle NoctQ V4 -> Wan 2.2** *(actif, branche `fix/video-fluidity-wan-t2i-bridge`)* : [`.GCC/branches/plan_video_fluidity_wan_t2i.md`](branches/plan_video_fluidity_wan_t2i.md).

@@ -37,7 +37,7 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
     title: 'Ruelle néon sous l’orage',
     mode: 'video',
     aspectRatio: '16:9',
-    modelLabel: 'LTX-2.5 22B Distilled',
+    modelLabel: 'MiniMax H3 Video',
     prompt:
       'Travelling avant lent dans une ruelle néon sous la pluie battante, reflets cyan et ambre sur les flaques, vapeur atmosphérique, 35mm anamorphique.',
     gradient: 'from-sky-900/80 via-indigo-950 to-zinc-950',
@@ -57,7 +57,7 @@ const INSPIRATION_EXAMPLES: InspirationExample[] = [
     title: 'Expédition sur glacier arctique',
     mode: 'video',
     aspectRatio: '16:9',
-    modelLabel: 'LTX-2.5 22B Distilled',
+    modelLabel: 'MiniMax H3 Video',
     prompt:
       'Plan aérien drone au-dessus d’une faille glaciaire turquoise au lever du soleil, brume rasante soulevée par le vent polaire.',
     gradient: 'from-teal-900/70 via-slate-900 to-zinc-950',

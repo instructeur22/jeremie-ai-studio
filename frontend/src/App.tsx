@@ -537,7 +537,6 @@ export default function App(): React.ReactElement {
     options?: ChainedPlanOptions
   ): Promise<GenerationSubmitResponse | void> => {
     const defaultVideoModel =
-      models.find((m) => m.type === 'video' && m.id.includes('ltx')) ||
       models.find((m) => m.type === 'video' && m.id.includes('minimax')) ||
       models.find((m) => m.type === 'video');
     if (!defaultVideoModel) return;
@@ -930,8 +929,7 @@ export default function App(): React.ReactElement {
                     setShowProjectsOverview(false);
                     const resolvedModel =
                       mode === 'video'
-                        ? models.find((m) => m.type === 'video' && m.id.includes('ltx')) ||
-                          models.find((m) => m.type === 'video' && m.id.includes('minimax')) ||
+                        ? models.find((m) => m.type === 'video' && m.id.includes('minimax')) ||
                           models.find((m) => m.type === 'video')
                         : models.find((m) => m.type === 'image' && m.id.includes('qwen-image')) ||
                           models.find((m) => m.type === 'image' && m.id.includes('z-image')) ||
@@ -943,10 +941,10 @@ export default function App(): React.ReactElement {
                       mediaType: mode,
                       prompt,
                       modelId:
-                        resolvedModel?.id || (mode === 'video' ? 'ltx-2.5' : 'qwen-image-2.1-heretic'),
+                        resolvedModel?.id || (mode === 'video' ? 'minimax-h3' : 'qwen-image-2.1-heretic'),
                       modelName:
                         resolvedModel?.name ||
-                        (mode === 'video' ? 'LTX-2.5 22B Distilled' : 'Qwen-Image 2.1 Heretic'),
+                        (mode === 'video' ? 'MiniMax H3 Video' : 'Qwen-Image 2.1 Heretic'),
                       isFavorite: false,
                       parameters: { seed: -1, aspectRatio: '16:9', resolution: '1080p', duration: '5s' },
                       references: {},

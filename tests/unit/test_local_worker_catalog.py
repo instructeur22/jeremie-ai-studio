@@ -196,14 +196,6 @@ def test_discover_local_models_full_populated_tree(
     monkeypatch.setattr(catalog.Path, "home", classmethod(lambda _cls: fake_home))
 
     rel_files = [
-        "_setup/LTX25_T2V_api.json",
-        "_setup/LTX25_I2V_Heretic_api.json",
-        "models/diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
-        "models/text_encoders/gemma4_12b_ltx25-int8.safetensors",
-        "models/text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors",
-        "models/vae/ltx-2.5-video-vae-bf16.safetensors",
-        "models/vae/ltx-2.5-audio-vae-bf16.safetensors",
-        "models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
         "_setup/LongCatAvatar15_Multi_api.json",
         "_setup/LongCatAvatar15_Single_api.json",
         "models/diffusion_models/LongCat-Avatar-15_comfy-Q4_K_M.gguf",
@@ -271,8 +263,6 @@ def test_discover_local_models_full_populated_tree(
     discovered = catalog._discover_local_models()
     found_ids = {m["id"] for m in discovered}
     expected_ids = {
-        "ltx-2.5",
-        "ltx-2.5-heretic",
         "longcat-avatar-1.5",
         "minimax-h3",
         "wan-2.2-i2v",

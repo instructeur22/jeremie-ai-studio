@@ -267,7 +267,7 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     monkeypatch.setattr(video_postprocess, "interpolate_video_fps_ffmpeg", _fake_interp)
     await comfyui_media.postprocess_video_file(
         out_dir / "v.mp4", "Speaker: Hi", 5.0, is_video_task=True,
-        parameters={"audio": True}, model_id="ltx-2.5", char_voice_style=None,
+        parameters={"audio": True}, model_id="minimax-h3", char_voice_style=None,
         char_voice_sample=None, target_fps=48, cancel_event=asyncio.Event(),
     )
     assert fps_calls == [48]
@@ -288,7 +288,7 @@ async def test_comfyui_media_postprocess_staging_audio_and_images(
     with pytest.raises(asyncio.CancelledError):
         await comfyui_media.postprocess_video_file(
             out_dir / "v.mp4", "Speaker: Hi", 5.0, is_video_task=True,
-            parameters={"audio": True}, model_id="ltx-2.5", char_voice_style=None,
+            parameters={"audio": True}, model_id="minimax-h3", char_voice_style=None,
             char_voice_sample=None, target_fps=48, cancel_event=asyncio.Event(),
         )
 

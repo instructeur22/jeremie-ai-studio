@@ -1,4 +1,4 @@
-"""Tests unitaires pour LTX-2.5 Heretic et LongCat-Avatar-1.5 (2 orateurs)."""
+"""Tests unitaires pour LongCat-Avatar-1.5 (2 orateurs) et le routage moteur vidéo."""
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-import app.local_worker.catalog as catalog
 import app.local_worker.comfyui_runner as comfyui_runner
 import app.local_worker.lipsync_runner as lipsync_runner
 import app.services.lipsync_dubber as lipsync_dubber
@@ -30,13 +29,7 @@ def _touch(path: Path, data: bytes = b"stub") -> None:
     path.write_bytes(data)
 
 
-def test_ltx25_heretic_encoder_and_domain_validation() -> None:
-    assert (
-        comfyui_runner._ltx25_text_encoder_for_model("LTX-2.5-HERETIC")
-        == "gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors"
-    )
-    assert comfyui_runner._ltx25_text_encoder_for_model("ltx-2.5") is None
-
+def test_generation_parameters_voice_domain_validation() -> None:
     params = GenerationParameters(
         characterVoiceStyles=["masculine_deep", "feminine_soft"],
         characterVoiceSamplePaths=["/api/uploads/a.wav", ""],
@@ -63,41 +56,22 @@ def test_resolve_media_ref_blocks_traversal(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_resolve_video_backend_ltx_heretic_and_i2v_path(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+async def test_resolve_video_backend_wan_and_minimax(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: False)
     monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: None)
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_heretic_ready", lambda: True)
-    wan, ltx, _h3 = await comfyui_runner._resolve_video_backend(
-        "ltx-2.5-heretic", route_label="vidéo"
-    )
-    assert wan is False and ltx is True
+    with pytest.raises(RuntimeError, match="Aucun moteur vidéo"):
+        await comfyui_runner._resolve_video_backend("minimax-h3", route_label="vidéo")
+    with pytest.raises(RuntimeError, match="Wan 2.2"):
+        await comfyui_runner._resolve_video_backend("wan-2.2-i2v", route_label="vidéo")
 
-    monkeypatch.setattr(comfyui_runner, "_is_ltx25_heretic_ready", lambda: False)
-    with pytest.raises(RuntimeError, match="Heretic"):
-        await comfyui_runner._resolve_video_backend("ltx-2.5-heretic", route_label="vidéo")
+    h3_w = ("u.safetensors", "c.safetensors", False)
+    monkeypatch.setattr(comfyui_runner, "_resolve_minimax_h3_weights", lambda: h3_w)
+    wan_flag, _h3 = await comfyui_runner._resolve_video_backend("minimax-h3", route_label="vidéo")
+    assert wan_flag is False and _h3 == h3_w
 
-    # I2V workflow resolution prefers LTX25_I2V_Heretic_api.json when present
-    her_i2v = tmp_path / "_setup/LTX25_I2V_Heretic_api.json"
-    std_i2v = tmp_path / "_setup/LTX25_I2V_api.json"
-    assert comfyui_runner._resolve_ltx25_i2v_path(tmp_path, "ltx-2.5-heretic") == std_i2v
-    _touch(her_i2v, b"{}")
-    assert comfyui_runner._resolve_ltx25_i2v_path(tmp_path, "ltx-2.5-heretic") == her_i2v
-
-    # _is_ltx25_heretic_ready requires LTX25_T2V_api.json AND an I2V workflow
-    monkeypatch.setattr(catalog, "_COMFYUI_DIR", tmp_path)
-    for rel in (
-        "models/diffusion_models/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
-        "models/text_encoders/gemma4-12b-ltx-2.5-heretic-int8-convrot.safetensors",
-        "models/vae/ltx-2.5-video-vae-bf16.safetensors",
-        "models/vae/ltx-2.5-audio-vae-bf16.safetensors",
-        "models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors",
-    ):
-        _touch(tmp_path / rel)
-    assert catalog._is_ltx25_heretic_ready() is False
-    _touch(tmp_path / "_setup/LTX25_T2V_api.json", b"{}")
-    assert catalog._is_ltx25_heretic_ready() is True
+    monkeypatch.setattr(comfyui_runner, "_is_wan22_ready", lambda: True)
+    wan_flag, _ = await comfyui_runner._resolve_video_backend("wan-2.2-i2v", route_label="vidéo")
+    assert wan_flag is True
 
 
 def test_resolve_longcat_dimensions_caps_and_masks(tmp_path: Path) -> None:
@@ -464,13 +438,14 @@ async def _ret_bool(v: bool) -> bool:
 @pytest.mark.anyio
 async def test_estimate_workload_new_models(tmp_path: Path) -> None:
     store = JSONDocumentStore(data_dir=tmp_path)
-    est_her = await estimate_workload(
+    est_h3 = await estimate_workload(
         WorkloadEstimateRequest(
-            modelId="ltx-2.5-heretic", type="video", duration="5s", resolution="720p"
+            modelId="minimax-h3", type="video", duration="5s", resolution="720p"
         ),
         store=store,
     )
-    assert est_her["estimatedVramGb"] == 14.6
+    assert est_h3["estimatedSecondsGpu"] == 210
+    assert est_h3["estimatedVramGb"] == 15.2
 
     est_lc = await estimate_workload(
         WorkloadEstimateRequest(
