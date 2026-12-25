@@ -462,18 +462,23 @@ def configure_qwen_image21_graph(
 
     Nœuds : 1 UNETLoader INT8, 2 CLIPLoader (type qwen_image), 3 VAELoader,
     4 TextEncodeQwenImage21 (positif/négatif/latent), 5 KSampler, 6 VAEDecode,
-    7 SaveImage. Sans référence, le latent du TE est toujours carré
-    (`resolution`) : on injecte donc un `EmptyLatentImage` (8) aux dimensions
-    du ratio cible. Avec références, le latent suit la première référence
-    (comportement natif du nœud, les refs sont vues par le TE et splicées
-    en latents VAE dans le conditionnement).
+    7 SaveImage. Le graphe injecte toujours un `EmptyLatentImage` (8) aux
+    dimensions du ratio cible afin de respecter `ratio` (ex. `9:16`) même
+    lorsqu'une référence `16:9` (ex. `Planche Réf`) est fournie. Avec
+    références, `resolution` reste bornée à 1024 pour éviter le gonflement
+    VRAM des latents de référence tout en gardant les refs non recadrées.
     """
     width, height = _SOTA_IMAGE_DIMS.get(ratio, (1024, 1024))
     clean_prompt = sanitize_diffusion_prompt(prompt)
+    refs = [
+        r for r in (image_filenames or []) if isinstance(r, str) and r.strip()
+    ][:4]
     _set_node_input(graph, "4", "prompt", clean_prompt)
     if negative_prompt:
         _set_node_input(graph, "4", "negative_prompt", negative_prompt)
-    _set_node_input(graph, "4", "resolution", max(width, height))
+    # Slot 2 (latent) de TextEncodeQwenImage21 n'est plus câblé ; avec refs,
+    # plafonner à 1024 évite le gonflement VRAM des latents VAE de référence.
+    _set_node_input(graph, "4", "resolution", 1024 if refs else max(width, height))
     _set_node_input(graph, "5", "seed", seed)
     _set_node_input(graph, "5", "steps", max(1, min(50, int(steps) if steps > 0 else 25)))
     _set_node_input(graph, "5", "cfg", 1.0)
@@ -481,16 +486,12 @@ def configure_qwen_image21_graph(
     _set_node_input(graph, "5", "scheduler", "normal")
     _set_node_input(graph, "7", "filename_prefix", prefix)
 
-    refs = [r for r in (image_filenames or []) if r][:4]
-    if not refs:
-        graph["8"] = {
-            "inputs": {"width": width, "height": height, "batch_size": 1},
-            "class_type": "EmptyLatentImage",
-            "_meta": {"title": "Empty Latent"},
-        }
-        _set_node_input(graph, "5", "latent_image", ["8", 0])
-        return
-
+    graph["8"] = {
+        "inputs": {"width": width, "height": height, "batch_size": 1},
+        "class_type": "EmptyLatentImage",
+        "_meta": {"title": "Empty Latent"},
+    }
+    _set_node_input(graph, "5", "latent_image", ["8", 0])
     for idx, fname in enumerate(refs, start=1):
         load_id = f"20_{idx}"
         graph[load_id] = {
@@ -499,7 +500,6 @@ def configure_qwen_image21_graph(
             "_meta": {"title": f"Load Ref {idx}"},
         }
         _set_node_input(graph, "4", f"images.image_{idx}", [load_id, 0])
-    _set_node_input(graph, "5", "latent_image", ["4", 2])
 
 
 def configure_flashvsr_graph(
